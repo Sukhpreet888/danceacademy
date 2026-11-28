@@ -82,7 +82,11 @@ export async function deleteStudentAction(slug: string, id: string) {
   return run(async () => stu.deleteStudent(await actionOrgCtx(slug), id), "Student archived");
 }
 export async function enrolStudentAction(slug: string, input: In) {
-  return run(async () => { const e = await stu.enrolStudent(await actionOrgCtx(slug), input); return { id: e.id }; }, "Student enrolled — invoices generated");
+  return run(async () => {
+    const r = await stu.enrolStudent(await actionOrgCtx(slug), input);
+    // Credentials are returned once so staff can hand them over; the password is never stored in plain text.
+    return { id: r.enrolment.id, credentials: r.credentials };
+  }, "Student enrolled — invoices generated");
 }
 export async function setEnrolmentStatusAction(slug: string, id: string, status: "ACTIVE" | "ON_HOLD" | "COMPLETED" | "DROPPED" | "CANCELLED") {
   return run(async () => stu.setEnrolmentStatus(await actionOrgCtx(slug), id, status), "Enrolment updated");

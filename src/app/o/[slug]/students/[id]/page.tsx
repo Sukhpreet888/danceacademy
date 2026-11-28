@@ -64,7 +64,7 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
         description={`${s.studentCode}${s.enrolledAt ? ` · enrolled ${fmtDay(s.enrolledAt)}` : ""}${s.userId ? " · has portal access" : ""}`}
         actions={<>
           {fees && ctx.perms.has("fees.manage") && !ctx.readOnly && payable.length > 0 && <PaymentDialog slug={slug} enrolments={payable} />}
-          {manage && opts && <EnrolDialog slug={slug} studentId={id} batches={opts.batchOpts} trigger={<Button variant="outline" size="sm">Enrol in batch</Button>} />}
+          {manage && opts && <EnrolDialog slug={slug} studentId={id} studentInfo={{ email: s.email, hasLogin: !!s.userId }} batches={opts.batchOpts} trigger={<Button variant="outline" size="sm">Enrol in batch</Button>} />}
           {manage && <StudentDialog slug={slug} id={id} initial={{ ...s, dateOfBirth: s.dateOfBirth ? dayStr(s.dateOfBirth) : "", guardianName: g?.name ?? "", guardianRelation: g?.relation ?? "", guardianPhone: g?.phone ?? "", guardianEmail: g?.email ?? "", phone: s.phone ?? "", email: s.email ?? "", photoUrl: s.photoUrl ?? "", addressLine: s.addressLine ?? "", city: s.city ?? "", state: s.state ?? "", postalCode: s.postalCode ?? "", notes: s.notes ?? "" }} />}
           {manage && !s.userId && s.email && <ActionButton action={inviteStudentPortalAction.bind(null, slug, id)} variant="outline">Invite to portal</ActionButton>}
           {manage && <ActionButton action={deleteStudentAction.bind(null, slug, id)} confirm={`Archive ${s.fullName}? Active enrolments are dropped. Payment history is retained.`} variant="ghost" destructive>Archive</ActionButton>}
@@ -89,7 +89,7 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
       {tab === "overview" && (
         <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
           <Section title="Enrolments" flush>
-            {s.enrolments.length === 0 ? <EmptyState title="Not enrolled in any batch" action={manage && opts && <EnrolDialog slug={slug} studentId={id} batches={opts.batchOpts} />} /> : (
+            {s.enrolments.length === 0 ? <EmptyState title="Not enrolled in any batch" action={manage && opts && <EnrolDialog slug={slug} studentId={id} studentInfo={{ email: s.email, hasLogin: !!s.userId }} batches={opts.batchOpts} />} /> : (
               <ul className="divide-y">
                 {summaries.map(({ e, sum }) => (
                   <li key={e.id} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center">

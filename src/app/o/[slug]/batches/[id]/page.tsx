@@ -55,7 +55,7 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
   const enrolable = manage && ctx.perms.has("students.manage")
     ? await ctx.db((tx) => tx.student.findMany({
         where: { deletedAt: null, status: { not: "DROPPED" }, enrolments: { none: { batchId: id, status: { in: ["ACTIVE", "ON_HOLD"] } } } },
-        select: { id: true, fullName: true, studentCode: true, phone: true },
+        select: { id: true, fullName: true, studentCode: true, phone: true, email: true, userId: true },
         orderBy: { fullName: "asc" }, take: 2000,
       }))
     : [];
@@ -84,7 +84,7 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
               initial={{ ...b, startDate: dayStr(b.startDate), endDate: b.endDate ? dayStr(b.endDate) : "", fee: String(b.fee / 100), feePlanId: b.feePlanId ?? "", primaryInstructorId: primary?.memberId ?? "", location: b.location ?? "", meetingUrl: b.meetingUrl ?? "", code: b.code ?? "", description: b.description ?? "" }} />
             {ctx.perms.has("students.manage") && opts.batchOpts.some((x) => x.value === id) && (
               <EnrolDialog slug={slug} batches={opts.batchOpts.filter((x) => x.value === id)} title={`Enrol a student in ${b.name}`}
-                students={enrolable.map((s) => ({ value: s.id, label: `${s.fullName} · ${s.studentCode}${s.phone ? ` · ${s.phone}` : ""}` }))} />
+                students={enrolable.map((s) => ({ value: s.id, label: `${s.fullName} · ${s.studentCode}${s.phone ? ` · ${s.phone}` : ""}`, email: s.email, hasLogin: !!s.userId }))} />
             )}
           </>
         )}

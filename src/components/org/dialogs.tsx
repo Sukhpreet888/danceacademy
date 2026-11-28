@@ -5,6 +5,7 @@ import { Plus, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { FormDialog, type Field, type Values } from "@/components/app/form";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import * as A from "@/server/actions/org";
 import { PERMISSIONS } from "@/lib/permissions";
 
@@ -137,9 +138,17 @@ export function StudentDialog({ slug, id, initial, trigger }: { slug: string; id
 
 export interface BatchOpt { value: string; label: string; fee: number; feePlan?: { type: string; instalmentCount: number; registrationFee: number } | null; startDate: string }
 
-export function EnrolDialog({ slug, studentId, students, batches, trigger, demoId, title, open, onOpenChange }: { slug: string; studentId?: string; students?: Opt[]; batches: BatchOpt[]; trigger?: React.ReactNode; demoId?: string; title?: string; open?: boolean; onOpenChange?: (o: boolean) => void }) {
+export interface StudentOpt { value: string; label: string; email?: string | null; hasLogin?: boolean }
+export interface Credentials { email: string; password: string; name: string; generated: boolean }
+
+export function EnrolDialog({ slug, studentId, studentInfo, students, batches, trigger, demoId, title, open, onOpenChange }: { slug: string; studentId?: string; studentInfo?: { email?: string | null; hasLogin?: boolean }; students?: StudentOpt[]; batches: BatchOpt[]; trigger?: React.ReactNode; demoId?: string; title?: string; open?: boolean; onOpenChange?: (o: boolean) => void }) {
   const [custom, setCustom] = useState<{ dueDate: string; amount: string }[]>([{ dueDate: "", amount: "" }, { dueDate: "", amount: "" }]);
   const [planType, setPlanType] = useState<string>("");
+  const [creds, setCreds] = useState<Credentials | null>(null);
+  // Portal login can be created for enrolments of existing students (not for demo conversions).
+  const loginOption = !demoId;
+  const pick = (v: Values) => (studentId ? studentInfo : students?.find((x) => x.value === v.studentId));
+  const hasLogin = (v: Values) => !!pick(v)?.hasLogin;
   // A student must be chosen when the dialog isn't opened from a student's profile or a demo booking.
   const needsStudent = !studentId && !demoId;
   const today = new Date().toISOString().slice(0, 10);
@@ -151,8 +160,12 @@ export function EnrolDialog({ slug, studentId, students, batches, trigger, demoI
     };
   }
   const first = batches[0];
-  const initial: Values = { ...(first ? defaults(first) : {}), ...(needsStudent ? { studentId: "" } : {}) };
+  const initial: Values = {
+    ...(first ? defaults(first) : {}), ...(needsStudent ? { studentId: "" } : {}),
+    createLogin: false, loginEmail: studentInfo?.email ?? "", loginPassword: "",
+  };
   return (
+    <>
     <FormDialog
       title={title ?? "Enrol in a batch"}
       description="Fee invoices are generated from the plan. Balances are always computed from recorded payments."
@@ -163,11 +176,17 @@ export function EnrolDialog({ slug, studentId, students, batches, trigger, demoI
       initial={initial}
       onValuesChange={(next, prev) => {
         setPlanType(String(next.planType ?? ""));
+        // Picking a student pre-fills the login email from their profile.
+        if (next.studentId !== prev.studentId && students) {
+          const st = students.find((x) => x.value === next.studentId);
+          next = { ...next, loginEmail: st?.email ?? "", createLogin: st?.hasLogin ? false : next.createLogin };
+        }
         // Changing the batch refills that batch's fee defaults (keeps the chosen student).
         if (prev.batchId !== undefined && next.batchId !== prev.batchId) {
           const b = batches.find((x) => x.value === next.batchId);
           if (b) { const d = defaults(b); setPlanType(String(d.planType)); return { ...next, ...d }; }
         }
+        return next;
       }}
       fields={[
         ...(needsStudent ? [{
@@ -185,9 +204,18 @@ export function EnrolDialog({ slug, studentId, students, batches, trigger, demoI
         { name: "firstDueDate", label: "First due date", type: "date", when: (v) => v.planType !== "CUSTOM" },
         { name: "enrolledOn", label: "Enrolment date", type: "date" },
         { name: "sendWelcome", label: "Notify student", type: "switch", placeholder: "Send enrolment confirmation" },
+        ...(loginOption ? [
+          { name: "_login", label: "Student portal login", type: "section" as const },
+          { name: "_hasLogin", label: "✓ This student already has a portal login — they sign in with their existing email and password.", type: "note" as const, when: (v: Values) => hasLogin(v) },
+          { name: "createLogin", label: "Login credentials", type: "switch" as const, placeholder: "Create login so the student can sign in to the portal", span: 2 as const, when: (v: Values) => !hasLogin(v) && (!needsStudent || !!v.studentId) },
+          { name: "loginEmail", label: "Login email", type: "email" as const, required: true, when: (v: Values) => !!v.createLogin && !hasLogin(v) },
+          { name: "loginPassword", label: "Password", type: "text" as const, placeholder: "Leave blank to auto-generate", help: "At least 8 characters with a letter and a number. Shown once after saving.", when: (v: Values) => !!v.createLogin && !hasLogin(v) },
+        ] : []),
       ]}
+      onDone={(d) => { const c = (d as { credentials?: Credentials | null } | undefined)?.credentials; if (c) setCreds(c); }}
       action={async (v) => {
         if (needsStudent && !v.studentId) return { ok: false as const, error: "Choose the student to enrol.", fieldErrors: { studentId: "Required" } };
+        if (v.createLogin && !hasLogin(v) && !String(v.loginEmail ?? "").trim()) return { ok: false as const, error: "Enter an email for the student's login.", fieldErrors: { loginEmail: "Required" } };
         const payload = {
           ...v, studentId: studentId ?? v.studentId,
           custom: v.planType === "CUSTOM" ? custom.filter((c) => c.dueDate && c.amount).map((c) => ({ dueDate: c.dueDate, amount: Number(c.amount) })) : undefined,
@@ -197,6 +225,34 @@ export function EnrolDialog({ slug, studentId, students, batches, trigger, demoI
     >
       {planType === "CUSTOM" && <CustomInstalments rows={custom} setRows={setCustom} />}
     </FormDialog>
+    {creds && <CredentialsDialog creds={creds} onClose={() => setCreds(null)} />}
+    </>
+  );
+}
+
+/** Shows newly created portal credentials once, with copy-to-clipboard. */
+export function CredentialsDialog({ creds, onClose }: { creds: Credentials; onClose: () => void }) {
+  const loginUrl = typeof window !== "undefined" ? `${window.location.origin}/login` : "/login";
+  const text = `Student portal login for ${creds.name}\nLink: ${loginUrl}\nEmail: ${creds.email}\nPassword: ${creds.password}`;
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Portal login created</DialogTitle>
+          <DialogDescription>Share these details with {creds.name}. The password is shown only now — it is stored securely (hashed) and can&apos;t be viewed again.</DialogDescription>
+        </DialogHeader>
+        <dl className="grid gap-3 rounded-lg border bg-muted/40 p-4 text-sm">
+          <div><dt className="text-xs text-muted-foreground">Login link</dt><dd className="break-all font-medium">{loginUrl}</dd></div>
+          <div><dt className="text-xs text-muted-foreground">Email</dt><dd className="break-all font-mono">{creds.email}</dd></div>
+          <div><dt className="text-xs text-muted-foreground">Password{creds.generated ? " (generated)" : ""}</dt><dd className="font-mono text-base font-semibold">{creds.password}</dd></div>
+        </dl>
+        <p className="text-xs text-muted-foreground">The student can change this password after signing in (Account &amp; security).</p>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => { navigator.clipboard.writeText(text); toast.success("Login details copied"); }}>Copy details</Button>
+          <Button onClick={onClose}>Done</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 

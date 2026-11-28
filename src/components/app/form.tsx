@@ -10,7 +10,7 @@ import type { ActionResult } from "@/server/web/action";
 import { useAction } from "./use-action";
 import { ImageUpload } from "./image-upload";
 
-export type FieldType = "text" | "email" | "tel" | "url" | "number" | "money" | "textarea" | "select" | "date" | "time" | "datetime" | "switch" | "multi" | "days" | "image" | "password" | "color" | "section";
+export type FieldType = "note" | "text" | "email" | "tel" | "url" | "number" | "money" | "textarea" | "select" | "date" | "time" | "datetime" | "switch" | "multi" | "days" | "image" | "password" | "color" | "section";
 
 export interface Field {
   name: string;
@@ -32,6 +32,7 @@ export type Values = Record<string, unknown>;
 export function FieldInput({ field, value, onChange, error }: { field: Field; value: unknown; onChange: (v: unknown) => void; error?: string }) {
   const t = field.type ?? "text";
   const id = `f-${field.name}`;
+  if (t === "note") return <div className="col-span-2 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200">{field.label}</div>;
   if (t === "section") return <div className="col-span-2 -mb-1 mt-2 border-t pt-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{field.label}</div>;
   const control = (() => {
     switch (t) {
@@ -127,7 +128,7 @@ export function FormFields({ fields, values, setValues, errors }: { fields: Fiel
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       {fields.filter((f) => !f.when || f.when(values)).map((f) => (
-        <FieldInput key={f.name} field={{ ...f, span: f.span ?? (["textarea", "multi", "image", "section"].includes(f.type ?? "") ? 2 : 1) }} value={values[f.name]} error={errors[f.name]} onChange={(v) => setValues({ ...values, [f.name]: v })} />
+        <FieldInput key={f.name} field={{ ...f, span: f.span ?? (["textarea", "multi", "image", "section", "note"].includes(f.type ?? "") ? 2 : 1) }} value={values[f.name]} error={errors[f.name]} onChange={(v) => setValues({ ...values, [f.name]: v })} />
       ))}
     </div>
   );

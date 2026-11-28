@@ -137,7 +137,7 @@ export async function seedDemo(log: (m: string) => void = console.log) {
       const scholarship = rand() < 0.08 ? 2000 : 0;
       const startStr = dayStr(b.startDate);
       const enrolledOn = startStr < today ? startStr : today;
-      const e = await enrolStudent(ctx, {
+      const { enrolment: e } = await enrolStudent(ctx, {
         studentId: s.id, batchId: b.id, planType, instalmentCount: planType === "MONTHLY" ? 4 : planType === "QUARTERLY" ? 2 : 1,
         totalFee: total, registrationFee: planType === "MONTHLY" ? 500 : 0, discount, scholarship, discountReason: discount ? "Early bird" : scholarship ? "Merit scholarship" : "",
         enrolledOn, firstDueDate: startStr, sendWelcome: false, feePlanId: "",
@@ -216,7 +216,7 @@ export async function seedDemo(log: (m: string) => void = console.log) {
   await upsertBatch(dctx, null, { serviceId: bw.id, name: "Bollywood Evening", startDate: d(3), endDate: d(60), capacity: 20, fee: 6000, deliveryMode: "OFFLINE", location: "Studio B", demoAvailable: true, demoSeatsPerSession: 3, status: "UPCOMING", scheduleDays: [1, 3, 5], scheduleStart: "19:30", scheduleEnd: "20:30" });
   for (let i = 0; i < 6; i++) {
     const s = await createStudent(dctx, { fullName: `${FIRST[(i * 5 + 3) % FIRST.length]} ${LAST[(i * 3 + 1) % LAST.length]}`, phone: `+9199${String(30000000 + i * 1337)}`, guardianName: `${PARENT[i % PARENT.length]} ${LAST[(i * 3 + 1) % LAST.length]}`, guardianPhone: `+9199${String(40000000 + i * 1337)}` });
-    const e = await enrolStudent(dctx, { studentId: s.id, batchId: db1.id, planType: "MONTHLY", instalmentCount: 12, totalFee: 30000, registrationFee: 0, discount: 0, scholarship: 0, enrolledOn: d(-30), firstDueDate: d(-30), sendWelcome: false, feePlanId: "" });
+    const { enrolment: e } = await enrolStudent(dctx, { studentId: s.id, batchId: db1.id, planType: "MONTHLY", instalmentCount: 12, totalFee: 30000, registrationFee: 0, discount: 0, scholarship: 0, enrolledOn: d(-30), firstDueDate: d(-30), sendWelcome: false, feePlanId: "" });
     await recordPayment(dctx, { enrolmentId: e.id, amount: 2500, method: "UPI", reference: `UPI${i}${Date.now() % 100000}`, paidAt: new Date(`${d(-29)}T12:00:00+05:30`).toISOString() });
   }
 

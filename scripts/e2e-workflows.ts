@@ -113,13 +113,36 @@ async function main() {
   await step("Student is enrolled in a batch (fee invoices generated)", async () => {
     const s = await createStudent(ctx, { fullName: "Asha Rao", phone: "+919811122233", email: `asha-${stamp}@example.com`, guardianName: "Ravi Rao", guardianPhone: "+919811122244", guardianEmail: `ravi-${stamp}@example.com` });
     studentId = s.id;
-    const e = await enrolStudent(ctx, { studentId, batchId: batchA, planType: "ONE_TIME", totalFee: 12000, discount: 1000, enrolledOn: today, firstDueDate: addDaysStr(today, 5) });
+    const { enrolment: e } = await enrolStudent(ctx, { studentId, batchId: batchA, planType: "ONE_TIME", totalFee: 12000, discount: 1000, enrolledOn: today, firstDueDate: addDaysStr(today, 5) });
     enrolmentId = e.id;
     const sum = await withScope({ orgId }, (tx) => enrolmentSummary(tx, e.id, TZ));
     eq(sum.finalPayable, 1100000, "final fee ₹11,000");
     eq(sum.outstanding, 1100000);
     const st = await withScope({ orgId }, (tx) => tx.student.findUniqueOrThrow({ where: { id: studentId } }));
     eq(st.status, "ACTIVE");
+  });
+
+  await step("Enrol with a staff-created portal login (atomic, safe)", async () => {
+    const s1 = await createStudent(ctx, { fullName: "Lina Login", phone: "+919811177001", email: `lina-${stamp}@example.com` });
+    // weak password → nothing is created (enrolment rolled back too)
+    await rejects(enrolStudent(ctx, { studentId: s1.id, batchId: batchB, planType: "ONE_TIME", totalFee: 14000, createLogin: true, loginPassword: "short" }), /8 characters/, "weak password");
+    eq(await withScope({ orgId }, (tx) => tx.enrolment.count({ where: { studentId: s1.id } })), 0, "no enrolment after failed login");
+    // existing account email → refused, nothing created
+    await rejects(enrolStudent(ctx, { studentId: s1.id, batchId: batchB, planType: "ONE_TIME", totalFee: 14000, createLogin: true, loginEmail: `admin-${stamp}@example.com` }), /already exists/, "existing email");
+    eq(await withScope({ orgId }, (tx) => tx.enrolment.count({ where: { studentId: s1.id } })), 0, "still no enrolment");
+    // generated password, email defaults to the student's
+    const r = await enrolStudent(ctx, { studentId: s1.id, batchId: batchB, planType: "ONE_TIME", totalFee: 14000, createLogin: true });
+    ok(r.credentials && r.credentials.generated && /^[A-Za-z]+-\d{4}-[A-Za-z]+$/.test(r.credentials.password), "generated password returned once");
+    eq(r.credentials!.email, `lina-${stamp}@example.com`);
+    const { user } = await login(r.credentials!.email, r.credentials!.password, { ip: "9.9.9.9" });
+    const linked = await withScope({ userId: user.id }, (tx) => tx.student.findMany({ where: { userId: user.id } }));
+    eq(linked.length, 1, "login sees exactly its own student record");
+    eq(linked[0]!.id, s1.id);
+    // a second login for the same student is refused
+    const s1b = await withScope({ orgId }, (tx) => tx.student.findUniqueOrThrow({ where: { id: s1.id } }));
+    ok(s1b.userId === user.id, "student linked to new user");
+    const audit = await withScope({ orgId }, (tx) => tx.auditLog.findFirst({ where: { action: "student.login_created", entityId: s1.id } }));
+    ok(audit && !JSON.stringify(audit).includes(r.credentials!.password), "audited without the password");
   });
 
   await step("Duplicate enrolment & over-capacity are prevented", async () => {

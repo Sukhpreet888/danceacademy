@@ -7,7 +7,9 @@ import { badRequest, conflict, notFound } from "../errors";
 import { dateOnly, dayStr, todayStr } from "../tz";
 import { createInvoices, nextNumber, planInvoices, reallocate } from "./fees";
 import { notify, orgNotifyGuardians, studentAudience } from "../notify/enqueue";
-import { createToken } from "../crypto";
+import { createToken, hashPassword } from "../crypto";
+import { passwordSchema } from "./auth";
+import { randomInt } from "node:crypto";
 import { fmtDays, fmtHHmm, fmtDay, toPaise } from "@/lib/utils";
 
 const phone = z.string().trim().regex(/^\+?[0-9 ()-]{7,20}$/, "Enter a valid phone number");
@@ -204,7 +206,56 @@ export async function enrolStudent(ctx: OrgCtx, raw: unknown) {
   assertPerm(ctx, "students.manage");
   assertWrite(ctx);
   const i = enrolSchema.parse(raw);
-  return ctx.db((tx) => enrolStudentTx(tx, ctx, i), { timeout: 30_000 });
+  const login = portalLoginSchema.parse(raw);
+  if (login.createLogin && login.loginPassword) {
+    const pw = passwordSchema.safeParse(login.loginPassword);
+    if (!pw.success) throw badRequest(pw.error.issues[0]!.message, { loginPassword: pw.error.issues[0]!.message });
+  }
+  // Enrolment and (optional) portal login are created atomically: both succeed or neither does.
+  return ctx.db(async (tx) => {
+    const enrolment = await enrolStudentTx(tx, ctx, i);
+    const credentials = login.createLogin ? await createStudentLoginTx(tx, ctx, i.studentId, login.loginEmail, login.loginPassword) : null;
+    return { enrolment, credentials };
+  }, { timeout: 30_000 });
+}
+
+// ───────────── Staff-created portal login ─────────────
+export const portalLoginSchema = z.object({
+  createLogin: z.boolean().default(false),
+  loginEmail: z.string().trim().toLowerCase().email("Enter a valid email for the login").optional().or(z.literal("")),
+  loginPassword: z.string().max(100).optional().or(z.literal("")),
+});
+
+/** Readable but strong: e.g. "Kite-7342-Moss" (letters + digits, no ambiguous characters). */
+export function generateStudentPassword() {
+  const words = ["Kite", "Moss", "Lark", "Fern", "Dune", "Cove", "Reed", "Glow", "Pine", "Wren", "Opal", "Sage", "Tide", "Vale", "Bloom", "Echo"];
+  const w = () => words[randomInt(words.length)]!;
+  return `${w()}-${randomInt(1000, 10000)}-${w()}`;
+}
+
+/**
+ * Create a portal login for a student with a password chosen (or generated) by staff.
+ * Refuses if the student already has a login or the email belongs to an existing account
+ * (linking someone else's account would expose this student's records to them).
+ */
+export async function createStudentLoginTx(tx: Tx, ctx: OrgCtx, studentId: string, emailIn?: string, passwordIn?: string) {
+  assertPerm(ctx, "students.manage");
+  assertWrite(ctx);
+  const s = await tx.student.findFirst({ where: { id: studentId, deletedAt: null } });
+  if (!s) throw notFound("Student");
+  if (s.userId) throw conflict(`${s.fullName} already has a portal login.`);
+  const email = (emailIn || s.email || "").trim().toLowerCase();
+  if (!email) throw badRequest("Enter an email address for the student's login", { loginEmail: "Required" });
+  if (await tx.user.findUnique({ where: { email } })) {
+    throw badRequest("An account with this email already exists. Use a different email, or send a portal invitation from the student's page instead.", { loginEmail: "Already in use" });
+  }
+  const password = passwordIn || generateStudentPassword();
+  const pw = passwordSchema.safeParse(password);
+  if (!pw.success) throw badRequest(pw.error.issues[0]!.message, { loginPassword: pw.error.issues[0]!.message });
+  const user = await tx.user.create({ data: { email, name: s.fullName, phone: s.phone, passwordHash: await hashPassword(password) } });
+  await tx.student.update({ where: { id: s.id }, data: { userId: user.id, ...(s.email ? {} : { email }) } });
+  await audit(tx, ctx.actor, { orgId: ctx.org.id, action: "student.login_created", entityType: "student", entityId: s.id, summary: `Created portal login for ${s.fullName} (${email})` });
+  return { email, password, name: s.fullName, generated: !passwordIn };
 }
 
 export async function setEnrolmentStatus(ctx: OrgCtx, enrolmentId: string, status: "ACTIVE" | "ON_HOLD" | "COMPLETED" | "DROPPED" | "CANCELLED", reason?: string) {
