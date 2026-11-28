@@ -29,7 +29,31 @@ class SupabaseStorage implements StorageAdapter {
   }
 }
 
-export const storage: StorageAdapter = process.env.STORAGE_PROVIDER === "supabase" ? new SupabaseStorage() : new LocalStorage();
+/** Postgres-backed storage for serverless deployments (images are small and capped at 2 MB). */
+class DatabaseStorage implements StorageAdapter {
+  async put(key: string, data: Buffer, contentType: string) {
+    const { prisma } = await import("./db");
+    await prisma.storedFile.create({ data: { key, contentType, size: data.length, data: new Uint8Array(data) } });
+    return `/api/files/${key}`;
+  }
+}
+
+export const storage: StorageAdapter =
+  process.env.STORAGE_PROVIDER === "supabase" ? new SupabaseStorage()
+  : process.env.STORAGE_PROVIDER === "database" ? new DatabaseStorage()
+  : new LocalStorage();
+
+export async function readStored(key: string): Promise<{ data: Buffer; contentType: string } | null> {
+  if (process.env.STORAGE_PROVIDER === "database") {
+    const { prisma } = await import("./db");
+    const f = await prisma.storedFile.findUnique({ where: { key } });
+    return f ? { data: Buffer.from(f.data), contentType: f.contentType } : null;
+  }
+  const ext = key.split(".").pop()!;
+  const contentType = Object.entries(ALLOWED_IMAGE_TYPES).find(([, e]) => e === ext)?.[0];
+  if (!contentType) return null;
+  try { return { data: await readLocal(key), contentType }; } catch { return null; }
+}
 
 export const ALLOWED_IMAGE_TYPES: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" };
 export const MAX_UPLOAD = 2 * 1024 * 1024;

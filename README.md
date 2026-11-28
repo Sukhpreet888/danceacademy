@@ -105,13 +105,21 @@ All credentials come from environment variables (`.env.example` lists them). No 
 
 ### Deploying on Supabase + Vercel
 
-1. **Database.** Create a Supabase project and run `scripts/db-setup.sql`, adapting the role passwords. Use the pooled connection string with the runtime role as `DATABASE_URL`, and the direct connection as `DIRECT_URL`. Then run `npm run db:migrate`.
-2. **App.** Deploy to Vercel with the environment variables above.
-3. **Background jobs.** Choose one:
-   - Add a Vercel Cron that calls `GET /api/cron/tick` every 5 minutes with `Authorization: Bearer $CRON_SECRET`.
-   - Run `npm run worker` on any always-on host.
+The app can live in its own schema (e.g. `batchwise`) of an existing Supabase project, or in a dedicated project.
 
-   Both paths share a Postgres advisory lock, so running both is safe.
-4. **Storage.** Set `STORAGE_PROVIDER=supabase` and create a public `uploads` bucket.
+1. **Database (Supabase SQL editor, as `postgres`).** Create the `batchwise_runtime` and `batchwise_app` roles (see `scripts/db-setup.sql`). Then:
+   - create the schema;
+   - `CREATE EXTENSION citext SCHEMA batchwise` and `CREATE EXTENSION btree_gist SCHEMA extensions`;
+   - `ALTER ROLE batchwise_app SET search_path TO batchwise, extensions`;
+   - apply each `prisma/migrations/*/migration.sql` with `SET search_path TO batchwise, extensions` first.
+2. **Connection.** Point `DATABASE_URL` at the Supavisor **transaction pooler** as the runtime role:
+
+   ```
+   postgresql://batchwise_app.<project-ref>:<pw>@aws-<n>-<region>.pooler.supabase.com:6543/postgres?schema=batchwise&pgbouncer=true&connection_limit=1
+   ```
+
+   Vercel has no IPv6, so the direct `db.<ref>.supabase.co` host can't be used.
+3. **Vercel.** Import the GitHub repository and set the environment variables, including `STORAGE_PROVIDER=database`. `vercel.json` pins functions to `icn1` (Seoul, next to the database) and schedules a daily `/api/cron/tick`; Hobby plans allow daily crons only. For minute-level reminders, call `/api/cron/tick` every 5 minutes from any external scheduler with `Authorization: Bearer $CRON_SECRET`.
+4. **Demo data (optional, first run only).** Set `ALLOW_DEMO_BOOTSTRAP=true` and `POST /api/admin/bootstrap` with the cron bearer token. The endpoint refuses to run if any user exists. Remove the variable afterwards.
 
 **Auth** is built in (bcrypt, httpOnly sessions stored in the database, hashed one-time tokens, rate limiting) and sits behind `src/server/services/auth.ts`. To move to Supabase Auth, replace that module and `getAuth()` in `src/server/web/session.ts`. The RLS context (`app.user_id`) is set from whichever identity provider is used.

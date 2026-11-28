@@ -15,7 +15,8 @@
     "worker": "tsx --env-file=.env scripts/worker.ts",
     "test:e2e": "PRISMA_QUIET=1 tsx --env-file=.env scripts/e2e-workflows.ts",
     "test:ui": "node scripts/ui-smoke.cjs",
-    "test:flows": "node scripts/ui-flows.cjs"
+    "test:flows": "node scripts/ui-flows.cjs",
+    "postinstall": "prisma generate"
   },
   "prisma": {
     "seed": "tsx --env-file=.env prisma/seed.ts"
@@ -66,5 +67,8 @@
     "tailwindcss-animate": "^1.0.7",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

@@ -3,7 +3,7 @@ import { safeEqual } from "@/server/crypto";
 import { runTick } from "@/server/jobs/tick";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 300;
+export const maxDuration = 60;
 
 /** Scheduler entry point for hosted cron (e.g. Vercel Cron every 5 min). Protected by CRON_SECRET. */
 async function handle(req: Request) {
