@@ -137,27 +137,43 @@ export function StudentDialog({ slug, id, initial, trigger }: { slug: string; id
 
 export interface BatchOpt { value: string; label: string; fee: number; feePlan?: { type: string; instalmentCount: number; registrationFee: number } | null; startDate: string }
 
-export function EnrolDialog({ slug, studentId, batches, trigger, demoId, title, open, onOpenChange }: { slug: string; studentId?: string; batches: BatchOpt[]; trigger?: React.ReactNode; demoId?: string; title?: string; open?: boolean; onOpenChange?: (o: boolean) => void }) {
+export function EnrolDialog({ slug, studentId, students, batches, trigger, demoId, title, open, onOpenChange }: { slug: string; studentId?: string; students?: Opt[]; batches: BatchOpt[]; trigger?: React.ReactNode; demoId?: string; title?: string; open?: boolean; onOpenChange?: (o: boolean) => void }) {
   const [custom, setCustom] = useState<{ dueDate: string; amount: string }[]>([{ dueDate: "", amount: "" }, { dueDate: "", amount: "" }]);
-  const [values, setValues] = useState<Values>({});
-  const first = batches[0];
-  const initial = first ? defaults(first) : {};
+  const [planType, setPlanType] = useState<string>("");
+  // A student must be chosen when the dialog isn't opened from a student's profile or a demo booking.
+  const needsStudent = !studentId && !demoId;
+  const today = new Date().toISOString().slice(0, 10);
   function defaults(b: BatchOpt): Values {
     return {
       batchId: b.value, totalFee: String(b.fee / 100), planType: b.feePlan?.type ?? "ONE_TIME", instalmentCount: b.feePlan?.instalmentCount ?? 1,
-      registrationFee: String((b.feePlan?.registrationFee ?? 0) / 100), discount: "0", scholarship: "0", firstDueDate: b.startDate > new Date().toISOString().slice(0, 10) ? b.startDate : new Date().toISOString().slice(0, 10), sendWelcome: true,
+      registrationFee: String((b.feePlan?.registrationFee ?? 0) / 100), discount: "0", scholarship: "0",
+      firstDueDate: b.startDate > today ? b.startDate : today, enrolledOn: today, sendWelcome: true,
     };
   }
+  const first = batches[0];
+  const initial: Values = { ...(first ? defaults(first) : {}), ...(needsStudent ? { studentId: "" } : {}) };
   return (
     <FormDialog
       title={title ?? "Enrol in a batch"}
       description="Fee invoices are generated from the plan. Balances are always computed from recorded payments."
-      trigger={open === undefined ? trigger ?? btn("Enrol") : undefined}
+      trigger={open === undefined ? trigger ?? btn("Enrol student") : undefined}
       open={open}
       onOpenChange={onOpenChange}
       wide
       initial={initial}
+      onValuesChange={(next, prev) => {
+        setPlanType(String(next.planType ?? ""));
+        // Changing the batch refills that batch's fee defaults (keeps the chosen student).
+        if (prev.batchId !== undefined && next.batchId !== prev.batchId) {
+          const b = batches.find((x) => x.value === next.batchId);
+          if (b) { const d = defaults(b); setPlanType(String(d.planType)); return { ...next, ...d }; }
+        }
+      }}
       fields={[
+        ...(needsStudent ? [{
+          name: "studentId", label: "Student", type: "select" as const, required: true, span: 2 as const, placeholder: "Choose a student…", options: students ?? [],
+          help: students && students.length === 0 ? "No students available. Register the student first under Students → Add student." : "Not listed? Register them first under Students → Add student.",
+        }] : []),
         { name: "batchId", label: "Batch", type: "select", required: true, options: batches, span: 2 },
         { name: "planType", label: "Fee structure", type: "select", required: true, options: [{ value: "ONE_TIME", label: "One-time" }, { value: "MONTHLY", label: "Monthly" }, { value: "QUARTERLY", label: "Quarterly" }, { value: "CUSTOM", label: "Custom instalments" }] },
         { name: "instalmentCount", label: "Number of instalments", type: "number", min: 1, when: (v) => v.planType === "MONTHLY" || v.planType === "QUARTERLY" },
@@ -171,32 +187,34 @@ export function EnrolDialog({ slug, studentId, batches, trigger, demoId, title, 
         { name: "sendWelcome", label: "Notify student", type: "switch", placeholder: "Send enrolment confirmation" },
       ]}
       action={async (v) => {
-        setValues(v);
-        const payload = { ...v, studentId, custom: v.planType === "CUSTOM" ? custom.filter((c) => c.dueDate && c.amount).map((c) => ({ dueDate: c.dueDate, amount: Number(c.amount) })) : undefined };
+        if (needsStudent && !v.studentId) return { ok: false as const, error: "Choose the student to enrol.", fieldErrors: { studentId: "Required" } };
+        const payload = {
+          ...v, studentId: studentId ?? v.studentId,
+          custom: v.planType === "CUSTOM" ? custom.filter((c) => c.dueDate && c.amount).map((c) => ({ dueDate: c.dueDate, amount: Number(c.amount) })) : undefined,
+        };
         return demoId ? A.convertDemoAction(slug, demoId, payload) : A.enrolStudentAction(slug, payload);
       }}
     >
-      <CustomInstalments rows={custom} setRows={setCustom} hidden={(values.planType ?? initial.planType) !== "CUSTOM"} />
+      {planType === "CUSTOM" && <CustomInstalments rows={custom} setRows={setCustom} />}
     </FormDialog>
   );
 }
 
-function CustomInstalments({ rows, setRows, hidden }: { rows: { dueDate: string; amount: string }[]; setRows: (r: { dueDate: string; amount: string }[]) => void; hidden: boolean }) {
-  // Rendered above the generic fields; only relevant for CUSTOM plans.
+function CustomInstalments({ rows, setRows }: { rows: { dueDate: string; amount: string }[]; setRows: (r: { dueDate: string; amount: string }[]) => void }) {
   return (
-    <details className="rounded-md border p-3 text-sm" open={!hidden}>
-      <summary className="cursor-pointer text-xs font-medium text-muted-foreground">Custom instalment schedule (for &ldquo;Custom instalments&rdquo; — must add up to the course fee)</summary>
+    <div className="rounded-md border p-3 text-sm">
+      <div className="text-xs font-medium text-muted-foreground">Custom instalment schedule — amounts must add up to the total course fee</div>
       <div className="mt-3 flex flex-col gap-2">
         {rows.map((r, i) => (
           <div key={i} className="flex gap-2">
-            <input type="date" className="h-8 flex-1 rounded-md border bg-background px-2 text-sm" value={r.dueDate} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, dueDate: e.target.value } : x)))} />
-            <input type="number" placeholder="Amount ₹" className="h-8 w-32 rounded-md border bg-background px-2 text-sm" value={r.amount} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} />
-            <Button type="button" size="sm" variant="ghost" onClick={() => setRows(rows.filter((_, j) => j !== i))}>×</Button>
+            <input type="date" aria-label={`Instalment ${i + 1} due date`} className="h-8 flex-1 rounded-md border bg-background px-2 text-sm" value={r.dueDate} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, dueDate: e.target.value } : x)))} />
+            <input type="number" aria-label={`Instalment ${i + 1} amount`} placeholder="Amount ₹" className="h-8 w-32 rounded-md border bg-background px-2 text-sm" value={r.amount} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} />
+            <Button type="button" size="sm" variant="ghost" onClick={() => setRows(rows.filter((_, j) => j !== i))} aria-label="Remove instalment">×</Button>
           </div>
         ))}
         <Button type="button" size="sm" variant="outline" className="w-fit" onClick={() => setRows([...rows, { dueDate: "", amount: "" }])}><Plus /> Add instalment</Button>
       </div>
-    </details>
+    </div>
   );
 }
 

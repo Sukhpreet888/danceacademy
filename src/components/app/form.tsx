@@ -144,7 +144,7 @@ function normalise(values: Values, fields: Field[]) {
 type AnyResult = ActionResult<any>;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function FormDialog<T = any>({
-  title, description, trigger, fields, initial, action, submitLabel = "Save", onDone, wide, open: controlledOpen, onOpenChange, children,
+  title, description, trigger, fields, initial, action, submitLabel = "Save", onDone, wide, open: controlledOpen, onOpenChange, children, onValuesChange,
 }: {
   title: string;
   description?: string;
@@ -158,13 +158,15 @@ export function FormDialog<T = any>({
   open?: boolean;
   onOpenChange?: (o: boolean) => void;
   children?: React.ReactNode;
+  /** Derive dependent values when a field changes (e.g. refill fees when the batch changes). */
+  onValuesChange?: (next: Values, prev: Values) => Values | void;
 }) {
   const [innerOpen, setInnerOpen] = React.useState(false);
   const open = controlledOpen ?? innerOpen;
   const setOpen = onOpenChange ?? setInnerOpen;
   const [values, setValues] = React.useState<Values>(initial ?? {});
   const { exec, pending, fieldErrors, setFieldErrors } = useAction(action, { onSuccess: (d) => { setOpen(false); onDone?.(d as T); } });
-  React.useEffect(() => { if (open) { setValues(initial ?? {}); setFieldErrors({}); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  React.useEffect(() => { if (open) { setValues(initial ?? {}); setFieldErrors({}); onValuesChange?.(initial ?? {}, {}); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
@@ -178,7 +180,12 @@ export function FormDialog<T = any>({
           className="flex flex-col gap-5"
         >
           {children}
-          <FormFields fields={fields} values={values} setValues={setValues} errors={fieldErrors} />
+          <FormFields fields={fields} values={values} errors={fieldErrors} setValues={(next) => {
+            // Clear the error on any field the user just changed.
+            const changed = Object.keys(next).filter((k) => next[k] !== values[k]);
+            if (changed.some((k) => fieldErrors[k])) setFieldErrors(Object.fromEntries(Object.entries(fieldErrors).filter(([k]) => !changed.includes(k))));
+            setValues(onValuesChange?.(next, values) ?? next);
+          }} />
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
             <Button type="submit" loading={pending}>{submitLabel}</Button>

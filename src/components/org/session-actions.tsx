@@ -9,12 +9,18 @@ import { cancelSessionAction, rescheduleSessionAction } from "@/server/actions/o
 
 export interface SessionLite { id: string; status: string; title: string; when: string; date: string; startTime: string; endTime: string; ended: boolean }
 
-export function SessionActions({ slug, s, canManage, trigger }: { slug: string; s: SessionLite; canManage: boolean; trigger?: React.ReactNode }) {
+export function SessionActions({ slug, s, canManage, trigger, inline }: { slug: string; s: SessionLite; canManage: boolean; trigger?: React.ReactNode; inline?: boolean }) {
   const [cancelOpen, setCancelOpen] = useState(false);
   const [resOpen, setResOpen] = useState(false);
   const live = s.status === "SCHEDULED" && !s.ended;
   return (
     <>
+      {inline && canManage && live && (
+        <div className="hidden items-center gap-1 sm:flex">
+          <Button size="sm" variant="outline" className="h-7 border-red-200 text-red-700 hover:bg-red-50 hover:text-red-800 dark:border-red-500/30 dark:text-red-300 dark:hover:bg-red-500/10" onClick={() => setCancelOpen(true)}><CalendarX2 /> Cancel</Button>
+          <Button size="sm" variant="outline" className="h-7" onClick={() => setResOpen(true)}><CalendarClock /> Reschedule</Button>
+        </div>
+      )}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>{trigger ?? <Button variant="ghost" size="icon" className="size-8" aria-label="Class actions"><MoreHorizontal /></Button>}</DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-52">

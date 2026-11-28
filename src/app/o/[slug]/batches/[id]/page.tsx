@@ -51,6 +51,14 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
     }),
   ) : [];
   const opts = manage ? await orgOptions(ctx) : null;
+  // Students who can be enrolled here: not deleted and not already actively enrolled in this batch.
+  const enrolable = manage && ctx.perms.has("students.manage")
+    ? await ctx.db((tx) => tx.student.findMany({
+        where: { deletedAt: null, status: { not: "DROPPED" }, enrolments: { none: { batchId: id, status: { in: ["ACTIVE", "ON_HOLD"] } } } },
+        select: { id: true, fullName: true, studentCode: true, phone: true },
+        orderBy: { fullName: "asc" }, take: 2000,
+      }))
+    : [];
   const active = b.enrolments.filter((e) => e.status === "ACTIVE" || e.status === "ON_HOLD");
   const primary = b.staff.find((s) => s.isPrimary);
 
@@ -74,7 +82,10 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
             </DropdownMenu>
             <BatchDialog slug={slug} id={id} services={opts.services} staff={opts.instructors} feePlans={opts.feePlans}
               initial={{ ...b, startDate: dayStr(b.startDate), endDate: b.endDate ? dayStr(b.endDate) : "", fee: String(b.fee / 100), feePlanId: b.feePlanId ?? "", primaryInstructorId: primary?.memberId ?? "", location: b.location ?? "", meetingUrl: b.meetingUrl ?? "", code: b.code ?? "", description: b.description ?? "" }} />
-            {ctx.perms.has("students.manage") && <EnrolDialog slug={slug} batches={opts.batchOpts.filter((x) => x.value === id)} title={`Enrol a student in ${b.name}`} trigger={undefined} />}
+            {ctx.perms.has("students.manage") && opts.batchOpts.some((x) => x.value === id) && (
+              <EnrolDialog slug={slug} batches={opts.batchOpts.filter((x) => x.value === id)} title={`Enrol a student in ${b.name}`}
+                students={enrolable.map((s) => ({ value: s.id, label: `${s.fullName} · ${s.studentCode}${s.phone ? ` · ${s.phone}` : ""}` }))} />
+            )}
           </>
         )}
       />
@@ -133,7 +144,7 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
                         {tab === "history" && s.status === "COMPLETED" && <> · {s._count.attendance} marked</>}
                       </div>
                       <StatusBadge status={s.status} />
-                      <SessionActions slug={slug} s={sessionLite(s, tz)} canManage={canManage(ctx, s)} />
+                      <SessionActions slug={slug} s={sessionLite(s, tz)} canManage={canManage(ctx, s)} inline={tab === "schedule"} />
                     </li>
                   ))}
                 </ul>
