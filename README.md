@@ -1,0 +1,117 @@
+# Batchwise
+
+A multi-tenant SaaS for organisations that teach in batches: coaching institutes, tuition centres, language schools, skill academies and dance studios.
+
+A **Super Admin** runs a network of **affiliate organisations**. Each organisation manages its own services, batches, staff, students, recurring class schedules, demo bookings, fees and notifications in an isolated workspace.
+
+| Area | What's included |
+| --- | --- |
+| Platform (Super Admin) | Network dashboard · approve/reject/suspend/activate/delete organisations · plans with enforced limits · audited read-only/support access · platform-wide demos, payments and calendar · notification templates · announcements · audit logs · background-job monitor |
+| Organisation | Dashboard with filters (service/batch/staff/date) · services · batches with capacity, fees, primary + additional staff · recurring schedules → auto-generated classes · students, guardians, multi-batch enrolments · staff invites, roles, custom permissions, workload · calendar (day/week/month/agenda) · per-class cancel/reschedule · attendance · demo bookings & conversion · fee ledger, receipts, refunds · notifications & announcements · 17 reports with CSV/Excel export · settings |
+| Staff | Role-scoped workspace ("My batches", "My students", "My calendar", attendance, demo classes). Instructors see only assigned batches and never see fees |
+| Student portal | Classes, cancellations/reschedules, fees, payment history with PDF receipts, demo bookings, notifications, profile and communication preferences |
+| Public | `/organisation/<slug>` profile page · `/demo/<slug>` booking wizard with live seat availability · organisation self-registration |
+
+## Tech stack
+
+Next.js 15 (App Router, Server Actions, TypeScript) · Tailwind CSS with shadcn-style Radix components · PostgreSQL 16 · Prisma 6 · zod · recharts · pdf-lib · exceljs.
+
+See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the design: tenancy and RLS, permissions, scheduling, the fee ledger, the notification pipeline and background jobs.
+
+## Getting started
+
+Prerequisites: Node 20+ and PostgreSQL 14+ (with the `citext` and `btree_gist` extensions available).
+
+```bash
+npm install
+```
+
+Create the database roles once, as a Postgres superuser (`scripts/db-setup.sql`):
+
+```bash
+psql -U postgres -f scripts/db-setup.sql
+```
+
+```bash
+cp .env.example .env   # then set DATABASE_URL (runtime role) and DIRECT_URL (owner role)
+```
+
+```bash
+npm run db:migrate     # applies schema + RLS policies + constraints
+```
+
+```bash
+npm run db:seed        # realistic demo data (wipes the database first)
+```
+
+```bash
+npm run dev            # http://localhost:3000
+```
+
+```bash
+npm run worker         # background jobs: notification delivery, reminders, maintenance
+```
+
+### Demo accounts (after seeding)
+
+| Role | Email | Password |
+| --- | --- | --- |
+| Super Admin | admin@batchwise.app | `Admin@123` |
+| Organisation Admin | owner@brightacademy.in | `Password1` |
+| Manager | meera@brightacademy.in | `Password1` |
+| Instructor (French) | claire@brightacademy.in | `Password1` |
+| Instructor (Maths) | arjun@brightacademy.in | `Password1` |
+| Accountant | priya@brightacademy.in | `Password1` |
+| Receptionist | kavya@brightacademy.in | `Password1` |
+| Student | student@example.com | `Password1` |
+| Pending organisation | owner@linguahub.in | `Password1` |
+
+Public pages: `/organisation/bright-academy` and `/demo/bright-academy`.
+
+In development, email, SMS and WhatsApp use the **log** adapter. Messages are written to the console and to `storage/outbox.log`, and password-reset/invite links are shown on screen.
+
+## Tests
+
+```bash
+npm run test:e2e       # 31 business-workflow & security checks against the real DB (through RLS)
+```
+
+```bash
+npm run test:ui        # Playwright smoke test: every page, every role (needs `npm run dev`)
+```
+
+```bash
+npm run typecheck
+```
+
+`test:e2e` covers every workflow in the brief: Super Admin creates an organisation → service → multiple batches → staff invite/accept → batch assignment → enrolment → public demo booking → confirm → attended → convert to enrolment → partial payment and outstanding calculation (₹12,000 − ₹1,000 discount − ₹5,000 paid = ₹6,000) → fee reminder without duplicates → an instructor cancels one class → every student, guardian and staff member is notified → the recurring schedule is unchanged → no reminders for the cancelled class → reschedule with conflict detection → updated-schedule notifications.
+
+It also checks cross-tenant RLS isolation, student-level isolation, the append-only audit log, retry on delivery failure, double-booking and capacity guards, and login rate limiting.
+
+## Configuration
+
+All credentials come from environment variables (`.env.example` lists them). No secret is sent to the browser.
+
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | Runtime connection. Must be a **non-owner** role without `BYPASSRLS` (member of `batchwise_runtime`). |
+| `DIRECT_URL` | Owner connection, for migrations and seeding only. |
+| `APP_URL` | Absolute URL used in emails (invites, password resets). |
+| `CRON_SECRET` | Bearer token for `/api/cron/tick`. |
+| `EMAIL_PROVIDER` | `log` \| `smtp` (+ `SMTP_*`, `EMAIL_FROM`) |
+| `SMS_PROVIDER` | `log` \| `twilio` \| `webhook` |
+| `WHATSAPP_PROVIDER` | `log` \| `twilio` \| `meta` \| `webhook` |
+| `STORAGE_PROVIDER` | `local` \| `supabase` (+ `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_STORAGE_BUCKET`) |
+
+### Deploying on Supabase + Vercel
+
+1. **Database.** Create a Supabase project and run `scripts/db-setup.sql`, adapting the role passwords. Use the pooled connection string with the runtime role as `DATABASE_URL`, and the direct connection as `DIRECT_URL`. Then run `npm run db:migrate`.
+2. **App.** Deploy to Vercel with the environment variables above.
+3. **Background jobs.** Choose one:
+   - Add a Vercel Cron that calls `GET /api/cron/tick` every 5 minutes with `Authorization: Bearer $CRON_SECRET`.
+   - Run `npm run worker` on any always-on host.
+
+   Both paths share a Postgres advisory lock, so running both is safe.
+4. **Storage.** Set `STORAGE_PROVIDER=supabase` and create a public `uploads` bucket.
+
+**Auth** is built in (bcrypt, httpOnly sessions stored in the database, hashed one-time tokens, rate limiting) and sits behind `src/server/services/auth.ts`. To move to Supabase Auth, replace that module and `getAuth()` in `src/server/web/session.ts`. The RLS context (`app.user_id`) is set from whichever identity provider is used.

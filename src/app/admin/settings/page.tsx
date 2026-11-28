@@ -1,0 +1,37 @@
+import { asPlatform } from "@/server/db";
+import { KV, PageHeader, Section } from "@/components/app/page";
+import { PlatformSettingsForm } from "@/components/admin/dialogs";
+import { ActionButton } from "@/components/app/form";
+import { runJobsNowAction } from "@/server/actions/admin";
+import { Badge } from "@/components/ui/badge";
+import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { fmtDateTime } from "@/lib/utils";
+
+export const metadata = { title: "Platform settings" };
+
+export default async function SettingsPage() {
+  const [setting, runs, queue] = await asPlatform((tx) => Promise.all([
+    tx.platformSetting.findUnique({ where: { key: "general" } }),
+    tx.jobRun.findMany({ orderBy: { startedAt: "desc" }, take: 15 }),
+    tx.notification.groupBy({ by: ["status", "channel"], _count: true }),
+  ]));
+  const v = (setting?.value ?? { supportEmail: "support@batchwise.app", allowSelfRegistration: true, defaultTrialDays: 30, maintenanceBanner: "" }) as Record<string, unknown>;
+  return (
+    <>
+      <PageHeader title="Platform settings & background jobs" />
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Section title="General" actions={<PlatformSettingsForm initial={v} />}>
+          <KV items={[["Support email", String(v.supportEmail ?? "—")], ["Self-registration", v.allowSelfRegistration ? "Allowed" : "Disabled"], ["Trial length", `${v.defaultTrialDays ?? 30} days`], ["Maintenance banner", String(v.maintenanceBanner || "—")]]} />
+        </Section>
+        <Section title="Notification queue" description="Delivered by the worker (npm run worker) or the /api/cron/tick endpoint." flush>
+          <Table><THead><TR><TH>Channel</TH><TH>Status</TH><TH className="text-right">Messages</TH></TR></THead>
+            <TBody>{queue.sort((a, b) => a.channel.localeCompare(b.channel)).map((q) => <TR key={q.channel + q.status}><TD className="text-xs">{q.channel}</TD><TD className="text-xs">{q.status}</TD><TD className="text-right tabular-nums">{q._count}</TD></TR>)}</TBody></Table>
+        </Section>
+        <Section title="Background job runs" description="Reminder scans, session generation, overdue marking & late fees." className="lg:col-span-2" actions={<ActionButton action={runJobsNowAction} variant="outline">Run all jobs now</ActionButton>} flush>
+          <Table><THead><TR><TH>Job</TH><TH>Started</TH><TH>Result</TH><TH>Detail</TH></TR></THead>
+            <TBody>{runs.map((r) => <TR key={r.id}><TD className="font-mono text-xs">{r.job}</TD><TD className="text-xs">{fmtDateTime(r.startedAt)}</TD><TD>{r.ok == null ? <Badge tone="blue">Running</Badge> : r.ok ? <Badge tone="green">OK</Badge> : <Badge tone="red">Failed</Badge>}</TD><TD className="max-w-md truncate font-mono text-[11px] text-muted-foreground">{JSON.stringify(r.detail)}</TD></TR>)}</TBody></Table>
+        </Section>
+      </div>
+    </>
+  );
+}
