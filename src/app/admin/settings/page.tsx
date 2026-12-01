@@ -1,6 +1,7 @@
 import { asPlatform } from "@/server/db";
 import { KV, PageHeader, Section } from "@/components/app/page";
-import { PlatformSettingsForm } from "@/components/admin/dialogs";
+import { PlatformSettingsForm, TestEmailForm } from "@/components/admin/dialogs";
+import { emailDeliveryConfigured } from "@/server/notify/adapters";
 import { ActionButton } from "@/components/app/form";
 import { runJobsNowAction } from "@/server/actions/admin";
 import { Badge } from "@/components/ui/badge";
@@ -22,6 +23,14 @@ export default async function SettingsPage() {
       <div className="grid gap-6 lg:grid-cols-2">
         <Section title="General" actions={<PlatformSettingsForm initial={v} />}>
           <KV items={[["Support email", String(v.supportEmail ?? "—")], ["Self-registration", v.allowSelfRegistration ? "Allowed" : "Disabled"], ["Trial length", `${v.defaultTrialDays ?? 30} days`], ["Maintenance banner", String(v.maintenanceBanner || "—")]]} />
+        </Section>
+        <Section title="Email delivery" description="Configured with server environment variables (EMAIL_PROVIDER, SMTP_*, EMAIL_FROM)." actions={<TestEmailForm />}>
+          <KV items={[
+            ["Provider", process.env.EMAIL_PROVIDER ?? "log"],
+            ["Status", emailDeliveryConfigured() ? <Badge key="s" tone="green" dot>Sending emails</Badge> : <Badge key="s" tone="amber" dot>Not configured — emails are only logged</Badge>],
+            ["SMTP host", process.env.SMTP_HOST || "—"],
+            ["From address", process.env.EMAIL_FROM || "—"],
+          ]} />
         </Section>
         <Section title="Notification queue" description="Delivered by the worker (npm run worker) or the /api/cron/tick endpoint." flush>
           <Table><THead><TR><TH>Channel</TH><TH>Status</TH><TH className="text-right">Messages</TH></TR></THead>

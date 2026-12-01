@@ -214,7 +214,7 @@ export async function enrolStudent(ctx: OrgCtx, raw: unknown) {
   // Enrolment and (optional) portal login are created atomically: both succeed or neither does.
   return ctx.db(async (tx) => {
     const enrolment = await enrolStudentTx(tx, ctx, i);
-    const credentials = login.createLogin ? await createStudentLoginTx(tx, ctx, i.studentId, login.loginEmail, login.loginPassword) : null;
+    const credentials = login.createLogin ? await createStudentLoginTx(tx, ctx, i.studentId, login.loginEmail, login.loginPassword, { email: login.emailLogin }) : null;
     return { enrolment, credentials };
   }, { timeout: 30_000 });
 }
@@ -224,6 +224,7 @@ export const portalLoginSchema = z.object({
   createLogin: z.boolean().default(false),
   loginEmail: z.string().trim().toLowerCase().email("Enter a valid email for the login").optional().or(z.literal("")),
   loginPassword: z.string().max(100).optional().or(z.literal("")),
+  emailLogin: z.boolean().default(true),
 });
 
 /** Readable but strong: e.g. "Kite-7342-Moss" (letters + digits, no ambiguous characters). */
@@ -238,7 +239,7 @@ export function generateStudentPassword() {
  * Refuses if the student already has a login or the email belongs to an existing account
  * (linking someone else's account would expose this student's records to them).
  */
-export async function createStudentLoginTx(tx: Tx, ctx: OrgCtx, studentId: string, emailIn?: string, passwordIn?: string) {
+export async function createStudentLoginTx(tx: Tx, ctx: OrgCtx, studentId: string, emailIn?: string, passwordIn?: string, opts: { email?: boolean } = {}) {
   assertPerm(ctx, "students.manage");
   assertWrite(ctx);
   const s = await tx.student.findFirst({ where: { id: studentId, deletedAt: null } });
@@ -255,7 +256,21 @@ export async function createStudentLoginTx(tx: Tx, ctx: OrgCtx, studentId: strin
   const user = await tx.user.create({ data: { email, name: s.fullName, phone: s.phone, passwordHash: await hashPassword(password) } });
   await tx.student.update({ where: { id: s.id }, data: { userId: user.id, ...(s.email ? {} : { email }) } });
   await audit(tx, ctx.actor, { orgId: ctx.org.id, action: "student.login_created", entityType: "student", entityId: s.id, summary: `Created portal login for ${s.fullName} (${email})` });
-  return { email, password, name: s.fullName, generated: !passwordIn };
+  let emailed = false;
+  if (opts.email !== false) {
+    // Email only (never SMS/in-app). The dispatcher redacts the password from the stored copy once delivered.
+    emailed = (await notify(tx, {
+      orgId: ctx.org.id, templateKey: "student.login_created", channels: ["EMAIL"], dedupeKey: `student-login:${user.id}`,
+      vars: { org: ctx.org.name, link: `${process.env.APP_URL ?? ""}/login`, email, password },
+      recipients: [{ type: "STUDENT", key: s.id, name: s.fullName, email, studentId: s.id }],
+      related: { type: "student", id: s.id }, data: { redactPassword: true },
+    })) > 0;
+  }
+  const { emailDeliveryConfigured } = await import("../notify/adapters");
+  const { isBlockedEmail } = await import("../notify/dispatcher");
+  const emailDelivery: "sent" | "not_configured" | "off" | "blocked" =
+    opts.email === false ? "off" : isBlockedEmail(email) ? "blocked" : emailed && emailDeliveryConfigured() ? "sent" : "not_configured";
+  return { email, password, name: s.fullName, generated: !passwordIn, emailDelivery };
 }
 
 export async function setEnrolmentStatus(ctx: OrgCtx, enrolmentId: string, status: "ACTIVE" | "ON_HOLD" | "COMPLETED" | "DROPPED" | "CANCELLED", reason?: string) {

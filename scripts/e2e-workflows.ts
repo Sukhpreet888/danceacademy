@@ -143,6 +143,17 @@ async function main() {
     ok(s1b.userId === user.id, "student linked to new user");
     const audit = await withScope({ orgId }, (tx) => tx.auditLog.findFirst({ where: { action: "student.login_created", entityId: s1.id } }));
     ok(audit && !JSON.stringify(audit).includes(r.credentials!.password), "audited without the password");
+    // login details are emailed, then the password is scrubbed from the stored outbox copy
+    const mail = await withScope({ orgId }, (tx) => tx.notification.findFirstOrThrow({ where: { templateKey: "student.login_created", relatedId: s1.id } }));
+    eq(mail.channel, "EMAIL"); eq(mail.toAddress, `lina-${stamp}@example.com`);
+    ok(mail.body.includes(r.credentials!.password) && mail.body.includes("/login"), "email carries link + password before sending");
+    eq(await withScope({ orgId }, (tx) => tx.notification.count({ where: { templateKey: "student.login_created", relatedId: s1.id, channel: { not: "EMAIL" } } })), 0, "credentials never sent by SMS/in-app");
+    await asPlatform((tx) => tx.notification.updateMany({ where: { status: "QUEUED", id: { not: mail.id } }, data: { nextAttemptAt: new Date(Date.now() + 3_600_000) } }));
+    await processNotificationQueue(10);
+    await asPlatform((tx) => tx.notification.updateMany({ where: { status: "QUEUED" }, data: { nextAttemptAt: new Date() } }));
+    const sent = await asPlatform((tx) => tx.notification.findUniqueOrThrow({ where: { id: mail.id } }));
+    eq(sent.status, "SENT", "login email delivered");
+    ok(!sent.body.includes(r.credentials!.password) && /Password: •+/.test(sent.body), "password scrubbed from stored copy");
   });
 
   await step("Duplicate enrolment & over-capacity are prevented", async () => {

@@ -122,4 +122,22 @@ The app can live in its own schema (e.g. `batchwise`) of an existing Supabase pr
 3. **Vercel.** Import the GitHub repository and set the environment variables, including `STORAGE_PROVIDER=database`. `vercel.json` pins functions to `icn1` (Seoul, next to the database) and schedules a daily `/api/cron/tick`; Hobby plans allow daily crons only. For minute-level reminders, call `/api/cron/tick` every 5 minutes from any external scheduler with `Authorization: Bearer $CRON_SECRET`.
 4. **Demo data (optional, first run only).** Set `ALLOW_DEMO_BOOTSTRAP=true` and `POST /api/admin/bootstrap` with the cron bearer token. The endpoint refuses to run if any user exists. Remove the variable afterwards.
 
+### Email setup
+
+Set these in Vercel (Project → Settings → Environment Variables), then redeploy:
+
+| Variable | Example |
+| --- | --- |
+| `EMAIL_PROVIDER` | `smtp` |
+| `SMTP_HOST` / `SMTP_PORT` | `smtp.gmail.com` / `587` (Gmail) · `smtp-relay.brevo.com` / `587` (Brevo) · `smtp.resend.com` / `465` (Resend) |
+| `SMTP_USER` / `SMTP_PASS` | the account login and an app password or SMTP key |
+| `EMAIL_FROM` | `Bright Academy <you@yourdomain.com>`. Must be an address the provider lets you send from |
+
+Then use **Super Admin → Settings & jobs → Send test email**.
+
+- **Delivery timing:** messages are sent right after the action that created them, not only by the scheduler.
+- **Login emails:** login details go by email only, and the password is removed from the stored copy once it's sent.
+- **Stale messages:** anything queued more than 48 hours ago is skipped.
+- **Demo addresses:** the seeded demo domains are never emailed. Change the list with `EMAIL_BLOCKED_DOMAINS` (comma-separated).
+
 **Auth** is built in (bcrypt, httpOnly sessions stored in the database, hashed one-time tokens, rate limiting) and sits behind `src/server/services/auth.ts`. To move to Supabase Auth, replace that module and `getAuth()` in `src/server/web/session.ts`. The RLS context (`app.user_id`) is set from whichever identity provider is used.

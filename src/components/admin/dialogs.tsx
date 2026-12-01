@@ -111,3 +111,13 @@ export function PlatformSettingsForm({ initial }: { initial: Values }) {
       action={(v) => A.setPlatformSettingAction("general", v)} />
   );
 }
+
+export function TestEmailForm() {
+  return (
+    <FormDialog title="Send a test email" description="Sends one email using the configured provider so you can confirm delivery works." trigger={<Button size="sm" variant="outline">Send test email</Button>}
+      initial={{ to: "" }} submitLabel="Send"
+      fields={[{ name: "to", label: "Send to", type: "email", required: true, span: 2 }]}
+      action={(v) => A.sendTestEmailAction({ to: String(v.to ?? "") })}
+      onDone={(d) => { const r = d as { provider: string; delivered: boolean }; if (r.delivered) toast.success(`Sent via ${r.provider}. Check the inbox (and spam folder).`); else toast.warning("Email provider is 'log': the message was only logged, not sent. Configure SMTP first."); }} />
+  );
+}

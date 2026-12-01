@@ -135,3 +135,9 @@ export function setAdapterForTests(channel: NotificationChannel, adapter: Channe
   const key = channel === "EMAIL" ? `email:${process.env.EMAIL_PROVIDER ?? "log"}` : channel === "SMS" ? `sms:${process.env.SMS_PROVIDER ?? "log"}` : `wa:${process.env.WHATSAPP_PROVIDER ?? "log"}`;
   if (adapter) cache.set(key, adapter); else cache.delete(key);
 }
+
+/** True when emails actually leave the system (not just the development log). */
+export function emailDeliveryConfigured() {
+  const p = process.env.EMAIL_PROVIDER ?? "log";
+  return (p === "smtp" && !!process.env.SMTP_HOST) || (p === "webhook" && !!process.env.NOTIFY_WEBHOOK_URL);
+}

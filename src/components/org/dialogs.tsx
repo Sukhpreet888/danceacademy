@@ -139,7 +139,7 @@ export function StudentDialog({ slug, id, initial, trigger }: { slug: string; id
 export interface BatchOpt { value: string; label: string; fee: number; feePlan?: { type: string; instalmentCount: number; registrationFee: number } | null; startDate: string }
 
 export interface StudentOpt { value: string; label: string; email?: string | null; hasLogin?: boolean }
-export interface Credentials { email: string; password: string; name: string; generated: boolean }
+export interface Credentials { email: string; password: string; name: string; generated: boolean; emailDelivery?: "sent" | "not_configured" | "off" | "blocked" }
 
 export function EnrolDialog({ slug, studentId, studentInfo, students, batches, trigger, demoId, title, open, onOpenChange }: { slug: string; studentId?: string; studentInfo?: { email?: string | null; hasLogin?: boolean }; students?: StudentOpt[]; batches: BatchOpt[]; trigger?: React.ReactNode; demoId?: string; title?: string; open?: boolean; onOpenChange?: (o: boolean) => void }) {
   const [custom, setCustom] = useState<{ dueDate: string; amount: string }[]>([{ dueDate: "", amount: "" }, { dueDate: "", amount: "" }]);
@@ -162,7 +162,7 @@ export function EnrolDialog({ slug, studentId, studentInfo, students, batches, t
   const first = batches[0];
   const initial: Values = {
     ...(first ? defaults(first) : {}), ...(needsStudent ? { studentId: "" } : {}),
-    createLogin: false, loginEmail: studentInfo?.email ?? "", loginPassword: "",
+    createLogin: false, loginEmail: studentInfo?.email ?? "", loginPassword: "", emailLogin: true,
   };
   return (
     <>
@@ -210,6 +210,7 @@ export function EnrolDialog({ slug, studentId, studentInfo, students, batches, t
           { name: "createLogin", label: "Login credentials", type: "switch" as const, placeholder: "Create login so the student can sign in to the portal", span: 2 as const, when: (v: Values) => !hasLogin(v) && (!needsStudent || !!v.studentId) },
           { name: "loginEmail", label: "Login email", type: "email" as const, required: true, when: (v: Values) => !!v.createLogin && !hasLogin(v) },
           { name: "loginPassword", label: "Password", type: "text" as const, placeholder: "Leave blank to auto-generate", help: "At least 8 characters with a letter and a number. Shown once after saving.", when: (v: Values) => !!v.createLogin && !hasLogin(v) },
+          { name: "emailLogin", label: "Send by email", type: "switch" as const, placeholder: "Email the login details to the student", span: 2 as const, when: (v: Values) => !!v.createLogin && !hasLogin(v) },
         ] : []),
       ]}
       onDone={(d) => { const c = (d as { credentials?: Credentials | null } | undefined)?.credentials; if (c) setCreds(c); }}
@@ -246,6 +247,9 @@ export function CredentialsDialog({ creds, onClose }: { creds: Credentials; onCl
           <div><dt className="text-xs text-muted-foreground">Email</dt><dd className="break-all font-mono">{creds.email}</dd></div>
           <div><dt className="text-xs text-muted-foreground">Password{creds.generated ? " (generated)" : ""}</dt><dd className="font-mono text-base font-semibold">{creds.password}</dd></div>
         </dl>
+        {creds.emailDelivery === "sent" && <p className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-900 dark:bg-emerald-500/10 dark:text-emerald-200">✓ These details have been emailed to {creds.email}.</p>}
+        {creds.emailDelivery === "blocked" && <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">This is a demo email address, so no email was sent. Share these details yourself.</p>}
+        {creds.emailDelivery === "not_configured" && <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">Email delivery isn&apos;t set up yet, so the student was not emailed. Share these details yourself for now.</p>}
         <p className="text-xs text-muted-foreground">The student can change this password after signing in (Account &amp; security).</p>
         <DialogFooter>
           <Button variant="outline" onClick={() => { navigator.clipboard.writeText(text); toast.success("Login details copied"); }}>Copy details</Button>

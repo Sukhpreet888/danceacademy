@@ -66,3 +66,19 @@ export async function runJobsNowAction() {
     return runTick({ maintenance: true });
   }, "Jobs executed");
 }
+
+export async function sendTestEmailAction(input: { to: string }) {
+  return run(async () => {
+    const a = await sa();
+    const to = String(input.to ?? "").trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) throw new AppError("Enter a valid email address", "BAD_REQUEST", { to: "Invalid" });
+    const { getAdapter } = await import("../notify/adapters");
+    const adapter = getAdapter("EMAIL");
+    try {
+      const r = await adapter.send({ channel: "EMAIL", to, subject: "Batchwise test email", body: `This is a test email from Batchwise, sent by ${a.user.name}.\n\nIf you received it, email delivery is working.` });
+      return { provider: r.provider, delivered: r.provider !== "log" };
+    } catch (e) {
+      throw new AppError(`Sending failed: ${String((e as Error).message).slice(0, 300)}`, "BAD_REQUEST");
+    }
+  });
+}

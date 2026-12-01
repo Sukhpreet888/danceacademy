@@ -13,7 +13,7 @@
     "db:seed": "tsx --env-file=.env prisma/seed.ts",
     "db:reset": "prisma migrate reset --force --skip-seed && tsx --env-file=.env prisma/seed.ts",
     "worker": "tsx --env-file=.env scripts/worker.ts",
-    "test:e2e": "PRISMA_QUIET=1 tsx --env-file=.env scripts/e2e-workflows.ts",
+    "test:e2e": "PRISMA_QUIET=1 EMAIL_BLOCKED_DOMAINS= tsx --env-file=.env scripts/e2e-workflows.ts",
     "test:ui": "node scripts/ui-smoke.cjs",
     "test:flows": "node scripts/ui-flows.cjs",
     "postinstall": "prisma generate"

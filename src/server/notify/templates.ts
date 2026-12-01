@@ -139,6 +139,13 @@ export const DEFAULT_TEMPLATES: Record<string, TemplateDef> = {
     short: "{{org}} invited you to Batchwise: {{link}}",
     vars: ["name", "org", "role", "inviter", "link"],
   },
+  "student.login_created": {
+    name: "Student portal login details",
+    category: "ESSENTIAL",
+    subject: "Your {{org}} student portal login",
+    body: "Hi {{name}}, your student portal for {{org}} is ready. You can see your classes, cancellations, fees and receipts there.\n\nSign in: {{link}}\nEmail: {{email}}\nPassword: {{password}}\n\nPlease change your password after signing in (Account & security). If you weren't expecting this email, contact {{org}}.",
+    vars: ["name", "org", "link", "email", "password"],
+  },
   "student.invite": {
     name: "Student portal invitation",
     category: "ESSENTIAL",
