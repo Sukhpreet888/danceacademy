@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getLearnerPage } from "@/server/marketplace/pages";
 import { chatMessages } from "@/server/marketplace/service";
+import { aiConfigured } from "@/server/marketplace/ai";
 import { PageHeader } from "@/components/app/page";
 import { ChatPanel } from "@/components/market/chat";
 
@@ -13,7 +14,7 @@ export default async function LearnerChat({ params }: { params: Promise<{ id: st
   return (
     <>
       <PageHeader title={r.chat.post.title} description={<>with {r.chat.post.teacher.displayName} · <Link href={`/classes/${r.chat.postId}`} className="text-primary hover:underline">View class</Link></>} back={{ href: "/learn", label: "My classes" }} />
-      <ChatPanel chatId={id} viewer="STUDENT" aiEnabled={r.chat.aiEnabled} canEnableAi={false} teacherName={r.chat.post.teacher.displayName} studentName={auth.user.name}
+      <ChatPanel aiReady={aiConfigured()} chatId={id} viewer="STUDENT" aiEnabled={r.chat.aiEnabled} canEnableAi={false} teacherName={r.chat.post.teacher.displayName} studentName={auth.user.name}
         initial={r.messages.map((m) => ({ id: m.id, role: m.role, body: m.body, at: m.createdAt.toISOString() }))} />
     </>
   );

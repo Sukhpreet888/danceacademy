@@ -3,6 +3,7 @@ import { requireSuperAdmin } from "@/server/web/session";
 import { asPlatform } from "@/server/db";
 import { currentSubscription, subscriptionActive, teacherBalance } from "@/server/marketplace/service";
 import { userNames } from "@/server/marketplace/pages";
+import { aiConfigured } from "@/server/marketplace/ai";
 import { EmptyState, PageHeader, Section, StatCard, StatusBadge, TabLinks } from "@/components/app/page";
 import { ChargeMenu, SubscriptionMenu, TeacherMenu } from "@/components/market/admin-actions";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
@@ -44,6 +45,11 @@ export default async function MarketplaceAdmin({ searchParams }: { searchParams:
   return (
     <>
       <PageHeader title="Teacher marketplace" description="Teacher subscriptions (₹200/month · 200 AI chats) and class fees (₹100 per student: ₹30 platform, ₹70 teacher). Payments are tracked here and marked paid manually." />
+      {!aiConfigured() && (
+        <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+          <b>The class assistant is off:</b> no Claude API key is set. In Vercel, open the project → Settings → Environment Variables, add <code>ANTHROPIC_API_KEY</code> (from console.anthropic.com → API keys) for Production, then redeploy. Until then, students&apos; questions go to teachers.
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label="Platform revenue (collected)" value={formatMoney(subPaid + platformFromFees)} hint={`${formatMoney(subPaid)} subscriptions + ${formatMoney(platformFromFees)} class-fee share`} tone="green" />
         <StatCard label="Outstanding to platform" value={formatMoney(subDue + (fee("DUE")?._sum.platformShare ?? 0))} hint={`${formatMoney(subDue)} subscriptions + ${formatMoney(fee("DUE")?._sum.platformShare ?? 0)} fee share`} tone="amber" />

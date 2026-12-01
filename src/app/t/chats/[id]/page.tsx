@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { getTeacherPage, userNames } from "@/server/marketplace/pages";
 import { chatMessages } from "@/server/marketplace/service";
+import { aiConfigured } from "@/server/marketplace/ai";
 import { PageHeader } from "@/components/app/page";
 import { ChatPanel } from "@/components/market/chat";
 
@@ -14,7 +15,7 @@ export default async function TeacherChat({ params }: { params: Promise<{ id: st
   return (
     <>
       <PageHeader title={student} description={r.chat.post.title} back={{ href: "/t/chats", label: "All chats" }} />
-      <ChatPanel chatId={id} viewer="TEACHER" aiEnabled={r.chat.aiEnabled} canEnableAi={r.chat.countsTowardQuota} teacherName={teacher.displayName} studentName={student}
+      <ChatPanel aiReady={aiConfigured()} chatId={id} viewer="TEACHER" aiEnabled={r.chat.aiEnabled} canEnableAi={r.chat.countsTowardQuota} teacherName={teacher.displayName} studentName={student}
         initial={r.messages.map((m) => ({ id: m.id, role: m.role, body: m.body, at: m.createdAt.toISOString() }))} />
     </>
   );

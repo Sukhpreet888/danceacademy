@@ -11,8 +11,10 @@ import { chatMessagesAction, setChatAiAction, studentMessageAction, teacherReply
 export interface ChatMsg { id: string; role: "STUDENT" | "AI" | "TEACHER" | "SYSTEM"; body: string; at: string }
 
 export function ChatPanel({
-  chatId, viewer, initial, aiEnabled: aiInit, canEnableAi, teacherName, studentName,
+  chatId, viewer, initial, aiEnabled: aiInit, canEnableAi, teacherName, studentName, aiReady = true,
 }: {
+  /** False when the site has no Claude API key: the assistant can't answer anyone. */
+  aiReady?: boolean;
   chatId: string;
   viewer: "STUDENT" | "TEACHER";
   initial: ChatMsg[];
@@ -54,7 +56,12 @@ export function ChatPanel({
   const label = (m: ChatMsg) => m.role === "AI" ? (viewer === "TEACHER" ? "Assistant (for you)" : "Class assistant") : m.role === "TEACHER" ? teacherName : studentName;
   return (
     <div className="flex h-[calc(100vh-13rem)] min-h-[420px] flex-col overflow-hidden rounded-xl border bg-card">
-      {viewer === "TEACHER" && (
+      {viewer === "TEACHER" && !aiReady && (
+        <div className="border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+          The class assistant isn&apos;t set up on this site yet, so it can&apos;t answer. Reply to students yourself for now. The platform admin can turn it on by adding a Claude API key.
+        </div>
+      )}
+      {viewer === "TEACHER" && aiReady && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/30 px-4 py-2.5 text-sm">
           <div className="flex items-center gap-2"><Sparkles className="size-4 text-primary" />
             {ai ? "The assistant is answering this student's questions." : canEnableAi ? "You've taken over — the assistant is paused." : "Teacher-only chat (started without an AI chat from your quota)."}
@@ -88,7 +95,7 @@ export function ChatPanel({
             </div>
           );
         })}
-        {sending && viewer === "STUDENT" && ai && (
+        {sending && viewer === "STUDENT" && ai && aiReady && (
           <div className="flex items-center gap-2 text-xs text-muted-foreground"><Bot className="size-4 animate-pulse text-primary" /> The assistant is typing…</div>
         )}
         <div ref={end} />

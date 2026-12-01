@@ -5,6 +5,7 @@ import { EmptyState, Meter, PageHeader, Section, StatCard, StatusBadge } from "@
 import { PostEditor } from "@/components/market/post-actions";
 import { fmtDate, fmtDateTime, formatMoney } from "@/lib/utils";
 import { MARKET } from "@/lib/marketplace";
+import { aiConfigured } from "@/server/marketplace/ai";
 
 export const metadata = { title: "Teacher dashboard" };
 
@@ -21,6 +22,11 @@ export default async function TeacherHome() {
   return (
     <>
       <PageHeader title={`Welcome, ${teacher.displayName.split(" ")[0]}`} description="Post classes, answer students and track what you've earned." actions={<PostEditor />} />
+      {!aiConfigured() && (
+        <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+          The class assistant isn&apos;t set up on this site yet, so students&apos; questions come to you. Reply from <a href="/t/chats" className="font-medium underline">Student chats</a>.
+        </div>
+      )}
       {!quota.active && (
         <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
           Your {formatMoney(sub.amount)} subscription for this month is unpaid and the grace period has ended, so new chats are teacher-only (no assistant). Pay the platform to switch the assistant back on.
