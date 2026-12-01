@@ -5,7 +5,7 @@ import { buildOrgCtx, type Actor } from "../src/server/context";
 import { createOrganisation, setOrganisationStatus, registerOrganisation } from "../src/server/services/orgs";
 import { upsertService, upsertBatch, assignStaffToBatch } from "../src/server/services/catalogue";
 import { inviteStaff, acceptInvitation } from "../src/server/services/staff";
-import { createStudent, enrolStudent } from "../src/server/services/students";
+import { createStudent, enrolStudent, createStudentLogin, setStudentPassword } from "../src/server/services/students";
 import { createPublicDemoBooking, confirmDemo, setDemoOutcome, convertDemo, demoSlotsTx, rescheduleDemo } from "../src/server/services/demos";
 import { recordPayment, enrolmentSummary, refundPayment, voidPayment } from "../src/server/services/fees";
 import { cancelSession, rescheduleSession } from "../src/server/services/schedule";
@@ -410,6 +410,35 @@ async function main() {
     await rejects(withScope({ orgId }, (tx) => tx.auditLog.deleteMany({})), /permission denied/, "delete audit");
     const n = await withScope({ orgId }, (tx) => tx.auditLog.count());
     ok(n > 15, `audit entries recorded (${n})`);
+  });
+
+  await step("Instructor creates a portal login and sets a new password for a student in their batch", async () => {
+    const ictx = await buildOrgCtx({ id: orgId }, { userId: instructorUserId, name: "Ines", isSuperAdmin: false });
+    const c = await createStudentLogin(ictx, studentId, { loginPassword: "Dance2026a", emailLogin: false });
+    eq(c.email, `asha-${stamp}@example.com`);
+    const first = await login(c.email, "Dance2026a", { ip: "10.9.0.1" });
+    const r = await setStudentPassword(ictx, studentId, { password: "", emailLogin: false });
+    ok(r.generated && r.password.length >= 8, "generated password");
+    await rejects(login(c.email, "Dance2026a", { ip: "10.9.0.2" }), /Invalid email or password/, "old password rejected");
+    await login(c.email, r.password, { ip: "10.9.0.3" });
+    const old = await asPlatform((tx) => tx.authSession.findFirstOrThrow({ where: { tokenHash: { not: "" }, userId: first.user.id }, orderBy: { createdAt: "asc" } }));
+    ok(old.revokedAt, "existing sessions signed out");
+    await rejects(setStudentPassword(ictx, studentId, { password: "short" }), /8 characters/, "weak password");
+  });
+
+  await step("SECURITY: instructors can't manage logins of students outside their batches", async () => {
+    const ictx = await buildOrgCtx({ id: orgId }, { userId: instructorUserId, name: "Ines", isSuperAdmin: false });
+    const lina = await withScope({ orgId }, (tx) => tx.student.findFirstOrThrow({ where: { email: `lina-${stamp}@example.com` } }));
+    await rejects(setStudentPassword(ictx, lina.id, { password: "Another123" }), /not found/i, "other batch");
+    const r = await setStudentPassword(ctx, lina.id, { password: "Another123", emailLogin: false });
+    eq(r.password, "Another123", "admin can");
+  });
+
+  await step("SECURITY: a login also used as staff/elsewhere can't be reset by the academy", async () => {
+    const s = await createStudent(ctx, { fullName: "Staff Shared", phone: "+919811177999" });
+    await asPlatform((tx) => tx.student.update({ where: { id: s.id }, data: { userId: instructorUserId } }));
+    await rejects(setStudentPassword(ctx, s.id, { password: "Takeover123" }), /also used outside/, "staff account");
+    await asPlatform((tx) => tx.student.update({ where: { id: s.id }, data: { userId: null } }));
   });
 
   await step("SECURITY: login rate limiting & wrong password", async () => {

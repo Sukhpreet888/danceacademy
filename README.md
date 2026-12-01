@@ -74,7 +74,7 @@ In development, email, SMS and WhatsApp use the **log** adapter. Messages are wr
 ## Tests
 
 ```bash
-npm run test:e2e       # 32 business-workflow & security checks against the real DB (through RLS)
+npm run test:e2e       # 35 business-workflow & security checks against the real DB (through RLS)
 ```
 
 ```bash

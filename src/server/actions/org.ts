@@ -91,6 +91,12 @@ export async function enrolStudentAction(slug: string, input: In) {
 export async function setEnrolmentStatusAction(slug: string, id: string, status: "ACTIVE" | "ON_HOLD" | "COMPLETED" | "DROPPED" | "CANCELLED") {
   return run(async () => stu.setEnrolmentStatus(await actionOrgCtx(slug), id, status), "Enrolment updated");
 }
+export async function createStudentLoginAction(slug: string, studentId: string, input: Record<string, unknown>) {
+  return run(async () => stu.createStudentLogin(await actionOrgCtx(slug), studentId, input), "Portal login created");
+}
+export async function setStudentPasswordAction(slug: string, studentId: string, input: Record<string, unknown>) {
+  return run(async () => stu.setStudentPassword(await actionOrgCtx(slug), studentId, input), "Password updated");
+}
 export async function inviteStudentPortalAction(slug: string, studentId: string) {
   return run(async () => stu.inviteStudentToPortal(await actionOrgCtx(slug), studentId), "Portal invitation sent");
 }

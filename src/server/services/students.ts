@@ -1,9 +1,9 @@
 import { z } from "zod";
 import type { NotificationCategory, NotificationChannel, StudentStatus } from "@prisma/client";
 import { audit } from "../audit";
-import { assertPerm, assertPlanLimit, assertWrite, type OrgCtx } from "../context";
-import { isUniqueViolation, type Tx } from "../db";
-import { badRequest, conflict, notFound } from "../errors";
+import { assertPerm, assertPlanLimit, assertWrite, studentScope, type OrgCtx } from "../context";
+import { asPlatform, isUniqueViolation, type Tx } from "../db";
+import { badRequest, conflict, forbidden, notFound } from "../errors";
 import { dateOnly, dayStr, todayStr } from "../tz";
 import { createInvoices, nextNumber, planInvoices, reallocate } from "./fees";
 import { notify, orgNotifyGuardians, studentAudience } from "../notify/enqueue";
@@ -240,9 +240,9 @@ export function generateStudentPassword() {
  * (linking someone else's account would expose this student's records to them).
  */
 export async function createStudentLoginTx(tx: Tx, ctx: OrgCtx, studentId: string, emailIn?: string, passwordIn?: string, opts: { email?: boolean } = {}) {
-  assertPerm(ctx, "students.manage");
+  assertPerm(ctx, "students.manage", "students.logins");
   assertWrite(ctx);
-  const s = await tx.student.findFirst({ where: { id: studentId, deletedAt: null } });
+  const s = await tx.student.findFirst({ where: { id: studentId, deletedAt: null, ...studentScope(ctx) } });
   if (!s) throw notFound("Student");
   if (s.userId) throw conflict(`${s.fullName} already has a portal login.`);
   const email = (emailIn || s.email || "").trim().toLowerCase();
@@ -271,6 +271,66 @@ export async function createStudentLoginTx(tx: Tx, ctx: OrgCtx, studentId: strin
   const emailDelivery: "sent" | "not_configured" | "off" | "blocked" =
     opts.email === false ? "off" : isBlockedEmail(email) ? "blocked" : emailed && emailDeliveryConfigured() ? "sent" : "not_configured";
   return { email, password, name: s.fullName, generated: !passwordIn, emailDelivery };
+}
+
+/** Create a portal login for an existing student (outside the enrol window). */
+export async function createStudentLogin(ctx: OrgCtx, studentId: string, raw: unknown) {
+  const i = z.object({ loginEmail: z.string().trim().toLowerCase().email("Enter a valid email").optional().or(z.literal("")), loginPassword: z.string().max(100).optional().or(z.literal("")), emailLogin: z.boolean().default(true) }).parse(raw);
+  return ctx.db((tx) => createStudentLoginTx(tx, ctx, studentId, i.loginEmail || undefined, i.loginPassword || undefined, { email: i.emailLogin }));
+}
+
+export const studentPasswordSchema = z.object({
+  password: z.string().max(100).optional().or(z.literal("")),
+  emailLogin: z.boolean().default(true),
+});
+
+/**
+ * Staff set a new password for a student's portal login (blank = generate one). All of the student's
+ * sessions are signed out. Refused when the login is also used outside this academy's student records
+ * (staff member, teacher, Super Admin, or a student of another academy): resetting it would hand
+ * this academy someone else's account. Those users reset their own password via "Forgot password".
+ */
+export async function setStudentPassword(ctx: OrgCtx, studentId: string, raw: unknown) {
+  assertPerm(ctx, "students.manage", "students.logins");
+  assertWrite(ctx);
+  const i = studentPasswordSchema.parse(raw);
+  const s = await ctx.db((tx) => tx.student.findFirst({ where: { id: studentId, deletedAt: null, ...studentScope(ctx) } }));
+  if (!s) throw notFound("Student");
+  if (!s.userId) throw conflict(`${s.fullName} doesn't have a portal login yet. Create one first.`);
+  const password = i.password || generateStudentPassword();
+  const pw = passwordSchema.safeParse(password);
+  if (!pw.success) throw badRequest(pw.error.issues[0]!.message, { password: pw.error.issues[0]!.message });
+  const userId = s.userId;
+  const result = await asPlatform(async (tx) => {
+    const user = await tx.user.findUnique({ where: { id: userId }, include: { _count: { select: { memberships: true } } } });
+    if (!user) throw notFound("Login");
+    const [teacher, otherOrgStudents] = await Promise.all([
+      tx.teacherProfile.findUnique({ where: { userId }, select: { id: true } }),
+      tx.student.count({ where: { userId, organisationId: { not: ctx.org.id } } }),
+    ]);
+    if (user.isSuperAdmin || user._count.memberships > 0 || teacher || otherOrgStudents > 0) {
+      throw forbidden("This login is also used outside this academy's student records (as staff, a teacher or a student elsewhere), so only its owner can change the password. They can use “Forgot password” on the sign-in page.");
+    }
+    await tx.user.update({ where: { id: userId }, data: { passwordHash: await hashPassword(password) } });
+    await tx.authSession.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } });
+    await tx.passwordResetToken.deleteMany({ where: { userId } });
+    await audit(tx, ctx.actor, { orgId: ctx.org.id, action: "student.password_set", entityType: "student", entityId: s.id, summary: `Set a new portal password for ${s.fullName}` });
+    let emailed = false;
+    if (i.emailLogin) {
+      emailed = (await notify(tx, {
+        orgId: ctx.org.id, templateKey: "student.password_changed", channels: ["EMAIL"], dedupeKey: `student-pw:${userId}:${Date.now()}`,
+        vars: { org: ctx.org.name, link: `${process.env.APP_URL ?? ""}/login`, email: user.email, password },
+        recipients: [{ type: "STUDENT", key: s.id, name: s.fullName, email: user.email, studentId: s.id }],
+        related: { type: "student", id: s.id }, data: { redactPassword: true },
+      })) > 0;
+    }
+    return { email: user.email, emailed };
+  });
+  const { emailDeliveryConfigured } = await import("../notify/adapters");
+  const { isBlockedEmail } = await import("../notify/dispatcher");
+  const emailDelivery: "sent" | "not_configured" | "off" | "blocked" =
+    !i.emailLogin ? "off" : isBlockedEmail(result.email) ? "blocked" : result.emailed && emailDeliveryConfigured() ? "sent" : "not_configured";
+  return { email: result.email, password, name: s.fullName, generated: !i.password, emailDelivery };
 }
 
 export async function setEnrolmentStatus(ctx: OrgCtx, enrolmentId: string, status: "ACTIVE" | "ON_HOLD" | "COMPLETED" | "DROPPED" | "CANCELLED", reason?: string) {

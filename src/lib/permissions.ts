@@ -7,6 +7,7 @@ export const PERMISSIONS = {
   "batches.manage": { group: "Catalogue", label: "Create & edit batches and schedules" },
   "students.view_all": { group: "Students", label: "View all students (not only own batches)" },
   "students.manage": { group: "Students", label: "Register & edit students, enrolments" },
+  "students.logins": { group: "Students", label: "Create student portal logins & set passwords" },
   "staff.view": { group: "Staff", label: "View staff directory & workload" },
   "staff.manage": { group: "Staff", label: "Invite staff, assign roles & permissions" },
   "sessions.manage_all": { group: "Classes", label: "Cancel / reschedule any class" },
@@ -34,7 +35,7 @@ export const SYSTEM_ROLES: Record<string, { name: string; description: string; p
     name: "Manager",
     description: "Day-to-day operations",
     permissions: [
-      "services.view", "services.manage", "batches.view_all", "batches.manage", "students.view_all", "students.manage",
+      "services.view", "services.manage", "batches.view_all", "batches.manage", "students.view_all", "students.manage", "students.logins",
       "staff.view", "sessions.manage_all", "attendance.mark", "attendance.view_all", "calendar.manage",
       "demos.view_all", "demos.manage", "fees.view", "notifications.send", "reports.view",
     ],
@@ -42,7 +43,7 @@ export const SYSTEM_ROLES: Record<string, { name: string; description: string; p
   INSTRUCTOR: {
     name: "Instructor",
     description: "Teaches assigned batches",
-    permissions: ["services.view", "sessions.manage_own", "attendance.mark"],
+    permissions: ["services.view", "sessions.manage_own", "attendance.mark", "students.logins"],
   },
   ACCOUNTANT: {
     name: "Accountant",
@@ -52,6 +53,6 @@ export const SYSTEM_ROLES: Record<string, { name: string; description: string; p
   RECEPTIONIST: {
     name: "Receptionist",
     description: "Front desk: demos & registrations",
-    permissions: ["services.view", "batches.view_all", "students.view_all", "students.manage", "demos.view_all", "demos.manage", "fees.view"],
+    permissions: ["services.view", "batches.view_all", "students.view_all", "students.manage", "students.logins", "demos.view_all", "demos.manage", "fees.view"],
   },
 };

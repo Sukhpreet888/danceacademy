@@ -8,7 +8,7 @@ import { summarise } from "@/server/services/fees";
 import { dayStr, todayStr } from "@/server/tz";
 import type { SP } from "@/server/web/present";
 import { EmptyState, KV, PageHeader, Section, StatusBadge, TabLinks } from "@/components/app/page";
-import { EnrolDialog, PaymentDialog, StudentDialog } from "@/components/org/dialogs";
+import { EnrolDialog, PaymentDialog, StudentDialog, StudentLoginActions } from "@/components/org/dialogs";
 import { ActionButton } from "@/components/app/form";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -48,6 +48,7 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
   const notes = await ctx.db((tx) => tx.notification.findMany({ where: { studentId: id }, orderBy: { createdAt: "desc" }, take: 40 }));
   const manage = ctx.perms.has("students.manage") && !ctx.readOnly;
   const opts = manage ? await orgOptions(ctx) : null;
+  const logins = (ctx.perms.has("students.manage") || ctx.perms.has("students.logins")) && !ctx.readOnly;
   const today = todayStr(tz);
   const summaries = s.enrolments.map((e) => ({ e, sum: summarise(e, e.invoices, e.payments, today) }));
   const totals = summaries.filter((x) => x.e.status !== "CANCELLED").reduce((a, { sum }) => ({ payable: a.payable + sum.finalPayable, paid: a.paid + sum.amountPaid, out: a.out + sum.outstanding }), { payable: 0, paid: 0, out: 0 });
@@ -61,11 +62,12 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
       <PageHeader
         back={{ href: `/o/${slug}/students`, label: "Students" }}
         title={<span className="flex items-center gap-3"><Avatar name={s.fullName} src={s.photoUrl} className="size-10 text-sm" />{s.fullName}<StatusBadge status={s.status} /></span>}
-        description={`${s.studentCode}${s.enrolledAt ? ` · enrolled ${fmtDay(s.enrolledAt)}` : ""}${s.userId ? " · has portal access" : ""}`}
+        description={`${s.studentCode}${s.enrolledAt ? ` · enrolled ${fmtDay(s.enrolledAt)}` : ""}${s.user ? ` · portal login ${s.user.email}${s.user.lastLoginAt ? `, last sign-in ${fmtDateTime(s.user.lastLoginAt, tz)}` : ", never signed in"}` : s.userId ? " · has portal access" : " · no portal login"}`}
         actions={<>
           {fees && ctx.perms.has("fees.manage") && !ctx.readOnly && payable.length > 0 && <PaymentDialog slug={slug} enrolments={payable} />}
           {manage && opts && <EnrolDialog slug={slug} studentId={id} studentInfo={{ email: s.email, hasLogin: !!s.userId }} batches={opts.batchOpts} trigger={<Button variant="outline" size="sm">Enrol in batch</Button>} />}
           {manage && <StudentDialog slug={slug} id={id} initial={{ ...s, dateOfBirth: s.dateOfBirth ? dayStr(s.dateOfBirth) : "", guardianName: g?.name ?? "", guardianRelation: g?.relation ?? "", guardianPhone: g?.phone ?? "", guardianEmail: g?.email ?? "", phone: s.phone ?? "", email: s.email ?? "", photoUrl: s.photoUrl ?? "", addressLine: s.addressLine ?? "", city: s.city ?? "", state: s.state ?? "", postalCode: s.postalCode ?? "", notes: s.notes ?? "" }} />}
+          {logins && <StudentLoginActions slug={slug} studentId={id} hasLogin={!!s.userId} email={s.email} loginEmail={s.user?.email ?? null} />}
           {manage && !s.userId && s.email && <ActionButton action={inviteStudentPortalAction.bind(null, slug, id)} variant="outline">Invite to portal</ActionButton>}
           {manage && <ActionButton action={deleteStudentAction.bind(null, slug, id)} confirm={`Archive ${s.fullName}? Active enrolments are dropped. Payment history is retained.`} variant="ghost" destructive>Archive</ActionButton>}
         </>}

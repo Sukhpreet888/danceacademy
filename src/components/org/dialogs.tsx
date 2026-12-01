@@ -232,14 +232,54 @@ export function EnrolDialog({ slug, studentId, studentInfo, students, batches, t
 }
 
 /** Shows newly created portal credentials once, with copy-to-clipboard. */
-export function CredentialsDialog({ creds, onClose }: { creds: Credentials; onClose: () => void }) {
+/** Create a login (if none) or set a new password for a student's portal login. */
+export function StudentLoginActions({ slug, studentId, hasLogin, email, loginEmail }: { slug: string; studentId: string; hasLogin: boolean; email: string | null; loginEmail: string | null }) {
+  const [creds, setCreds] = useState<Credentials | null>(null);
+  return (
+    <>
+      {hasLogin ? (
+        <FormDialog<Credentials>
+          title="Set student password"
+          description={`Set a new portal password for ${loginEmail ?? "this student"}. The student is signed out everywhere and must use the new password.`}
+          trigger={<Button variant="outline" size="sm">Set password</Button>}
+          initial={{ password: "", emailLogin: true }}
+          fields={[
+            { name: "password", label: "New password", type: "text", span: 2, placeholder: "Leave blank to generate one", help: "At least 8 characters with a letter and a number." },
+            { name: "emailLogin", label: "Email the new password to the student", type: "switch", span: 2 },
+          ]}
+          action={(v) => A.setStudentPasswordAction(slug, studentId, v)}
+          submitLabel="Set password"
+          onDone={(c) => c && setCreds(c)}
+        />
+      ) : (
+        <FormDialog<Credentials>
+          title="Create portal login"
+          description="The student signs in at the login page with this email and password to see classes, fees and receipts."
+          trigger={<Button variant="outline" size="sm">Create login</Button>}
+          initial={{ loginEmail: email ?? "", loginPassword: "", emailLogin: true }}
+          fields={[
+            { name: "loginEmail", label: "Login email", type: "email", required: true, span: 2 },
+            { name: "loginPassword", label: "Password", type: "text", span: 2, placeholder: "Leave blank to generate one", help: "At least 8 characters with a letter and a number." },
+            { name: "emailLogin", label: "Email the login details to the student", type: "switch", span: 2 },
+          ]}
+          action={(v) => A.createStudentLoginAction(slug, studentId, v)}
+          submitLabel="Create login"
+          onDone={(c) => c && setCreds(c)}
+        />
+      )}
+      {creds && <CredentialsDialog creds={creds} title={hasLogin && !creds.generated ? "Password updated" : undefined} onClose={() => setCreds(null)} />}
+    </>
+  );
+}
+
+export function CredentialsDialog({ creds, onClose, title }: { creds: Credentials; onClose: () => void; title?: string }) {
   const loginUrl = typeof window !== "undefined" ? `${window.location.origin}/login` : "/login";
   const text = `Student portal login for ${creds.name}\nLink: ${loginUrl}\nEmail: ${creds.email}\nPassword: ${creds.password}`;
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Portal login created</DialogTitle>
+          <DialogTitle>{title ?? "Portal login details"}</DialogTitle>
           <DialogDescription>Share these details with {creds.name}. The password is shown only now — it is stored securely (hashed) and can&apos;t be viewed again.</DialogDescription>
         </DialogHeader>
         <dl className="grid gap-3 rounded-lg border bg-muted/40 p-4 text-sm">
