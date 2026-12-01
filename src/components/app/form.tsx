@@ -145,8 +145,10 @@ function normalise(values: Values, fields: Field[]) {
 type AnyResult = ActionResult<any>;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function FormDialog<T = any>({
-  title, description, trigger, fields, initial, action, submitLabel = "Save", onDone, wide, open: controlledOpen, onOpenChange, children, onValuesChange,
+  title, description, trigger, fields, initial, action, submitLabel = "Save", onDone, wide, open: controlledOpen, onOpenChange, children, after, onValuesChange,
 }: {
+  /** Rendered below the fields. */
+  after?: React.ReactNode;
   title: string;
   description?: string;
   trigger?: React.ReactNode;
@@ -187,6 +189,7 @@ export function FormDialog<T = any>({
             if (changed.some((k) => fieldErrors[k])) setFieldErrors(Object.fromEntries(Object.entries(fieldErrors).filter(([k]) => !changed.includes(k))));
             setValues(onValuesChange?.(next, values) ?? next);
           }} />
+          {after}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
             <Button type="submit" loading={pending}>{submitLabel}</Button>

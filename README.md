@@ -74,7 +74,7 @@ In development, email, SMS and WhatsApp use the **log** adapter. Messages are wr
 ## Tests
 
 ```bash
-npm run test:e2e       # 35 business-workflow & security checks against the real DB (through RLS)
+npm run test:e2e       # 36 business-workflow & security checks against the real DB (through RLS)
 ```
 
 ```bash
@@ -107,6 +107,7 @@ All credentials come from environment variables (`.env.example` lists them). No 
 | `SMS_PROVIDER` | `log` \| `twilio` \| `webhook` |
 | `WHATSAPP_PROVIDER` | `log` \| `twilio` \| `meta` \| `webhook` |
 | `ANTHROPIC_API_KEY` | Enables the marketplace class assistant (Claude). Without it, chats go to the teacher only. Optional `ANTHROPIC_MODEL` overrides the model. |
+| `STUDENT_PASSWORD_KEY` | 32+ random characters. Encrypts staff-set student portal passwords so staff can view them. Changing it makes stored passwords unviewable (set a new one). |
 | `STORAGE_PROVIDER` | `local` \| `supabase` (+ `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_STORAGE_BUCKET`) |
 
 ### Deploying on Supabase + Vercel

@@ -664,6 +664,8 @@ model Student {
   organisationId String        @db.Uuid
   studentCode    String
   userId         String?       @db.Uuid
+  /// Encrypted copy of a staff-set portal password (cleared when the student changes it themselves).
+  portalPasswordEnc String?
   fullName       String
   photoUrl       String?
   phone          String?

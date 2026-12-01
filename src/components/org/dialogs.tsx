@@ -104,14 +104,58 @@ export function ScheduleDialog({ slug, batchId, scheduleId, initial, staff, trig
   );
 }
 
-export function StudentDialog({ slug, id, initial, trigger }: { slug: string; id?: string; initial?: Values; trigger?: React.ReactNode }) {
-  const router = useRouter();
+export interface StudentLoginInfo { hasLogin: boolean; loginEmail: string | null; canManage: boolean }
+
+function loginFields(login: StudentLoginInfo, withSection: boolean): Field[] {
+  return [
+    ...(withSection ? [{ name: "_login", label: "Portal login", type: "section" as const }] : []),
+    { name: "loginEmail", label: "Login email", type: "email", placeholder: login.hasLogin ? undefined : "Enter an email to create a login" },
+    { name: "newPassword", label: login.hasLogin ? "New password" : "Password", type: "text", placeholder: login.hasLogin ? "Leave blank to keep the current one" : "Leave blank to generate one", help: "At least 8 characters with a letter and a number." },
+    { name: "emailLogin", label: "Email the login details to the student", type: "switch", span: 2, when: (v) => !!v.newPassword || (!login.hasLogin && !!v.loginEmail) },
+  ];
+}
+
+/** Shows the student's current (staff-set) password on demand. Each reveal is audited. */
+export function PasswordReveal({ slug, studentId }: { slug: string; studentId: string }) {
+  const [state, setState] = useState<{ password: string | null; reason: string | null } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const msg: Record<string, string> = {
+    NOT_STORED: "Not available. The student set this password themselves, or it was set before passwords could be viewed. Set a new one below to make it viewable.",
+    NOT_CONFIGURED: "Viewing passwords isn't switched on for this site (STUDENT_PASSWORD_KEY is missing).",
+    NO_LOGIN: "This student has no portal login yet.",
+  };
   return (
+    <div className="col-span-2 flex flex-wrap items-center gap-3 rounded-md border bg-muted/40 px-3 py-2 text-sm">
+      <span className="text-muted-foreground">Current password:</span>
+      {state?.password ? <span className="font-mono font-semibold">{state.password}</span> : state ? <span className="text-xs text-muted-foreground">{msg[state.reason ?? ""] ?? "Not available."}</span> : <span className="font-mono tracking-widest">••••••••</span>}
+      {state?.password ? (
+        <>
+          <Button type="button" variant="ghost" size="sm" onClick={() => { void navigator.clipboard.writeText(state.password!); toast.success("Password copied"); }}>Copy</Button>
+          <Button type="button" variant="ghost" size="sm" onClick={() => setState(null)}>Hide</Button>
+        </>
+      ) : !state && (
+        <Button type="button" variant="outline" size="sm" loading={busy} onClick={async () => {
+          setBusy(true);
+          const r = await A.viewStudentPasswordAction(slug, studentId);
+          setBusy(false);
+          if (r.ok && r.data) setState(r.data); else if (!r.ok) toast.error(r.error);
+        }}>Show password</Button>
+      )}
+    </div>
+  );
+}
+
+export function StudentDialog({ slug, id, initial, trigger, login }: { slug: string; id?: string; initial?: Values; trigger?: React.ReactNode; login?: StudentLoginInfo }) {
+  const router = useRouter();
+  const [creds, setCreds] = useState<Credentials | null>(null);
+  const withLogin = !!(id && login?.canManage);
+  return (
+    <>
     <FormDialog
       title={id ? "Edit student" : "Register student"}
       trigger={trigger ?? btn(id ? "Edit" : "Add student", !!id)}
       wide
-      initial={initial ?? {}}
+      initial={{ ...(initial ?? {}), ...(withLogin ? { loginEmail: login!.loginEmail ?? "", newPassword: "", emailLogin: false } : {}) }}
       fields={[
         { name: "fullName", label: "Full name", required: true },
         { name: "dateOfBirth", label: "Date of birth", type: "date" },
@@ -129,10 +173,18 @@ export function StudentDialog({ slug, id, initial, trigger }: { slug: string; id
         { name: "guardianPhone", label: "Phone", type: "tel" },
         { name: "guardianEmail", label: "Email", type: "email" },
         { name: "notes", label: "Internal notes", type: "textarea" },
+        ...(withLogin ? loginFields(login!, true) : []),
       ]}
-      action={(v) => (id ? A.updateStudentAction(slug, id, v) : A.createStudentAction(slug, v))}
-      onDone={(d) => { const x = d as { id?: string } | undefined; if (!id && x?.id) router.push(`/o/${slug}/students/${x.id}`); }}
+      action={(v) => (id ? (withLogin ? A.updateStudentWithLoginAction(slug, id, v) : A.updateStudentAction(slug, id, v)) : A.createStudentAction(slug, v))}
+      onDone={(d) => {
+        const x = d as { id?: string; creds?: Credentials | null } | undefined;
+        if (!id && x?.id) router.push(`/o/${slug}/students/${x.id}`);
+        if (x?.creds) setCreds(x.creds);
+      }}
+      after={withLogin && login!.hasLogin ? <PasswordReveal slug={slug} studentId={id!} /> : undefined}
     />
+    {creds && <CredentialsDialog creds={creds} title="Login details saved" onClose={() => setCreds(null)} />}
+    </>
   );
 }
 
@@ -232,42 +284,25 @@ export function EnrolDialog({ slug, studentId, studentInfo, students, batches, t
 }
 
 /** Shows newly created portal credentials once, with copy-to-clipboard. */
-/** Create a login (if none) or set a new password for a student's portal login. */
+/** "Login & password" dialog: view the current password, change login email/password, or create a login. */
 export function StudentLoginActions({ slug, studentId, hasLogin, email, loginEmail }: { slug: string; studentId: string; hasLogin: boolean; email: string | null; loginEmail: string | null }) {
   const [creds, setCreds] = useState<Credentials | null>(null);
+  const info: StudentLoginInfo = { hasLogin, loginEmail, canManage: true };
   return (
     <>
-      {hasLogin ? (
-        <FormDialog<Credentials>
-          title="Set student password"
-          description={`Set a new portal password for ${loginEmail ?? "this student"}. The student is signed out everywhere and must use the new password.`}
-          trigger={<Button variant="outline" size="sm">Set password</Button>}
-          initial={{ password: "", emailLogin: true }}
-          fields={[
-            { name: "password", label: "New password", type: "text", span: 2, placeholder: "Leave blank to generate one", help: "At least 8 characters with a letter and a number." },
-            { name: "emailLogin", label: "Email the new password to the student", type: "switch", span: 2 },
-          ]}
-          action={(v) => A.setStudentPasswordAction(slug, studentId, v)}
-          submitLabel="Set password"
-          onDone={(c) => c && setCreds(c)}
-        />
-      ) : (
-        <FormDialog<Credentials>
-          title="Create portal login"
-          description="The student signs in at the login page with this email and password to see classes, fees and receipts."
-          trigger={<Button variant="outline" size="sm">Create login</Button>}
-          initial={{ loginEmail: email ?? "", loginPassword: "", emailLogin: true }}
-          fields={[
-            { name: "loginEmail", label: "Login email", type: "email", required: true, span: 2 },
-            { name: "loginPassword", label: "Password", type: "text", span: 2, placeholder: "Leave blank to generate one", help: "At least 8 characters with a letter and a number." },
-            { name: "emailLogin", label: "Email the login details to the student", type: "switch", span: 2 },
-          ]}
-          action={(v) => A.createStudentLoginAction(slug, studentId, v)}
-          submitLabel="Create login"
-          onDone={(c) => c && setCreds(c)}
-        />
-      )}
-      {creds && <CredentialsDialog creds={creds} title={hasLogin && !creds.generated ? "Password updated" : undefined} onClose={() => setCreds(null)} />}
+      <FormDialog<{ creds: Credentials | null }>
+        title={hasLogin ? "Login & password" : "Create portal login"}
+        description={hasLogin ? "Change the student's login email or set a new password. A new password signs the student out everywhere." : "The student signs in at the login page with this email and password."}
+        trigger={<Button variant="outline" size="sm">{hasLogin ? "Login & password" : "Create login"}</Button>}
+        initial={{ loginEmail: hasLogin ? loginEmail ?? "" : email ?? "", newPassword: "", emailLogin: !hasLogin }}
+        fields={loginFields(info, false).map((f) => (f.name === "loginEmail" ? { ...f, required: !hasLogin, span: 2 as const } : f.name === "newPassword" ? { ...f, span: 2 as const } : f))}
+        action={(v) => A.updateStudentLoginAction(slug, studentId, v)}
+        submitLabel={hasLogin ? "Save" : "Create login"}
+        onDone={(d) => d?.creds && setCreds(d.creds)}
+      >
+        {hasLogin && <PasswordReveal slug={slug} studentId={studentId} />}
+      </FormDialog>
+      {creds && <CredentialsDialog creds={creds} title={hasLogin ? "Login details saved" : undefined} onClose={() => setCreds(null)} />}
     </>
   );
 }

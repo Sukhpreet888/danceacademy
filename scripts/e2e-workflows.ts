@@ -5,7 +5,7 @@ import { buildOrgCtx, type Actor } from "../src/server/context";
 import { createOrganisation, setOrganisationStatus, registerOrganisation } from "../src/server/services/orgs";
 import { upsertService, upsertBatch, assignStaffToBatch } from "../src/server/services/catalogue";
 import { inviteStaff, acceptInvitation } from "../src/server/services/staff";
-import { createStudent, enrolStudent, createStudentLogin, setStudentPassword } from "../src/server/services/students";
+import { createStudent, enrolStudent, createStudentLogin, setStudentPassword, updateStudentLogin, viewStudentPassword } from "../src/server/services/students";
 import { createPublicDemoBooking, confirmDemo, setDemoOutcome, convertDemo, demoSlotsTx, rescheduleDemo } from "../src/server/services/demos";
 import { recordPayment, enrolmentSummary, refundPayment, voidPayment } from "../src/server/services/fees";
 import { cancelSession, rescheduleSession } from "../src/server/services/schedule";
@@ -14,7 +14,7 @@ import { runClassReminders, runFeeReminders } from "../src/server/jobs/reminders
 import { processNotificationQueue } from "../src/server/notify/dispatcher";
 import { setAdapterForTests } from "../src/server/notify/adapters";
 import { addDaysStr, todayStr, dayStr } from "../src/server/tz";
-import { login } from "../src/server/services/auth";
+import { login, changePassword } from "../src/server/services/auth";
 
 let passed = 0, failed = 0;
 async function step(name: string, fn: () => Promise<void>) {
@@ -424,6 +424,27 @@ async function main() {
     const old = await asPlatform((tx) => tx.authSession.findFirstOrThrow({ where: { tokenHash: { not: "" }, userId: first.user.id }, orderBy: { createdAt: "asc" } }));
     ok(old.revokedAt, "existing sessions signed out");
     await rejects(setStudentPassword(ictx, studentId, { password: "short" }), /8 characters/, "weak password");
+  });
+
+  await step("Teacher views a staff-set password, edits login email & password; self-chosen passwords stay hidden", async () => {
+    const ictx = await buildOrgCtx({ id: orgId }, { userId: instructorUserId, name: "Ines", isSuperAdmin: false });
+    const v1 = await viewStudentPassword(ictx, studentId);
+    ok(v1.password && v1.password.length >= 8, "staff-set password is viewable");
+    const raw = await asPlatform((tx) => tx.student.findUniqueOrThrow({ where: { id: studentId } }));
+    ok(raw.portalPasswordEnc && !raw.portalPasswordEnc.includes(v1.password!), "stored encrypted, not in plain text");
+    const newEmail = `asha.new-${stamp}@example.com`;
+    const r = await updateStudentLogin(ictx, studentId, { loginEmail: newEmail, newPassword: "Kathak2026", emailLogin: false });
+    eq(r.creds?.email, newEmail, "login email changed");
+    eq((await viewStudentPassword(ictx, studentId)).password, "Kathak2026", "new password viewable");
+    const sess = await login(newEmail, "Kathak2026", { ip: "10.9.0.4" });
+    const noop = await updateStudentLogin(ictx, studentId, { loginEmail: newEmail, newPassword: "" });
+    eq(noop.changed, false, "unchanged fields are a no-op");
+    await changePassword(sess.user.id, "Kathak2026", "MyOwnSecret9", sess.session.id);
+    const v2 = await viewStudentPassword(ictx, studentId);
+    eq(v2.password, null, "student's own password not viewable");
+    eq(v2.reason, "NOT_STORED");
+    const views = await withScope({ orgId }, (tx) => tx.auditLog.count({ where: { action: "student.password_viewed", entityId: studentId } }));
+    ok(views >= 2, "password views are audited");
   });
 
   await step("SECURITY: instructors can't manage logins of students outside their batches", async () => {
