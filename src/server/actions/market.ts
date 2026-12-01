@@ -1,0 +1,87 @@
+"use server";
+import { run } from "../web/action";
+import { actionAuth, getRequestMeta } from "../web/session";
+import * as M from "../marketplace/service";
+import * as authSvc from "../services/auth";
+import { setSessionCookie } from "./auth";
+
+type In = Record<string, unknown>;
+
+async function signIn(email: string, password: string) {
+  const meta = await getRequestMeta();
+  const { token } = await authSvc.login(email, password, meta);
+  await setSessionCookie(token);
+}
+
+export async function teacherSignupAction(input: In) {
+  return run(async () => {
+    const meta = await getRequestMeta();
+    const { user } = await M.registerTeacher(input, meta);
+    await signIn(user.email, String(input.password));
+    return { to: "/t" };
+  });
+}
+
+export async function learnerSignupAction(input: In & { next?: string }) {
+  return run(async () => {
+    const meta = await getRequestMeta();
+    const { user } = await M.registerLearner(input, meta);
+    await signIn(user.email, String(input.password));
+    const next = typeof input.next === "string" && input.next.startsWith("/") && !input.next.startsWith("//") ? input.next : "/learn";
+    return { to: next };
+  });
+}
+
+// Teacher
+export async function upsertPostAction(id: string | null, input: In) {
+  return run(async () => { const a = await actionAuth(); const p = await M.upsertPost(a.actor, id, input); return { id: p.id }; }, id ? "Class updated" : "Class created");
+}
+export async function setPostStatusAction(id: string, status: "DRAFT" | "PUBLISHED" | "ARCHIVED") {
+  return run(async () => { const a = await actionAuth(); await M.setPostStatus(a.actor, id, status); }, status === "PUBLISHED" ? "Published" : status === "ARCHIVED" ? "Archived" : "Moved to drafts");
+}
+export async function updateTeacherProfileAction(input: In) {
+  return run(async () => { const a = await actionAuth(); await M.updateTeacherProfile(a.actor, input); }, "Profile saved");
+}
+export async function teacherReplyAction(chatId: string, input: { body: string }) {
+  return run(async () => { const a = await actionAuth(); await M.sendTeacherMessage(a.actor, chatId, input); });
+}
+export async function setChatAiAction(chatId: string, enabled: boolean) {
+  return run(async () => { const a = await actionAuth(); await M.setChatAi(a.actor, chatId, enabled); }, enabled ? "Assistant switched back on" : "You've taken over this chat");
+}
+
+// Student
+export async function openChatAction(postId: string) {
+  return run(async () => { const a = await actionAuth(); const r = await M.openChat(a.actor, postId); return { chatId: r.chat.id }; });
+}
+export async function studentMessageAction(chatId: string, input: { body: string }) {
+  return run(async () => { const a = await actionAuth(); return M.sendStudentMessage(a.actor, chatId, input); });
+}
+export async function joinPostAction(postId: string) {
+  return run(async () => { const a = await actionAuth(); const r = await M.joinPost(a.actor, postId); return { created: r.created }; }, "You've joined this class");
+}
+
+// Both parties: polling
+export async function chatMessagesAction(chatId: string) {
+  return run(async () => {
+    const a = await actionAuth();
+    const r = await M.chatMessages(a.actor, chatId);
+    return {
+      aiEnabled: r.chat.aiEnabled, canEnableAi: r.chat.countsTowardQuota, role: r.role,
+      messages: r.messages.map((m) => ({ id: m.id, role: m.role, body: m.body, at: m.createdAt.toISOString() })),
+    };
+  });
+}
+
+// Super Admin
+export async function setChargeStatusAction(id: string, status: "DUE" | "PAID" | "WAIVED" | "REFUNDED") {
+  return run(async () => { const a = await actionAuth(); await M.setEnrollmentStatus(a.actor, id, status); }, "Charge updated");
+}
+export async function setSubscriptionStatusAction(id: string, status: "DUE" | "PAID" | "WAIVED") {
+  return run(async () => { const a = await actionAuth(); await M.setSubscriptionStatus(a.actor, id, status); }, "Subscription updated");
+}
+export async function recordPayoutAction(teacherId: string, input: In) {
+  return run(async () => { const a = await actionAuth(); await M.recordPayout(a.actor, teacherId, input); }, "Payout recorded");
+}
+export async function setTeacherStatusAction(teacherId: string, status: "ACTIVE" | "SUSPENDED") {
+  return run(async () => { const a = await actionAuth(); await M.setTeacherStatus(a.actor, teacherId, status); }, status === "SUSPENDED" ? "Teacher suspended" : "Teacher reactivated");
+}

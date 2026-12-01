@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useTheme } from "next-themes";
 import {
   LayoutDashboard, BookOpen, Layers, GraduationCap, Users, CalendarCheck2, CalendarDays, ClipboardCheck, Wallet, Bell, BarChart3, Settings,
-  Building2, CreditCard, FileText, Megaphone, ScrollText, ShieldCheck, Menu, X, Moon, Sun, ChevronsUpDown, LogOut, UserRound, Check, Receipt, Sparkles, Package,
+  Building2, CreditCard, FileText, Megaphone, ScrollText, ShieldCheck, Menu, X, Moon, Sun, ChevronsUpDown, LogOut, UserRound, Check, Receipt, Sparkles, Package, MessagesSquare, Store,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Avatar } from "@/components/ui/avatar";
@@ -13,7 +13,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { Button } from "@/components/ui/button";
 import { logoutAction, markNotificationsReadAction } from "@/server/actions/auth";
 
-const ICONS = { LayoutDashboard, BookOpen, Layers, GraduationCap, Users, CalendarCheck2, CalendarDays, ClipboardCheck, Wallet, Bell, BarChart3, Settings, Building2, CreditCard, FileText, Megaphone, ScrollText, ShieldCheck, UserRound, Receipt, Sparkles, Package };
+const ICONS = { LayoutDashboard, BookOpen, Layers, GraduationCap, Users, CalendarCheck2, CalendarDays, ClipboardCheck, Wallet, Bell, BarChart3, Settings, Building2, CreditCard, FileText, Megaphone, ScrollText, ShieldCheck, UserRound, Receipt, Sparkles, Package, MessagesSquare, Store };
 export type IconName = keyof typeof ICONS;
 
 export interface NavItem { href: string; label: string; icon: IconName; exact?: boolean; badge?: number }

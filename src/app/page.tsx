@@ -22,11 +22,12 @@ export default async function Home() {
           Batchwise
         </Link>
         <nav className="flex items-center gap-2">
-          <Link href="/organisation/bright-academy" className="hidden text-sm text-muted-foreground hover:text-foreground sm:block">Example academy</Link>
+          <Link href="/classes" className="text-sm text-muted-foreground hover:text-foreground">Classes</Link>
+          <Link href="/signup/teacher" className="hidden text-sm text-muted-foreground hover:text-foreground sm:block">Teach</Link>
           {auth ? <Button asChild size="sm"><Link href="/login">Open dashboard</Link></Button> : (
             <>
               <Button asChild variant="ghost" size="sm"><Link href="/login">Sign in</Link></Button>
-              <Button asChild size="sm"><Link href="/register">Get started</Link></Button>
+              <Button asChild size="sm"><Link href="/signup">Get started</Link></Button>
             </>
           )}
         </nav>

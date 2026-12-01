@@ -10,7 +10,7 @@ import { asPlatform, prisma } from "../db";
 import { audit } from "../audit";
 import { rateLimit } from "../rate-limit";
 
-async function setSessionCookie(token: string) {
+export async function setSessionCookie(token: string) {
   (await cookies()).set(SESSION_COOKIE, token, {
     httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: authSvc.SESSION_TTL_DAYS * 86400,
   });

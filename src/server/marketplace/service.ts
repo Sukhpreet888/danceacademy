@@ -1,0 +1,413 @@
+import { z } from "zod";
+import type { TeacherProfile, TeacherSubscription } from "@prisma/client";
+import { asPlatform, isUniqueViolation, prisma, withScope, type Tx } from "../db";
+import { audit } from "../audit";
+import { AppError, badRequest, conflict, forbidden, notFound } from "../errors";
+import { hashPassword } from "../crypto";
+import { passwordSchema } from "../services/auth";
+import { rateLimit } from "../rate-limit";
+import { notify } from "../notify/enqueue";
+import type { Actor } from "../context";
+import { MARKET } from "@/lib/marketplace";
+import { formatMoney, slugify } from "@/lib/utils";
+import { aiConfigured, getAssistant } from "./ai";
+
+// ───────────────────────── Sign-up ─────────────────────────
+const signupBase = {
+  name: z.string().trim().min(2, "Enter your name").max(100),
+  email: z.string().trim().toLowerCase().email("Enter a valid email"),
+  password: passwordSchema,
+};
+export const teacherSignupSchema = z.object({
+  ...signupBase,
+  headline: z.string().trim().max(160).optional().or(z.literal("")),
+  subjects: z.string().trim().max(300).optional().or(z.literal("")),
+});
+export const learnerSignupSchema = z.object(signupBase);
+
+async function createUser(tx: Tx, i: { name: string; email: string; password: string }) {
+  if (await tx.user.findUnique({ where: { email: i.email } })) throw badRequest("An account with this email already exists. Sign in instead.", { email: "Already registered" });
+  return tx.user.create({ data: { email: i.email, name: i.name, passwordHash: await hashPassword(i.password) } });
+}
+
+async function uniqueTeacherSlug(tx: Tx, name: string) {
+  const base = slugify(name) || "teacher";
+  for (let n = 1; n < 50; n++) {
+    const slug = n === 1 ? base : `${base}-${n}`;
+    if (!(await tx.teacherProfile.findUnique({ where: { slug }, select: { id: true } }))) return slug;
+  }
+  return `${base}-${Date.now().toString(36)}`;
+}
+
+/** Teacher sign-up: creates the account, the public profile and the first monthly subscription period. */
+export async function registerTeacher(raw: unknown, meta: { ip?: string }) {
+  await rateLimit(`signup:${meta.ip ?? "unknown"}`, 10, 3600);
+  const i = teacherSignupSchema.parse(raw);
+  return asPlatform(async (tx) => {
+    const user = await createUser(tx, i);
+    const teacher = await tx.teacherProfile.create({
+      data: {
+        userId: user.id, displayName: i.name, slug: await uniqueTeacherSlug(tx, i.name), headline: i.headline || null,
+        subjects: (i.subjects ?? "").split(",").map((s) => s.trim()).filter(Boolean).slice(0, 10),
+      },
+    });
+    await currentSubscription(tx, teacher, new Date());
+    await audit(tx, { userId: user.id, name: user.name, ip: meta.ip }, { orgId: null, action: "teacher.signup", entityType: "teacher", entityId: teacher.id, summary: `${user.name} signed up as a teacher` });
+    return { user, teacher };
+  });
+}
+
+export async function registerLearner(raw: unknown, meta: { ip?: string }) {
+  await rateLimit(`signup:${meta.ip ?? "unknown"}`, 10, 3600);
+  const i = learnerSignupSchema.parse(raw);
+  return asPlatform(async (tx) => {
+    const user = await createUser(tx, i);
+    await audit(tx, { userId: user.id, name: user.name, ip: meta.ip }, { orgId: null, action: "learner.signup", entityType: "user", entityId: user.id, summary: `${user.name} signed up as a student` });
+    return { user };
+  });
+}
+
+export async function teacherForUser(userId: string) {
+  return asPlatform((tx) => tx.teacherProfile.findUnique({ where: { userId } }));
+}
+
+async function requireTeacher(actor: Actor) {
+  if (!actor.userId) throw new AppError("Please sign in", "UNAUTHENTICATED");
+  const t = await teacherForUser(actor.userId);
+  if (!t) throw forbidden("Teacher account required");
+  if (t.status !== "ACTIVE") throw forbidden("Your teacher account is suspended. Contact support.");
+  return t;
+}
+
+export const teacherProfileSchema = z.object({
+  displayName: z.string().trim().min(2).max(100),
+  headline: z.string().trim().max(160).optional().or(z.literal("")),
+  bio: z.string().trim().max(3000).optional().or(z.literal("")),
+  subjects: z.string().trim().max(300).optional().or(z.literal("")),
+});
+
+export async function updateTeacherProfile(actor: Actor, raw: unknown) {
+  const t = await requireTeacher(actor);
+  const i = teacherProfileSchema.parse(raw);
+  return withScope({ userId: actor.userId }, (tx) => tx.teacherProfile.update({
+    where: { id: t.id },
+    data: { displayName: i.displayName, headline: i.headline || null, bio: i.bio || null, subjects: (i.subjects ?? "").split(",").map((s) => s.trim()).filter(Boolean).slice(0, 10) },
+  }));
+}
+
+// ───────────────────────── Subscription & quota ─────────────────────────
+function addMonth(d: Date) {
+  const x = new Date(d);
+  x.setUTCMonth(x.getUTCMonth() + 1);
+  return x;
+}
+
+/**
+ * The subscription period covering `now`, creating missing monthly periods (₹200, 200 chats, DUE) as needed.
+ * Must run in platform scope; the teacher row is locked so concurrent calls don't create duplicates.
+ */
+export async function currentSubscription(tx: Tx, teacher: TeacherProfile, now: Date): Promise<TeacherSubscription> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"sub:" + teacher.id}))`;
+  const latest = await tx.teacherSubscription.findFirst({ where: { teacherId: teacher.id }, orderBy: { periodStart: "desc" } });
+  if (latest && latest.periodStart <= now && latest.periodEnd > now) return latest;
+  let start = latest ? latest.periodEnd : now;
+  // After a long gap, start a fresh period today instead of back-billing idle months.
+  if (latest && addMonth(start) <= now) start = now;
+  const sub = await tx.teacherSubscription.create({
+    data: { teacherId: teacher.id, teacherUserId: teacher.userId, periodStart: start, periodEnd: addMonth(start), amount: MARKET.subscriptionPrice, chatQuota: MARKET.chatQuota, status: "DUE" },
+  });
+  return sub;
+}
+
+export function subscriptionActive(sub: TeacherSubscription, now = new Date()) {
+  if (sub.status === "PAID" || sub.status === "WAIVED") return true;
+  if (sub.status === "DUE") return now.getTime() < sub.periodStart.getTime() + MARKET.graceDays * 86_400_000;
+  return false;
+}
+
+export async function quotaFor(teacherId: string) {
+  return asPlatform(async (tx) => {
+    const teacher = await tx.teacherProfile.findUniqueOrThrow({ where: { id: teacherId } });
+    const sub = await currentSubscription(tx, teacher, new Date());
+    const used = await tx.postChat.count({ where: { subscriptionId: sub.id, countsTowardQuota: true } });
+    return { sub, used, remaining: Math.max(0, sub.chatQuota - used), active: subscriptionActive(sub) };
+  });
+}
+
+// ───────────────────────── Posts ─────────────────────────
+export const postSchema = z.object({
+  title: z.string().trim().min(4, "Give your class a title").max(160),
+  subject: z.string().trim().max(80).optional().or(z.literal("")),
+  summary: z.string().trim().max(300).optional().or(z.literal("")),
+  body: z.string().trim().min(20, "Describe the class in a few sentences (this is what the assistant answers from)").max(20000),
+  schedule: z.string().trim().max(300).optional().or(z.literal("")),
+  mode: z.enum(["ONLINE", "IN_PERSON", "HYBRID"]).optional().or(z.literal("")),
+  location: z.string().trim().max(200).optional().or(z.literal("")),
+  publish: z.boolean().default(false),
+});
+
+export async function upsertPost(actor: Actor, id: string | null, raw: unknown) {
+  const t = await requireTeacher(actor);
+  const i = postSchema.parse(raw);
+  const data = {
+    title: i.title, subject: i.subject || null, summary: i.summary || null, body: i.body, schedule: i.schedule || null,
+    mode: i.mode || null, location: i.location || null,
+  };
+  return withScope({ userId: actor.userId }, async (tx) => {
+    let post;
+    if (id) {
+      const existing = await tx.marketPost.findFirst({ where: { id, teacherId: t.id } });
+      if (!existing) throw notFound("Post");
+      post = await tx.marketPost.update({
+        where: { id },
+        data: { ...data, ...(i.publish && existing.status !== "PUBLISHED" ? { status: "PUBLISHED", publishedAt: new Date() } : {}) },
+      });
+    } else {
+      post = await tx.marketPost.create({
+        data: { ...data, teacherId: t.id, teacherUserId: t.userId, price: MARKET.classPrice, status: i.publish ? "PUBLISHED" : "DRAFT", publishedAt: i.publish ? new Date() : null },
+      });
+    }
+    await audit(tx, actor, { orgId: null, action: id ? "post.update" : "post.create", entityType: "market_post", entityId: post.id, summary: `${t.displayName}: ${id ? "updated" : "created"} "${post.title}"` });
+    return post;
+  });
+}
+
+export async function setPostStatus(actor: Actor, id: string, status: "DRAFT" | "PUBLISHED" | "ARCHIVED") {
+  const t = await requireTeacher(actor);
+  return withScope({ userId: actor.userId }, async (tx) => {
+    const p = await tx.marketPost.findFirst({ where: { id, teacherId: t.id } });
+    if (!p) throw notFound("Post");
+    await tx.marketPost.update({ where: { id }, data: { status, ...(status === "PUBLISHED" && !p.publishedAt ? { publishedAt: new Date() } : {}) } });
+  });
+}
+
+// ───────────────────────── Chats ─────────────────────────
+/**
+ * A student opens (or reopens) a chat about a post. A new chat uses one of the teacher's monthly AI chats
+ * when the subscription is active and quota remains; otherwise the chat is teacher-only.
+ */
+export async function openChat(actor: Actor, postId: string) {
+  if (!actor.userId) throw new AppError("Please sign in to ask a question", "UNAUTHENTICATED");
+  const studentUserId = actor.userId;
+  return asPlatform(async (tx) => {
+    const post = await tx.marketPost.findFirst({ where: { id: postId, status: "PUBLISHED" }, include: { teacher: true } });
+    if (!post) throw notFound("Class");
+    if (post.teacherUserId === studentUserId) throw badRequest("This is your own class.");
+    const existing = await tx.postChat.findUnique({ where: { postId_studentUserId: { postId, studentUserId } } });
+    if (existing) return { chat: existing, created: false };
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"quota:" + post.teacherId}))`;
+    const sub = await currentSubscription(tx, post.teacher, new Date());
+    const used = await tx.postChat.count({ where: { subscriptionId: sub.id, countsTowardQuota: true } });
+    const ai = post.teacher.status === "ACTIVE" && subscriptionActive(sub) && used < sub.chatQuota;
+    let chat;
+    try {
+      chat = await tx.postChat.create({
+        data: { postId, teacherId: post.teacherId, teacherUserId: post.teacherUserId, studentUserId, aiEnabled: ai, countsTowardQuota: ai, subscriptionId: ai ? sub.id : null },
+      });
+    } catch (e) {
+      if (isUniqueViolation(e)) return { chat: (await tx.postChat.findUniqueOrThrow({ where: { postId_studentUserId: { postId, studentUserId } } })), created: false };
+      throw e;
+    }
+    await tx.postChatMessage.create({
+      data: {
+        chatId: chat.id, teacherUserId: post.teacherUserId, studentUserId, role: "SYSTEM",
+        body: ai ? `Ask anything about "${post.title}". The class assistant answers right away, and ${post.teacher.displayName} can see this chat and reply too.`
+          : `${post.teacher.displayName} will reply to your questions here.`,
+      },
+    });
+    const student = await tx.user.findUniqueOrThrow({ where: { id: studentUserId } });
+    await notify(tx, {
+      orgId: null, templateKey: "staff.assigned", channels: ["IN_APP"], dedupeKey: `market-chat:${chat.id}`,
+      vars: { title: `New chat on "${post.title}"`, message: `${student.name} opened a chat about your class.` },
+      recipients: [{ type: "USER", key: post.teacherUserId, name: post.teacher.displayName, userId: post.teacherUserId }],
+      related: { type: "post_chat", id: chat.id },
+    });
+    return { chat, created: true };
+  });
+}
+
+async function loadChat(tx: Tx, chatId: string, actor: Actor) {
+  const chat = await tx.postChat.findFirst({ where: { id: chatId }, include: { post: { include: { teacher: true } } } });
+  if (!chat) throw notFound("Chat");
+  const role = chat.studentUserId === actor.userId ? "STUDENT" : chat.teacherUserId === actor.userId ? "TEACHER" : actor.isSuperAdmin ? "ADMIN" : null;
+  if (!role) throw notFound("Chat");
+  return { chat, role };
+}
+
+export async function chatMessages(actor: Actor, chatId: string) {
+  return asPlatform(async (tx) => {
+    const { chat, role } = await loadChat(tx, chatId, actor);
+    const messages = await tx.postChatMessage.findMany({ where: { chatId }, orderBy: { createdAt: "asc" }, take: 500 });
+    if (role === "STUDENT") await tx.postChat.update({ where: { id: chatId }, data: { studentReadAt: new Date() } });
+    if (role === "TEACHER") await tx.postChat.update({ where: { id: chatId }, data: { teacherReadAt: new Date() } });
+    return { chat, role, messages };
+  });
+}
+
+const messageSchema = z.object({ body: z.string().trim().min(1, "Type a message").max(4000, "Keep messages under 4,000 characters") });
+
+/** Student asks a question; the assistant answers when the chat has AI enabled. */
+export async function sendStudentMessage(actor: Actor, chatId: string, raw: unknown) {
+  const { body } = messageSchema.parse(raw);
+  await rateLimit(`chat:${actor.userId}`, 20, 60);
+  const state = await asPlatform(async (tx) => {
+    const { chat, role } = await loadChat(tx, chatId, actor);
+    if (role !== "STUDENT") throw forbidden("Only the student can post here as the student.");
+    await tx.postChatMessage.create({ data: { chatId, teacherUserId: chat.teacherUserId, studentUserId: chat.studentUserId, role: "STUDENT", body } });
+    const now = new Date();
+    await tx.postChat.update({ where: { id: chatId }, data: { lastMessageAt: now, studentReadAt: now } });
+    const since = new Date(Date.now() - 86_400_000);
+    const aiToday = await tx.postChatMessage.count({ where: { chatId, role: "AI", createdAt: { gte: since } } });
+    const history = await tx.postChatMessage.findMany({ where: { chatId }, orderBy: { createdAt: "asc" }, take: 200 });
+    return { chat, aiToday, history };
+  });
+  const { chat } = state;
+  if (!chat.aiEnabled) return { ai: false as const };
+  if (!aiConfigured()) {
+    await addSystem(chat, "The class assistant isn't switched on yet — the teacher will reply here.");
+    return { ai: false as const };
+  }
+  if (state.aiToday >= MARKET.aiRepliesPerChatPerDay) {
+    await addSystem(chat, "The assistant has answered a lot of questions in this chat today — the teacher will pick up from here.");
+    return { ai: false as const };
+  }
+  try {
+    const reply = await getAssistant()({
+      teacherName: chat.post.teacher.displayName,
+      post: { title: chat.post.title, subject: chat.post.subject, summary: chat.post.summary, body: chat.post.body, schedule: chat.post.schedule, mode: chat.post.mode, location: chat.post.location, priceLabel: formatMoney(chat.post.price) },
+      history: state.history.map((m) => ({ role: m.role, body: m.body })),
+    });
+    await asPlatform(async (tx) => {
+      await tx.postChatMessage.create({ data: { chatId, teacherUserId: chat.teacherUserId, studentUserId: chat.studentUserId, role: "AI", body: reply.text.slice(0, 8000), inputTokens: reply.inputTokens, outputTokens: reply.outputTokens } });
+      await tx.postChat.update({ where: { id: chatId }, data: { lastMessageAt: new Date() } });
+    });
+    return { ai: true as const };
+  } catch (e) {
+    console.error("[assistant] failed", e);
+    await addSystem(chat, "The assistant couldn't answer just now — the teacher can see your question and will reply.");
+    return { ai: false as const };
+  }
+}
+
+async function addSystem(chat: { id: string; teacherUserId: string; studentUserId: string }, body: string) {
+  await asPlatform((tx) => tx.postChatMessage.create({ data: { chatId: chat.id, teacherUserId: chat.teacherUserId, studentUserId: chat.studentUserId, role: "SYSTEM", body } }));
+}
+
+export async function sendTeacherMessage(actor: Actor, chatId: string, raw: unknown) {
+  const { body } = messageSchema.parse(raw);
+  await rateLimit(`chat:${actor.userId}`, 40, 60);
+  return asPlatform(async (tx) => {
+    const { chat, role } = await loadChat(tx, chatId, actor);
+    if (role !== "TEACHER") throw forbidden("Only the teacher can reply as the teacher.");
+    await tx.postChatMessage.create({ data: { chatId, teacherUserId: chat.teacherUserId, studentUserId: chat.studentUserId, role: "TEACHER", body } });
+    const now = new Date();
+    await tx.postChat.update({ where: { id: chatId }, data: { lastMessageAt: now, teacherReadAt: now } });
+    await notify(tx, {
+      orgId: null, templateKey: "staff.assigned", channels: ["IN_APP"], dedupeKey: `market-reply:${chatId}:${Date.now()}`,
+      vars: { title: `${chat.post.teacher.displayName} replied`, message: `New reply about "${chat.post.title}".` },
+      recipients: [{ type: "USER", key: chat.studentUserId, name: "Student", userId: chat.studentUserId }],
+      related: { type: "post_chat", id: chatId },
+    });
+  });
+}
+
+/** Teacher turns the assistant off (takes over) or back on for one chat. Re-enabling never consumes extra quota. */
+export async function setChatAi(actor: Actor, chatId: string, enabled: boolean) {
+  return asPlatform(async (tx) => {
+    const { chat, role } = await loadChat(tx, chatId, actor);
+    if (role !== "TEACHER") throw forbidden();
+    if (enabled && !chat.countsTowardQuota) throw conflict("This chat started without the assistant (quota or subscription), so it stays teacher-only.");
+    await tx.postChat.update({ where: { id: chatId }, data: { aiEnabled: enabled } });
+    await tx.postChatMessage.create({ data: { chatId, teacherUserId: chat.teacherUserId, studentUserId: chat.studentUserId, role: "SYSTEM", body: enabled ? "The class assistant is back on." : `${chat.post.teacher.displayName} has taken over this chat.` } });
+  });
+}
+
+// ───────────────────────── Joining a class (₹100) ─────────────────────────
+/** One-off charge per student per class, split platform/teacher. Tracked, not collected. */
+export async function joinPost(actor: Actor, postId: string) {
+  if (!actor.userId) throw new AppError("Please sign in to join", "UNAUTHENTICATED");
+  const studentUserId = actor.userId;
+  return withScope({ userId: studentUserId }, async (tx) => {
+    const post = await tx.marketPost.findFirst({ where: { id: postId, status: "PUBLISHED" } });
+    if (!post) throw notFound("Class");
+    if (post.teacherUserId === studentUserId) throw badRequest("You can't join your own class.");
+    const existing = await tx.postEnrollment.findUnique({ where: { postId_studentUserId: { postId, studentUserId } } });
+    if (existing) return { enrollment: existing, created: false };
+    const platformShare = Math.round((post.price * MARKET.platformShare) / MARKET.classPrice);
+    const e = await tx.postEnrollment.create({
+      data: { postId, teacherId: post.teacherId, teacherUserId: post.teacherUserId, studentUserId, price: post.price, platformShare, teacherShare: post.price - platformShare, status: "DUE" },
+    });
+    await audit(tx, actor, { orgId: null, action: "post.join", entityType: "post_enrollment", entityId: e.id, summary: `Joined "${post.title}" — ${formatMoney(post.price)} due` });
+    return { enrollment: e, created: true };
+  });
+}
+
+// ───────────────────────── Super Admin ledger ─────────────────────────
+function assertSuper(actor: Actor) {
+  if (!actor.isSuperAdmin) throw forbidden("Super Admin access required");
+}
+
+export async function setEnrollmentStatus(actor: Actor, id: string, status: "DUE" | "PAID" | "WAIVED" | "REFUNDED") {
+  assertSuper(actor);
+  return asPlatform(async (tx) => {
+    const e = await tx.postEnrollment.findUnique({ where: { id }, include: { post: true } });
+    if (!e) throw notFound("Charge");
+    await tx.postEnrollment.update({ where: { id }, data: { status, paidAt: status === "PAID" ? new Date() : status === "DUE" ? null : e.paidAt, markedById: actor.userId } });
+    await audit(tx, actor, { orgId: null, action: "market.charge.status", entityType: "post_enrollment", entityId: id, summary: `Class fee for "${e.post.title}": ${e.status} → ${status}`, before: { status: e.status }, after: { status } });
+  });
+}
+
+export async function setSubscriptionStatus(actor: Actor, id: string, status: "DUE" | "PAID" | "WAIVED") {
+  assertSuper(actor);
+  return asPlatform(async (tx) => {
+    const s = await tx.teacherSubscription.findUnique({ where: { id }, include: { teacher: true } });
+    if (!s) throw notFound("Subscription");
+    await tx.teacherSubscription.update({ where: { id }, data: { status, paidAt: status === "PAID" ? new Date() : null, markedById: actor.userId } });
+    await audit(tx, actor, { orgId: null, action: "market.subscription.status", entityType: "teacher_subscription", entityId: id, summary: `${s.teacher.displayName} subscription: ${s.status} → ${status}`, before: { status: s.status }, after: { status } });
+  });
+}
+
+/** Earnings come only from PAID class fees; balance = teacher share earned − payouts made. */
+export async function teacherBalance(tx: Tx, teacherId: string) {
+  const [earned, paidOut, pending] = await Promise.all([
+    tx.postEnrollment.aggregate({ _sum: { teacherShare: true }, where: { teacherId, status: "PAID" } }),
+    tx.teacherPayout.aggregate({ _sum: { amount: true }, where: { teacherId } }),
+    tx.postEnrollment.aggregate({ _sum: { teacherShare: true }, where: { teacherId, status: "DUE" } }),
+  ]);
+  const e = earned._sum.teacherShare ?? 0, p = paidOut._sum.amount ?? 0;
+  return { earned: e, paidOut: p, balance: e - p, pending: pending._sum.teacherShare ?? 0 };
+}
+
+export const payoutSchema = z.object({
+  amount: z.coerce.number().positive("Enter an amount").max(10_000_000),
+  method: z.string().trim().max(40).optional().or(z.literal("")),
+  reference: z.string().trim().max(100).optional().or(z.literal("")),
+  note: z.string().trim().max(300).optional().or(z.literal("")),
+});
+
+export async function recordPayout(actor: Actor, teacherId: string, raw: unknown) {
+  assertSuper(actor);
+  const i = payoutSchema.parse(raw);
+  const amount = Math.round(i.amount * 100);
+  return asPlatform(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"payout:" + teacherId}))`;
+    const t = await tx.teacherProfile.findUnique({ where: { id: teacherId } });
+    if (!t) throw notFound("Teacher");
+    const bal = await teacherBalance(tx, teacherId);
+    if (amount > bal.balance) throw badRequest(`Payout exceeds the teacher's balance of ${formatMoney(bal.balance)}`, { amount: "Too high" });
+    const p = await tx.teacherPayout.create({ data: { teacherId, teacherUserId: t.userId, amount, method: i.method || null, reference: i.reference || null, note: i.note || null, recordedById: actor.userId } });
+    await audit(tx, actor, { orgId: null, action: "market.payout", entityType: "teacher_payout", entityId: p.id, summary: `Paid ${formatMoney(amount)} to ${t.displayName}` });
+    return p;
+  });
+}
+
+export async function setTeacherStatus(actor: Actor, teacherId: string, status: "ACTIVE" | "SUSPENDED") {
+  assertSuper(actor);
+  return asPlatform(async (tx) => {
+    const t = await tx.teacherProfile.update({ where: { id: teacherId }, data: { status } });
+    if (status === "SUSPENDED") await tx.marketPost.updateMany({ where: { teacherId, status: "PUBLISHED" }, data: { status: "ARCHIVED" } });
+    await audit(tx, actor, { orgId: null, action: "market.teacher.status", entityType: "teacher", entityId: teacherId, summary: `${t.displayName} → ${status}` });
+  });
+}
+
+export { prisma };

@@ -23,7 +23,9 @@ export async function audit(
     meta?: unknown;
   },
 ) {
-  await tx.auditLog.create({
+  // createMany issues no RETURNING, so append-only writers (who may not be allowed to read
+  // audit rows back under RLS, e.g. teachers or students) can still record entries.
+  await tx.auditLog.createMany({
     data: {
       organisationId: entry.orgId,
       actorUserId: actor.userId,

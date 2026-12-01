@@ -30,6 +30,7 @@ async function rejects(p: Promise<unknown>, re: RegExp, msg: string) {
 
 const TZ = "Asia/Kolkata";
 const stamp = Date.now().toString(36);
+const demoPhone = `+9198${String(Date.now()).slice(-8)}`;
 
 async function main() {
   console.log("\nBatchwise — end-to-end workflows\n");
@@ -170,10 +171,10 @@ async function main() {
     const org = await asPlatform((tx) => tx.organisation.findUniqueOrThrow({ where: { id: orgId } }));
     const slots = await withScope({ orgId }, (tx) => demoSlotsTx(tx, { id: orgId, timezone: TZ }, batchB));
     ok(slots.length > 0, "slots available");
-    const { booking } = await createPublicDemoBooking(org.slug, { batchId: batchB, sessionId: slots[0]!.sessionId, studentName: "Dev Lead", phone: "+919822233344", email: `dev-${stamp}@example.com`, message: "Hi" }, { ip: `10.0.0.${Math.floor(Math.random() * 250)}` });
+    const { booking } = await createPublicDemoBooking(org.slug, { batchId: batchB, sessionId: slots[0]!.sessionId, studentName: "Dev Lead", phone: demoPhone, email: `dev-${stamp}@example.com`, message: "Hi" }, { ip: `10.0.0.${Math.floor(Math.random() * 250)}` });
     demoId = booking.id;
     eq(booking.status, "PENDING");
-    await rejects(createPublicDemoBooking(org.slug, { batchId: batchB, sessionId: slots[1]!.sessionId, studentName: "Dev Lead", phone: "+919822233344" }, { ip: "10.1.1.1" }), /already have an upcoming demo/, "duplicate demo");
+    await rejects(createPublicDemoBooking(org.slug, { batchId: batchB, sessionId: slots[1]!.sessionId, studentName: "Dev Lead", phone: demoPhone }, { ip: "10.1.1.1" }), /already have an upcoming demo/, "duplicate demo");
     const lead = await withScope({ orgId }, (tx) => tx.student.findUniqueOrThrow({ where: { id: booking.studentId! } }));
     eq(lead.status, "DEMO_REQUESTED");
     const staffNotes = await withScope({ orgId }, (tx) => tx.notification.count({ where: { relatedId: demoId, templateKey: "demo.booking.new" } }));

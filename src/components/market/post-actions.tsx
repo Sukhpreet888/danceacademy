@@ -1,0 +1,73 @@
+"use client";
+import { useRouter } from "next/navigation";
+import { MessageCircleQuestion, Plus, Pencil } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { FormDialog, ActionButton, type Field } from "@/components/app/form";
+import { useAction } from "@/components/app/use-action";
+import { joinPostAction, openChatAction, setPostStatusAction, upsertPostAction } from "@/server/actions/market";
+
+export function AskButton({ postId, signedIn, chatHref, variant = "outline" }: { postId: string; signedIn: boolean; chatHref?: string | null; variant?: "outline" | "default" }) {
+  const router = useRouter();
+  const { exec, pending } = useAction(openChatAction, { quiet: true, refresh: false, onSuccess: (d) => d && router.push(`/learn/chats/${d.chatId}`) });
+  if (chatHref) return <Button variant={variant} onClick={() => router.push(chatHref)}><MessageCircleQuestion className="size-4" /> Continue chat</Button>;
+  return (
+    <Button variant={variant} loading={pending} onClick={() => signedIn ? exec(postId) : router.push(`/signup/student?next=/classes/${postId}`)}>
+      <MessageCircleQuestion className="size-4" /> Ask a question
+    </Button>
+  );
+}
+
+export function JoinButton({ postId, signedIn, joined, priceLabel }: { postId: string; signedIn: boolean; joined: boolean; priceLabel: string }) {
+  const router = useRouter();
+  if (joined) return <Button disabled variant="secondary">Joined ✓</Button>;
+  if (!signedIn) return <Button onClick={() => router.push(`/signup/student?next=/classes/${postId}`)}>Join class — {priceLabel}</Button>;
+  return (
+    <ActionButton variant="default" size="default" action={() => joinPostAction(postId)} confirm={`Joining adds a ${priceLabel} class fee to your account. Pay it the way your teacher tells you; the platform marks it paid.`}>
+      Join class — {priceLabel}
+    </ActionButton>
+  );
+}
+
+const postFields: Field[] = [
+  { name: "title", label: "Title", required: true, span: 2, placeholder: "Beginner Kathak — weekend batch" },
+  { name: "subject", label: "Subject", placeholder: "Kathak" },
+  { name: "mode", label: "Mode", type: "select", options: [{ value: "ONLINE", label: "Online" }, { value: "IN_PERSON", label: "In person" }, { value: "HYBRID", label: "Hybrid" }] },
+  { name: "schedule", label: "When", placeholder: "Sat & Sun, 10–11 am, from 6 Dec", span: 2 },
+  { name: "location", label: "Where", placeholder: "Studio address or 'Zoom'", span: 2 },
+  { name: "summary", label: "One-line summary", span: 2, placeholder: "Shown on the class card" },
+  { name: "body", label: "Full details", type: "textarea", required: true, span: 2, help: "Level, what you'll cover, what to bring, refund policy, FAQs. The assistant answers students only from this post." },
+  { name: "publish", label: "Publish now", type: "switch", placeholder: "Visible on the marketplace" },
+];
+
+export function PostEditor({ post }: { post?: { id: string; title: string; subject: string | null; summary: string | null; body: string; schedule: string | null; mode: string | null; location: string | null; status: string } }) {
+  const initial = post
+    ? { ...post, subject: post.subject ?? "", summary: post.summary ?? "", schedule: post.schedule ?? "", mode: post.mode ?? "", location: post.location ?? "", publish: post.status === "PUBLISHED" }
+    : { publish: true };
+  return (
+    <FormDialog
+      wide
+      title={post ? "Edit class" : "New class post"}
+      description="Every student who joins pays ₹100 (₹70 to you, ₹30 platform fee)."
+      trigger={post ? <Button variant="ghost" size="sm"><Pencil className="size-3.5" /> Edit</Button> : <Button><Plus className="size-4" /> New class</Button>}
+      fields={post && post.status === "PUBLISHED" ? postFields.filter((f) => f.name !== "publish") : postFields}
+      initial={initial}
+      action={(v) => upsertPostAction(post?.id ?? null, v)}
+      submitLabel={post ? "Save" : "Create"}
+    />
+  );
+}
+
+export function PostStatusButtons({ id, status }: { id: string; status: string }) {
+  return (
+    <div className="flex gap-1">
+      {status !== "PUBLISHED" && <ActionButton size="sm" action={() => setPostStatusAction(id, "PUBLISHED")}>Publish</ActionButton>}
+      {status === "PUBLISHED" && <ActionButton size="sm" variant="ghost" action={() => setPostStatusAction(id, "DRAFT")}>Unpublish</ActionButton>}
+      {status !== "ARCHIVED" && <ActionButton size="sm" variant="ghost" action={() => setPostStatusAction(id, "ARCHIVED")} confirm="Archived classes are hidden from students. Existing chats stay available.">Archive</ActionButton>}
+    </div>
+  );
+}
+
+export function CopyLink({ path }: { path: string }) {
+  return <Button variant="ghost" size="sm" onClick={() => { void navigator.clipboard.writeText(location.origin + path); toast.success("Link copied"); }}>Copy link</Button>;
+}

@@ -14,7 +14,7 @@ export default async function LoginPage() {
       <h1 className="text-2xl font-semibold">Welcome back</h1>
       <p className="mb-6 mt-1 text-sm text-muted-foreground">Sign in to your academy, staff or student account.</p>
       <Suspense><LoginForm /></Suspense>
-      <p className="mt-6 text-center text-sm text-muted-foreground">New organisation? <Link href="/register" className="text-primary hover:underline">Register your academy</Link></p>
+      <p className="mt-6 text-center text-sm text-muted-foreground">New here? <Link href="/signup" className="text-primary hover:underline">Create an account</Link> as a teacher, student or academy.</p>
       {process.env.NODE_ENV !== "production" && (
         <div className="mt-8 rounded-lg border border-dashed p-3 text-xs text-muted-foreground">
           <div className="mb-1 font-medium text-foreground">Demo accounts (password <code>Password1</code>)</div>

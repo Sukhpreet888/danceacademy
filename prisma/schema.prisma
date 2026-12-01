@@ -1033,3 +1033,181 @@ model AuditLog {
   @@index([entityType, entityId])
   @@map("audit_logs")
 }
+
+// ───────────────────────────── Teacher marketplace ─────────────────────────────
+// Independent teachers publish class posts; students chat with an AI assistant about a
+// post (counted against the teacher's monthly quota) and pay a one-off fee to join it.
+// Money is tracked (not collected) and split platform/teacher per enrolment row.
+
+enum TeacherStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum PostStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum ChargeStatus {
+  DUE
+  PAID
+  WAIVED
+  REFUNDED
+}
+
+enum ChatRole {
+  STUDENT
+  AI
+  TEACHER
+  SYSTEM
+}
+
+model TeacherProfile {
+  id          String        @id @default(uuid()) @db.Uuid
+  userId      String        @unique @db.Uuid
+  displayName String
+  slug        String        @unique
+  headline    String?
+  bio         String?
+  subjects    String[]      @default([])
+  status      TeacherStatus @default(ACTIVE)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  subscriptions TeacherSubscription[]
+  posts         MarketPost[]
+  payouts       TeacherPayout[]
+
+  @@map("teacher_profiles")
+}
+
+model TeacherSubscription {
+  id            String       @id @default(uuid()) @db.Uuid
+  teacherId     String       @db.Uuid
+  teacherUserId String       @db.Uuid
+  periodStart   DateTime
+  periodEnd     DateTime
+  amount        Int          // paise
+  chatQuota     Int
+  status        ChargeStatus @default(DUE)
+  paidAt        DateTime?
+  markedById    String?      @db.Uuid
+  note          String?
+  createdAt     DateTime     @default(now())
+
+  teacher TeacherProfile @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  chats   PostChat[]
+
+  @@unique([teacherId, periodStart])
+  @@index([teacherId, periodEnd])
+  @@map("teacher_subscriptions")
+}
+
+model MarketPost {
+  id            String     @id @default(uuid()) @db.Uuid
+  teacherId     String     @db.Uuid
+  teacherUserId String     @db.Uuid
+  title         String
+  subject       String?
+  summary       String?
+  body          String
+  schedule      String?
+  mode          String?    // ONLINE | IN_PERSON | HYBRID
+  location      String?
+  price         Int        // paise, fixed at creation
+  status        PostStatus @default(DRAFT)
+  publishedAt   DateTime?
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  teacher     TeacherProfile   @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  enrollments PostEnrollment[]
+  chats       PostChat[]
+
+  @@index([status, publishedAt])
+  @@index([teacherId])
+  @@map("market_posts")
+}
+
+model PostEnrollment {
+  id            String       @id @default(uuid()) @db.Uuid
+  postId        String       @db.Uuid
+  teacherId     String       @db.Uuid
+  teacherUserId String       @db.Uuid
+  studentUserId String       @db.Uuid
+  price         Int
+  platformShare Int
+  teacherShare  Int
+  status        ChargeStatus @default(DUE)
+  paidAt        DateTime?
+  markedById    String?      @db.Uuid
+  createdAt     DateTime     @default(now())
+
+  post MarketPost @relation(fields: [postId], references: [id], onDelete: Restrict)
+
+  @@unique([postId, studentUserId])
+  @@index([teacherId, status])
+  @@index([studentUserId])
+  @@map("post_enrollments")
+}
+
+model PostChat {
+  id                String    @id @default(uuid()) @db.Uuid
+  postId            String    @db.Uuid
+  teacherId         String    @db.Uuid
+  teacherUserId     String    @db.Uuid
+  studentUserId     String    @db.Uuid
+  aiEnabled         Boolean   @default(true)
+  countsTowardQuota Boolean   @default(false)
+  subscriptionId    String?   @db.Uuid
+  lastMessageAt     DateTime  @default(now())
+  teacherReadAt     DateTime?
+  studentReadAt     DateTime?
+  createdAt         DateTime  @default(now())
+
+  post         MarketPost           @relation(fields: [postId], references: [id], onDelete: Cascade)
+  subscription TeacherSubscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  messages     PostChatMessage[]
+
+  @@unique([postId, studentUserId])
+  @@index([teacherId, lastMessageAt])
+  @@index([studentUserId, lastMessageAt])
+  @@map("post_chats")
+}
+
+model PostChatMessage {
+  id            String   @id @default(uuid()) @db.Uuid
+  chatId        String   @db.Uuid
+  teacherUserId String   @db.Uuid
+  studentUserId String   @db.Uuid
+  role          ChatRole
+  body          String
+  inputTokens   Int?
+  outputTokens  Int?
+  createdAt     DateTime @default(now())
+
+  chat PostChat @relation(fields: [chatId], references: [id], onDelete: Cascade)
+
+  @@index([chatId, createdAt])
+  @@map("post_chat_messages")
+}
+
+model TeacherPayout {
+  id            String   @id @default(uuid()) @db.Uuid
+  teacherId     String   @db.Uuid
+  teacherUserId String   @db.Uuid
+  amount        Int
+  method        String?
+  reference     String?
+  note          String?
+  paidAt        DateTime @default(now())
+  recordedById  String?  @db.Uuid
+  createdAt     DateTime @default(now())
+
+  teacher TeacherProfile @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+
+  @@index([teacherId])
+  @@map("teacher_payouts")
+}

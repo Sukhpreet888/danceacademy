@@ -10,6 +10,7 @@ A **Super Admin** runs a network of **affiliate organisations**. Each organisati
 | Organisation | Dashboard with filters (service/batch/staff/date) · services · batches with capacity, fees, primary + additional staff · recurring schedules → auto-generated classes · students, guardians, multi-batch enrolments · staff invites, roles, custom permissions, workload · calendar (day/week/month/agenda) · per-class cancel/reschedule · attendance · demo bookings & conversion · fee ledger, receipts, refunds · notifications & announcements · 17 reports with CSV/Excel export · settings |
 | Staff | Role-scoped workspace ("My batches", "My students", "My calendar", attendance, demo classes). Instructors see only assigned batches and never see fees |
 | Student portal | Classes, cancellations/reschedules, fees, payment history with PDF receipts, demo bookings, notifications, profile and communication preferences |
+| Teacher marketplace | Independent teacher sign-up (`/signup/teacher`) · class posts on a public marketplace (`/classes`) · per-post student chat answered by a Claude class assistant, with the teacher able to reply or take over · ₹200/month teacher subscription for 200 AI chats (7-day grace) · ₹100 per student per class, split ₹30 platform / ₹70 teacher · Super Admin ledger (`/admin/marketplace`): mark subscriptions and fees paid, record payouts, suspend teachers |
 | Public | `/organisation/<slug>` profile page · `/demo/<slug>` booking wizard with live seat availability · organisation self-registration |
 
 ## Tech stack
@@ -73,7 +74,11 @@ In development, email, SMS and WhatsApp use the **log** adapter. Messages are wr
 ## Tests
 
 ```bash
-npm run test:e2e       # 31 business-workflow & security checks against the real DB (through RLS)
+npm run test:e2e       # 32 business-workflow & security checks against the real DB (through RLS)
+```
+
+```bash
+npm run test:market    # 14 marketplace checks: quota, AI/teacher chat, 30/70 split, payouts, RLS
 ```
 
 ```bash
@@ -101,6 +106,7 @@ All credentials come from environment variables (`.env.example` lists them). No 
 | `EMAIL_PROVIDER` | `log` \| `smtp` (+ `SMTP_*`, `EMAIL_FROM`) |
 | `SMS_PROVIDER` | `log` \| `twilio` \| `webhook` |
 | `WHATSAPP_PROVIDER` | `log` \| `twilio` \| `meta` \| `webhook` |
+| `ANTHROPIC_API_KEY` | Enables the marketplace class assistant (Claude). Without it, chats go to the teacher only. Optional `ANTHROPIC_MODEL` overrides the model. |
 | `STORAGE_PROVIDER` | `local` \| `supabase` (+ `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_STORAGE_BUCKET`) |
 
 ### Deploying on Supabase + Vercel

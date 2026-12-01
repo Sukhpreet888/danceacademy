@@ -14,6 +14,9 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       { href: "/admin/demos", label: "Demo bookings", icon: "CalendarCheck2" },
       { href: "/admin/payments", label: "Payments", icon: "CreditCard" },
     ] },
+    { title: "Marketplace", items: [
+      { href: "/admin/marketplace", label: "Teachers & earnings", icon: "Store" },
+    ] },
     { title: "Platform", items: [
       { href: "/admin/announcements", label: "Announcements", icon: "Megaphone" },
       { href: "/admin/templates", label: "Notification templates", icon: "FileText" },

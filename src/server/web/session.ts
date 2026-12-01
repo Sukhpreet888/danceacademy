@@ -93,6 +93,9 @@ export async function homeFor(userId: string, isSuperAdmin: boolean) {
   const active = live.find((m) => m.organisation.status === "ACTIVE");
   if (active) return `/o/${active.organisation.slug}`;
   if (live.some((m) => m.organisation.status === "PENDING")) return "/pending";
+  const teacher = await asPlatform((tx) => tx.teacherProfile.findUnique({ where: { userId }, select: { id: true } }));
+  if (teacher) return "/t";
   if (students) return "/portal";
-  return "/no-access";
+  // Everyone else is a marketplace student.
+  return "/learn";
 }
