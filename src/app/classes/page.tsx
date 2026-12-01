@@ -1,8 +1,10 @@
 import Link from "next/link";
-import { Search } from "lucide-react";
+import { Plus, Search } from "lucide-react";
 import { asPlatform } from "@/server/db";
 import { PublicHeader } from "@/components/market/public-header";
 import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { postClassHref } from "@/server/marketplace/post-link";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/app/page";
 import { formatMoney, humanize } from "@/lib/utils";
@@ -13,6 +15,7 @@ export const dynamic = "force-dynamic";
 export default async function ClassesPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const { q = "" } = await searchParams;
   const term = q.trim().slice(0, 80);
+  const postHref = await postClassHref();
   const posts = await asPlatform((tx) => tx.marketPost.findMany({
     where: {
       status: "PUBLISHED", teacher: { status: "ACTIVE" },
@@ -26,13 +29,18 @@ export default async function ClassesPage({ searchParams }: { searchParams: Prom
     <div className="min-h-screen bg-background">
       <PublicHeader />
       <main className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
-        <h1 className="text-3xl font-semibold tracking-tight">Find a class</h1>
-        <p className="mt-1 text-muted-foreground">Ask the teacher anything before you join. Every class is ₹100 to join.</p>
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="text-3xl font-semibold tracking-tight">Find a class</h1>
+            <p className="mt-1 text-muted-foreground">Ask the teacher anything before you join. Every class is ₹100 to join.</p>
+          </div>
+          <Button asChild><Link href={postHref}><Plus className="size-4" /> Post a class</Link></Button>
+        </div>
         <form className="relative mt-6 max-w-md">
           <Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" />
           <Input name="q" defaultValue={term} placeholder="Search by subject, title or teacher" className="pl-9" />
         </form>
-        {posts.length === 0 ? <div className="mt-10"><EmptyState title={term ? "No classes match your search" : "No classes yet"} description="Check back soon, or sign up as a teacher and post the first one." /></div> : (
+        {posts.length === 0 ? <div className="mt-10"><EmptyState title={term ? "No classes match your search" : "No classes yet"} description="Check back soon, or post the first one yourself." action={<Button asChild variant="outline"><Link href={postHref}><Plus className="size-4" /> Post a class</Link></Button>} /></div> : (
           <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {posts.map((p) => (
               <Link key={p.id} href={`/classes/${p.id}`} className="flex flex-col rounded-xl border bg-card p-5 transition-shadow hover:shadow-md">

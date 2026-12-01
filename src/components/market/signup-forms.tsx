@@ -30,7 +30,7 @@ export function SignupForm({ kind }: { kind: "teacher" | "student" }) {
       onSubmit={async (e) => {
         e.preventDefault();
         setBusy(true); setError(null); setFe({});
-        const r = kind === "teacher" ? await teacherSignupAction(v) : await learnerSignupAction({ ...v, next: params.get("next") ?? undefined });
+        const r = kind === "teacher" ? await teacherSignupAction({ ...v, next: params.get("next") ?? undefined }) : await learnerSignupAction({ ...v, next: params.get("next") ?? undefined });
         if (r.ok) { router.replace(r.data!.to); router.refresh(); } else { setError(r.error); setFe(r.fieldErrors ?? {}); setBusy(false); }
       }}
     >

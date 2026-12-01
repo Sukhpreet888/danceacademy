@@ -45,15 +45,35 @@ export async function registerTeacher(raw: unknown, meta: { ip?: string }) {
   const i = teacherSignupSchema.parse(raw);
   return asPlatform(async (tx) => {
     const user = await createUser(tx, i);
-    const teacher = await tx.teacherProfile.create({
-      data: {
-        userId: user.id, displayName: i.name, slug: await uniqueTeacherSlug(tx, i.name), headline: i.headline || null,
-        subjects: (i.subjects ?? "").split(",").map((s) => s.trim()).filter(Boolean).slice(0, 10),
-      },
-    });
-    await currentSubscription(tx, teacher, new Date());
+    const teacher = await createTeacherProfile(tx, user, i);
     await audit(tx, { userId: user.id, name: user.name, ip: meta.ip }, { orgId: null, action: "teacher.signup", entityType: "teacher", entityId: teacher.id, summary: `${user.name} signed up as a teacher` });
     return { user, teacher };
+  });
+}
+
+async function createTeacherProfile(tx: Tx, user: { id: string; name: string }, i: { headline?: string; subjects?: string }) {
+  const teacher = await tx.teacherProfile.create({
+    data: {
+      userId: user.id, displayName: user.name, slug: await uniqueTeacherSlug(tx, user.name), headline: i.headline || null,
+      subjects: (i.subjects ?? "").split(",").map((s) => s.trim()).filter(Boolean).slice(0, 10),
+    },
+  });
+  await currentSubscription(tx, teacher, new Date());
+  return teacher;
+}
+
+/** An existing account (e.g. a student) starts teaching. Idempotent. */
+export async function becomeTeacher(actor: Actor) {
+  if (!actor.userId) throw new AppError("Please sign in", "UNAUTHENTICATED");
+  const userId = actor.userId;
+  return asPlatform(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"teacher:" + userId}))`;
+    const existing = await tx.teacherProfile.findUnique({ where: { userId } });
+    if (existing) return existing;
+    const user = await tx.user.findUniqueOrThrow({ where: { id: userId } });
+    const teacher = await createTeacherProfile(tx, user, {});
+    await audit(tx, actor, { orgId: null, action: "teacher.signup", entityType: "teacher", entityId: teacher.id, summary: `${user.name} started teaching` });
+    return teacher;
   });
 }
 

@@ -1,11 +1,12 @@
 "use client";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { MessageCircleQuestion, Plus, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { FormDialog, ActionButton, type Field } from "@/components/app/form";
 import { useAction } from "@/components/app/use-action";
-import { joinPostAction, openChatAction, setPostStatusAction, upsertPostAction } from "@/server/actions/market";
+import { becomeTeacherAction, joinPostAction, openChatAction, setPostStatusAction, upsertPostAction } from "@/server/actions/market";
 
 export function AskButton({ postId, signedIn, chatHref, variant = "outline" }: { postId: string; signedIn: boolean; chatHref?: string | null; variant?: "outline" | "default" }) {
   const router = useRouter();
@@ -40,13 +41,17 @@ const postFields: Field[] = [
   { name: "publish", label: "Publish now", type: "switch", placeholder: "Visible on the marketplace" },
 ];
 
-export function PostEditor({ post }: { post?: { id: string; title: string; subject: string | null; summary: string | null; body: string; schedule: string | null; mode: string | null; location: string | null; status: string } }) {
+export function PostEditor({ post, autoOpen }: { autoOpen?: boolean; post?: { id: string; title: string; subject: string | null; summary: string | null; body: string; schedule: string | null; mode: string | null; location: string | null; status: string } }) {
   const initial = post
     ? { ...post, subject: post.subject ?? "", summary: post.summary ?? "", schedule: post.schedule ?? "", mode: post.mode ?? "", location: post.location ?? "", publish: post.status === "PUBLISHED" }
     : { publish: true };
+  const router = useRouter();
+  const [open, setOpen] = useState(!!autoOpen);
   return (
     <FormDialog
       wide
+      open={open}
+      onOpenChange={(o) => { setOpen(o); if (!o && autoOpen) router.replace("/t/posts", { scroll: false }); }}
       title={post ? "Edit class" : "New class post"}
       description="Every student who joins pays ₹100 (₹70 to you, ₹30 platform fee)."
       trigger={post ? <Button variant="ghost" size="sm"><Pencil className="size-3.5" /> Edit</Button> : <Button><Plus className="size-4" /> New class</Button>}
@@ -70,4 +75,10 @@ export function PostStatusButtons({ id, status }: { id: string; status: string }
 
 export function CopyLink({ path }: { path: string }) {
   return <Button variant="ghost" size="sm" onClick={() => { void navigator.clipboard.writeText(location.origin + path); toast.success("Link copied"); }}>Copy link</Button>;
+}
+
+export function BecomeTeacherButton() {
+  const router = useRouter();
+  const { exec, pending } = useAction(becomeTeacherAction, { refresh: false, onSuccess: (d) => d && router.push(d.to) });
+  return <Button loading={pending} onClick={() => exec()}><Plus className="size-4" /> Start teaching and post a class</Button>;
 }

@@ -8,7 +8,8 @@ import { fmtDate, formatMoney } from "@/lib/utils";
 
 export const metadata = { title: "My classes" };
 
-export default async function PostsPage() {
+export default async function PostsPage({ searchParams }: { searchParams: Promise<{ new?: string }> }) {
+  const isNew = (await searchParams).new === "1";
   const { teacher, db } = await getTeacherPage();
   const posts = await db((tx) => tx.marketPost.findMany({
     where: { teacherId: teacher.id }, orderBy: { createdAt: "desc" },
@@ -16,7 +17,7 @@ export default async function PostsPage() {
   }));
   return (
     <>
-      <PageHeader title="My classes" description="Each post is a class students can ask about and join." actions={<PostEditor />} />
+      <PageHeader title="My classes" description="Each post is a class students can ask about and join." actions={<PostEditor autoOpen={isNew} />} />
       {posts.length === 0 ? <EmptyState title="No classes yet" description="Create your first class post." icon={<Megaphone />} action={<PostEditor />} /> : (
         <Section flush>
           <Table>

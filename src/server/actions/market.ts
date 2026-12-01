@@ -13,12 +13,16 @@ async function signIn(email: string, password: string) {
   await setSessionCookie(token);
 }
 
+function safeNext(n: unknown) {
+  return typeof n === "string" && n.startsWith("/") && !n.startsWith("//") ? n : null;
+}
+
 export async function teacherSignupAction(input: In) {
   return run(async () => {
     const meta = await getRequestMeta();
     const { user } = await M.registerTeacher(input, meta);
     await signIn(user.email, String(input.password));
-    return { to: "/t" };
+    return { to: safeNext(input.next) ?? "/t" };
   });
 }
 
@@ -27,12 +31,14 @@ export async function learnerSignupAction(input: In & { next?: string }) {
     const meta = await getRequestMeta();
     const { user } = await M.registerLearner(input, meta);
     await signIn(user.email, String(input.password));
-    const next = typeof input.next === "string" && input.next.startsWith("/") && !input.next.startsWith("//") ? input.next : "/learn";
-    return { to: next };
+    return { to: safeNext(input.next) ?? "/learn" };
   });
 }
 
 // Teacher
+export async function becomeTeacherAction() {
+  return run(async () => { const a = await actionAuth(); await M.becomeTeacher(a.actor); return { to: "/t/posts?new=1" }; }, "You can now post classes");
+}
 export async function upsertPostAction(id: string | null, input: In) {
   return run(async () => { const a = await actionAuth(); const p = await M.upsertPost(a.actor, id, input); return { id: p.id }; }, id ? "Class updated" : "Class created");
 }
