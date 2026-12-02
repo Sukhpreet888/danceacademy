@@ -11,7 +11,7 @@ const features = [
   { icon: MessagesSquare, title: "Talk to students directly", text: "Every question lands in your inbox. Reply yourself or let the assistant handle the routine ones." },
   { icon: Wallet, title: `Earn ₹${MARKET.teacherShare / 100} per student`, text: `Students pay ₹${MARKET.classPrice / 100} to join a class. You keep ₹${MARKET.teacherShare / 100}; ₹${MARKET.platformShare / 100} is the platform fee.` },
   { icon: GraduationCap, title: "For students: ask before you join", text: "Browse classes, ask the teacher or the assistant anything, then join with one click." },
-  { icon: Handshake, title: "Affiliates earn 20%", text: `Refer teachers and earn ${MARKET.affiliateRateBps / 100}% of their subscription for ${MARKET.affiliateMonths} months.` },
+  { icon: Handshake, title: "Affiliates earn 20%", text: `Refer teachers and earn ${MARKET.affiliateRateBps / 100}% of every subscription they buy, for as long as they teach.` },
 ];
 
 export default function Home() {

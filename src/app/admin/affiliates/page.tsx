@@ -25,7 +25,7 @@ export default async function AdminAffiliatesPage({ searchParams }: { searchPara
   });
   return (
     <>
-      <PageHeader title="Affiliates" description={`Approved affiliates earn ${MARKET.affiliateRateBps / 100}% of each paid subscription from teachers they referred, for ${MARKET.affiliateMonths} months. Commission is created when you mark a subscription paid.`} />
+      <PageHeader title="Affiliates" description={`Approved affiliates earn ${MARKET.affiliateRateBps / 100}% of each paid subscription from every teacher they referred, for as long as the teacher subscribes. Commission is created when you mark a subscription paid.`} />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <StatCard label="Pending applications" value={counts.PENDING ?? 0} tone={(counts.PENDING ?? 0) > 0 ? "amber" : "default"} href="/admin/affiliates?tab=PENDING" />
         <StatCard label="Approved affiliates" value={counts.APPROVED ?? 0} href="/admin/affiliates?tab=APPROVED" />

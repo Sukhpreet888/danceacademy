@@ -14,7 +14,7 @@ export default async function AffiliatePage() {
   const auth = await requireAuth();
   const d = await affiliateDashboard(auth.user.id);
   const rate = MARKET.affiliateRateBps / 100;
-  const terms = `Earn ${rate}% of every subscription payment from teachers you refer, for their first ${MARKET.affiliateMonths} months.`;
+  const terms = `Earn ${rate}% of every subscription payment from every teacher you refer, for as long as they stay subscribed.`;
 
   if (!d || d.affiliate.status === "REJECTED") {
     return (
@@ -66,12 +66,8 @@ export default async function AffiliatePage() {
         <Section title="Teachers you referred" flush>
           {teachers.length === 0 ? <EmptyState title="No referrals yet" description="Share your link with teachers you know." /> : (
             <Table>
-              <THead><TR><TH>Teacher</TH><TH>Plan</TH><TH>Joined</TH><TH>Earning until</TH></TR></THead>
-              <TBody>{teachers.map((t) => {
-                const until = t.referredAt ? new Date(t.referredAt) : null;
-                until?.setUTCMonth(until.getUTCMonth() + MARKET.affiliateMonths);
-                return <TR key={t.id}><TD>{t.displayName}</TD><TD>{PLANS[t.billingInterval].label}</TD><TD>{t.referredAt ? fmtDate(t.referredAt) : "—"}</TD><TD>{until ? fmtDate(until) : "—"}</TD></TR>;
-              })}</TBody>
+              <THead><TR><TH>Teacher</TH><TH>Plan</TH><TH>Joined</TH></TR></THead>
+              <TBody>{teachers.map((t) => <TR key={t.id}><TD>{t.displayName}</TD><TD>{PLANS[t.billingInterval].label}</TD><TD>{t.referredAt ? fmtDate(t.referredAt) : "—"}</TD></TR>)}</TBody>
             </Table>
           )}
         </Section>

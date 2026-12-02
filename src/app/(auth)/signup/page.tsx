@@ -6,7 +6,7 @@ export const metadata = { title: "Sign up" };
 const options = [
   { href: "/signup/teacher", icon: Presentation, title: "I'm a teacher", text: "Post your classes, let the AI assistant answer student questions, and earn ₹70 for every student who joins. ₹200/month or ₹2,000/year." },
   { href: "/signup/student", icon: GraduationCap, title: "I'm a student", text: "Find classes, ask the teacher or the class assistant anything, and join for ₹100 per class." },
-  { href: "/affiliates", icon: Handshake, title: "I want to refer teachers", text: "Become an affiliate and earn 20% of referred teachers' subscriptions for 12 months." },
+  { href: "/affiliates", icon: Handshake, title: "I want to refer teachers", text: "Become an affiliate and earn 20% of every subscription your referred teachers buy." },
 ];
 
 export default function Page() {

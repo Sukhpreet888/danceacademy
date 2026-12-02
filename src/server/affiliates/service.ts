@@ -96,23 +96,16 @@ export async function attributeReferral(tx: Tx, teacher: TeacherProfile, ref: st
   return t;
 }
 
-/** Commission window: subscription periods that start within 12 months of the referral. */
-export function inCommissionWindow(referredAt: Date, periodStart: Date) {
-  const end = new Date(referredAt);
-  end.setUTCMonth(end.getUTCMonth() + MARKET.affiliateMonths);
-  return periodStart < end;
-}
-
 /**
  * Keep the commission row in step with a subscription's payment status:
- * PAID (by a referred teacher, inside the 12-month window, approved affiliate) → commission;
+ * PAID by a referred teacher (any period, no time limit) while the affiliate is approved → commission;
  * anything else → no commission. Idempotent.
  */
 export async function syncAffiliateCommission(tx: Tx, subscriptionId: string) {
   const sub = await tx.teacherSubscription.findUnique({ where: { id: subscriptionId }, include: { teacher: { include: { affiliate: true } }, commission: true } });
   if (!sub) return null;
   const a = sub.teacher.affiliate;
-  const qualifies = sub.status === "PAID" && !!a && a.status === "APPROVED" && !!sub.teacher.referredAt && inCommissionWindow(sub.teacher.referredAt, sub.periodStart);
+  const qualifies = sub.status === "PAID" && !!a && a.status === "APPROVED";
   if (!qualifies) {
     if (sub.commission) await tx.affiliateCommission.delete({ where: { id: sub.commission.id } });
     return null;

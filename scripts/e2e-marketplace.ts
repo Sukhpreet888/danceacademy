@@ -233,18 +233,21 @@ async function main() {
     eq(bal.balance, 1500, "₹40 − ₹25");
   });
 
-  await step("Commission only for 12 months, only while approved, never for self-referral", async () => {
-    // a period starting 13 months after the referral earns nothing
-    await asPlatform((tx) => tx.teacherProfile.update({ where: { id: referred.teacher.id }, data: { referredAt: new Date(Date.now() - 400 * 86_400_000) } }));
+  await step("Commission on every purchase with no time limit, only while approved, never for self-referral", async () => {
+    // a teacher referred long ago still earns the affiliate 20% on each purchase, including a yearly one
+    await asPlatform((tx) => tx.teacherProfile.update({ where: { id: referred.teacher.id }, data: { referredAt: new Date(Date.now() - 800 * 86_400_000) } }));
+    await M.setBillingInterval(actor(referred.user), "YEARLY");
+    const old = await M.quotaFor(referred.teacher.id);
+    const start = new Date(Date.now() - 40 * 86_400_000), end = new Date(Date.now() - 9 * 86_400_000);
+    await asPlatform((tx) => tx.teacherSubscription.update({ where: { id: old.sub.id }, data: { periodStart: start, periodEnd: end } }));
     const q = await M.quotaFor(referred.teacher.id);
-    await M.setSubscriptionStatus(actor(admin, true), q.sub.id, "DUE");
+    ok(q.sub.id !== old.sub.id && q.sub.interval === "YEARLY", "renewed on the yearly plan");
     await M.setSubscriptionStatus(actor(admin, true), q.sub.id, "PAID");
-    eq((await asPlatform((tx) => AF.affiliateBalance(tx, aff.id))).earned, 0, "outside 12-month window");
-    await asPlatform((tx) => tx.teacherProfile.update({ where: { id: referred.teacher.id }, data: { referredAt: new Date() } }));
+    eq((await asPlatform((tx) => AF.affiliateBalance(tx, aff.id))).earned, 4000 + 40000, "20% of ₹200 + 20% of ₹2,000, years after referral");
     await AF.setAffiliateStatus(actor(admin, true), aff.id, "SUSPENDED");
     await M.setSubscriptionStatus(actor(admin, true), q.sub.id, "DUE");
     await M.setSubscriptionStatus(actor(admin, true), q.sub.id, "PAID");
-    eq((await asPlatform((tx) => AF.affiliateBalance(tx, aff.id))).earned, 0, "suspended affiliate earns nothing");
+    eq((await asPlatform((tx) => AF.affiliateBalance(tx, aff.id))).earned, 4000, "suspended affiliate earns nothing new");
     await AF.setAffiliateStatus(actor(admin, true), aff.id, "APPROVED");
     const self = await M.becomeTeacher(actor(affUser), aff.code);
     eq(self.affiliateId, null, "no self-referral");

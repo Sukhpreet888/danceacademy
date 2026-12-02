@@ -9,8 +9,7 @@ export const MARKET = {
   teacherShare: 7000, // ₹70 of each ₹100 to the teacher
   graceDays: 7, // AI stays on while a new period's subscription is unpaid, for this many days
   aiRepliesPerChatPerDay: 40, // cost guard per chat
-  affiliateRateBps: 2000, // affiliates earn 20% of each paid subscription…
-  affiliateMonths: 12, // …for the first 12 months after the teacher was referred
+  affiliateRateBps: 2000, // affiliates earn 20% of every paid subscription from each teacher they referred (no time limit)
   referralCookieDays: 60, // how long a referral link visit is remembered
 } as const;
 
