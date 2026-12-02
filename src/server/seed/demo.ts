@@ -14,10 +14,11 @@ async function user(email: string, name: string, isSuperAdmin = false) {
   return { u, actor };
 }
 
-const POSTS: Record<string, { title: string; subject: string; summary: string; body: string; schedule: string; mode: "ONLINE" | "IN_PERSON" | "HYBRID"; location?: string }[]> = {
+const POSTS: Record<string, { title: string; subject: string; summary: string; body: string; schedule: string; mode: "ONLINE" | "IN_PERSON" | "HYBRID"; location?: string; faqs?: string }[]> = {
   priya: [
     { title: "Kathak for beginners (adults)", subject: "Kathak", summary: "Footwork, hand movements and your first short piece.", schedule: "Tue & Thu, 7–8 pm", mode: "IN_PERSON", location: "Koregaon Park, Pune",
-      body: "An 8-week beginner course in Kathak for adults with no dance background. We cover tatkar (footwork), basic hastas, chakkars and a short composition you can perform at the end. Wear comfortable clothes; ghungroo are optional for the first month. Batch size is capped at 12." },
+      body: "An 8-week beginner course in Kathak for adults with no dance background. We cover tatkar (footwork), basic hastas, chakkars and a short composition you can perform at the end. Wear comfortable clothes; ghungroo are optional for the first month. Batch size is capped at 12.",
+      faqs: "Q: I've never danced before. Is that OK?\nA: Yes! This course is made for complete beginners.\n\nQ: What should I wear?\nA: Comfortable clothes you can move in. Ghungroo are optional for the first month.\n\nQ: Can I try a class first?\nA: Yes, your first class is a free trial.\n\nQ: What if I miss a class?\nA: Message me here and I'll share a practice video so you can catch up." },
     { title: "Bollywood dance workout", subject: "Dance fitness", summary: "High-energy, beginner-friendly choreography.", schedule: "Saturdays, 9–10 am", mode: "HYBRID", location: "Online + Koregaon Park studio",
       body: "A fun 60-minute workout set to Bollywood hits. No experience needed. Each week we learn one new routine. Join in person at the studio or live on Zoom. Bring water and a towel." },
   ],

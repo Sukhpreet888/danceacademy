@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { FormDialog, ActionButton, type Field } from "@/components/app/form";
 import { useAction } from "@/components/app/use-action";
+import { faqToText, readFaqs } from "@/lib/faq";
 import { becomeTeacherAction, setBillingIntervalAction, joinPostAction, openChatAction, setPostStatusAction, upsertPostAction } from "@/server/actions/market";
 
 export function AskButton({ postId, signedIn, chatHref, variant = "outline" }: { postId: string; signedIn: boolean; chatHref?: string | null; variant?: "outline" | "default" }) {
@@ -37,13 +38,14 @@ const postFields: Field[] = [
   { name: "schedule", label: "When", placeholder: "Sat & Sun, 10–11 am, from 6 Dec", span: 2 },
   { name: "location", label: "Where", placeholder: "Studio address or 'Zoom'", span: 2 },
   { name: "summary", label: "One-line summary", span: 2, placeholder: "Shown on the class card" },
-  { name: "body", label: "Full details", type: "textarea", required: true, span: 2, help: "Level, what you'll cover, what to bring, refund policy, FAQs. The assistant answers students only from this post." },
+  { name: "body", label: "Full details", type: "textarea", required: true, span: 2, help: "Level, what you'll cover, what to bring, refund policy." },
+  { name: "faqs", label: "Quick questions for students", type: "textarea", span: 2, placeholder: "Q: Do I need any experience?\nA: No, beginners are welcome.\n\nQ: What should I bring?\nA: Water, a towel and comfortable shoes.", help: "Students tap these in the chat and get your answer instantly. Start questions with Q: and answers with A:. Fee, timings and location questions are added automatically." },
   { name: "publish", label: "Publish now", type: "switch", placeholder: "Visible on the marketplace" },
 ];
 
-export function PostEditor({ post, autoOpen }: { autoOpen?: boolean; post?: { id: string; title: string; subject: string | null; summary: string | null; body: string; schedule: string | null; mode: string | null; location: string | null; status: string } }) {
+export function PostEditor({ post, autoOpen }: { autoOpen?: boolean; post?: { id: string; title: string; subject: string | null; summary: string | null; body: string; schedule: string | null; mode: string | null; location: string | null; status: string; faqs?: unknown } }) {
   const initial = post
-    ? { ...post, subject: post.subject ?? "", summary: post.summary ?? "", schedule: post.schedule ?? "", mode: post.mode ?? "", location: post.location ?? "", publish: post.status === "PUBLISHED" }
+    ? { ...post, faqs: faqToText(readFaqs(post.faqs)), subject: post.subject ?? "", summary: post.summary ?? "", schedule: post.schedule ?? "", mode: post.mode ?? "", location: post.location ?? "", publish: post.status === "PUBLISHED" }
     : { publish: true };
   const router = useRouter();
   const [open, setOpen] = useState(!!autoOpen);

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { BillingInterval, TeacherProfile, TeacherSubscription } from "@prisma/client";
+import type { BillingInterval, Prisma, TeacherProfile, TeacherSubscription } from "@prisma/client";
 import { asPlatform, isUniqueViolation, prisma, withScope, type Tx } from "../db";
 import { audit } from "../audit";
 import { AppError, badRequest, conflict, forbidden, notFound } from "../errors";
@@ -12,6 +12,7 @@ import { MARKET, PLANS } from "@/lib/marketplace";
 import { attributeReferral, syncAffiliateCommission } from "../affiliates/service";
 import { formatMoney, slugify } from "@/lib/utils";
 import { aiConfigured, getAssistant } from "./ai";
+import { parseFaqText, readFaqs, type Faq } from "@/lib/faq";
 
 // ───────────────────────── Sign-up ─────────────────────────
 const signupBase = {
@@ -201,15 +202,18 @@ export const postSchema = z.object({
   schedule: z.string().trim().max(300).optional().or(z.literal("")),
   mode: z.enum(["ONLINE", "IN_PERSON", "HYBRID"]).optional().or(z.literal("")),
   location: z.string().trim().max(200).optional().or(z.literal("")),
+  faqs: z.string().max(40000).optional().or(z.literal("")),
   publish: z.boolean().default(false),
 });
 
 export async function upsertPost(actor: Actor, id: string | null, raw: unknown) {
   const t = await requireTeacher(actor);
   const i = postSchema.parse(raw);
+  const parsed = parseFaqText(i.faqs ?? "");
+  if (parsed.error) throw badRequest(`Quick questions: ${parsed.error}`);
   const data = {
     title: i.title, subject: i.subject || null, summary: i.summary || null, body: i.body, schedule: i.schedule || null,
-    mode: i.mode || null, location: i.location || null,
+    mode: i.mode || null, location: i.location || null, faqs: parsed.faqs as unknown as Prisma.InputJsonValue,
   };
   return withScope({ userId: actor.userId }, async (tx) => {
     let post;
@@ -269,8 +273,9 @@ export async function openChat(actor: Actor, postId: string) {
     await tx.postChatMessage.create({
       data: {
         chatId: chat.id, teacherUserId: post.teacherUserId, studentUserId, role: "SYSTEM",
-        body: ai ? `Ask anything about "${post.title}". The class assistant answers right away, and ${post.teacher.displayName} can see this chat and reply too.`
-          : `${post.teacher.displayName} will reply to your questions here.`,
+        body: ai && aiConfigured()
+          ? `Tap a question below for an instant answer, or type your own — the class assistant answers right away, and ${post.teacher.displayName} can see this chat and reply too.`
+          : `Tap a question below for an instant answer, or type your own and ${post.teacher.displayName} will reply here.`,
       },
     });
     const student = await tx.user.findUniqueOrThrow({ where: { id: studentUserId } });
@@ -302,6 +307,39 @@ export async function chatMessages(actor: Actor, chatId: string) {
   });
 }
 
+// ───────────────────────── Quick questions (no AI key needed) ─────────────────────────
+type PostForQuestions = { faqs: unknown; price: number; schedule: string | null; mode: string | null; location: string | null };
+const MODE_LABEL: Record<string, string> = { ONLINE: "online", IN_PERSON: "in person", HYBRID: "hybrid (online and in person)" };
+
+/** The teacher's own questions first, then standard ones answered from the class details. Ids are stable per post content. */
+export function quickQuestions(post: PostForQuestions): (Faq & { id: string })[] {
+  const own = readFaqs(post.faqs).map((f, i) => ({ id: `t${i}`, ...f }));
+  const asked = new Set(own.map((f) => f.q.trim().toLowerCase()));
+  const std: (Faq & { id: string })[] = [
+    { id: "fee", q: "How much does it cost to join?", a: `Joining this class costs ${formatMoney(post.price)}, paid once.` },
+  ];
+  if (post.schedule) std.push({ id: "when", q: "When are the classes?", a: post.schedule });
+  if (post.mode) std.push({ id: "mode", q: post.mode === "ONLINE" ? "Is it online?" : "Where are the classes held?", a: `This class is ${MODE_LABEL[post.mode] ?? post.mode.toLowerCase()}${post.location ? ` — ${post.location}` : ""}.` });
+  else if (post.location) std.push({ id: "mode", q: "Where are the classes held?", a: post.location });
+  return [...own, ...std.filter((f) => !asked.has(f.q.toLowerCase()))];
+}
+
+/** Student taps a quick question: the question and the teacher's prepared answer are added to the chat instantly. */
+export async function askQuickQuestion(actor: Actor, chatId: string, questionId: string) {
+  await rateLimit(`chat:${actor.userId}`, 30, 60);
+  return asPlatform(async (tx) => {
+    const { chat, role } = await loadChat(tx, chatId, actor);
+    if (role !== "STUDENT") throw forbidden("Only the student can ask here.");
+    const f = quickQuestions(chat.post).find((x) => x.id === questionId);
+    if (!f) throw notFound("Question");
+    const ids = { chatId, teacherUserId: chat.teacherUserId, studentUserId: chat.studentUserId };
+    const now = Date.now();
+    await tx.postChatMessage.create({ data: { ...ids, role: "STUDENT", body: f.q, createdAt: new Date(now) } });
+    await tx.postChatMessage.create({ data: { ...ids, role: "AI", body: f.a, createdAt: new Date(now + 1) } });
+    await tx.postChat.update({ where: { id: chatId }, data: { lastMessageAt: new Date(now + 1), studentReadAt: new Date(now + 1) } });
+  });
+}
+
 const messageSchema = z.object({ body: z.string().trim().min(1, "Type a message").max(4000, "Keep messages under 4,000 characters") });
 
 /** Student asks a question; the assistant answers when the chat has AI enabled. */
@@ -317,14 +355,20 @@ export async function sendStudentMessage(actor: Actor, chatId: string, raw: unkn
     const since = new Date(Date.now() - 86_400_000);
     const aiToday = await tx.postChatMessage.count({ where: { chatId, role: "AI", createdAt: { gte: since } } });
     const history = await tx.postChatMessage.findMany({ where: { chatId }, orderBy: { createdAt: "asc" }, take: 200 });
+    if (!chat.aiEnabled || !aiConfigured()) {
+      // No assistant for typed questions: they go straight to the teacher.
+      const student = await tx.user.findUnique({ where: { id: chat.studentUserId }, select: { name: true } });
+      await notify(tx, {
+        templateKey: "message", channels: ["IN_APP"], dedupeKey: `market-ask:${chatId}:${now.getTime()}`,
+        vars: { title: `${student?.name ?? "A student"} asked a question`, message: `About "${chat.post.title}": ${body.slice(0, 140)}` },
+        recipients: [{ type: "USER", key: chat.teacherUserId, name: chat.post.teacher.displayName, userId: chat.teacherUserId }],
+        related: { type: "post_chat", id: chatId },
+      });
+    }
     return { chat, aiToday, history };
   });
   const { chat } = state;
-  if (!chat.aiEnabled) return { ai: false as const };
-  if (!aiConfigured()) {
-    await addSystem(chat, "The class assistant isn't switched on yet — the teacher will reply here.");
-    return { ai: false as const };
-  }
+  if (!chat.aiEnabled || !aiConfigured()) return { ai: false as const };
   if (state.aiToday >= MARKET.aiRepliesPerChatPerDay) {
     await addSystem(chat, "The assistant has answered a lot of questions in this chat today — the teacher will pick up from here.");
     return { ai: false as const };

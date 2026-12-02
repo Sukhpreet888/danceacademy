@@ -46,8 +46,8 @@ export default async function MarketplaceAdmin({ searchParams }: { searchParams:
     <>
       <PageHeader title="Teacher marketplace" description="Teacher subscriptions (₹200/month or ₹2,000/year · 200 AI chats a month) and class fees (₹100 per student: ₹30 platform, ₹70 teacher). Payments are tracked here and marked paid manually." />
       {!aiConfigured() && (
-        <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
-          <b>The class assistant is off:</b> no Claude API key is set. In Vercel, open the project → Settings → Environment Variables, add <code>ANTHROPIC_API_KEY</code> (from console.anthropic.com → API keys) for Production, then redeploy. Until then, students&apos; questions go to teachers.
+        <div className="mb-4 rounded-lg border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
+          Chats run on <b>quick questions</b>: students tap a question and get the teacher&apos;s prepared answer instantly; anything they type goes to the teacher. Optional: add <code>ANTHROPIC_API_KEY</code> in Vercel to also have AI answer typed questions.
         </div>
       )}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

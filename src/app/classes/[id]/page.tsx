@@ -7,6 +7,7 @@ import { PublicHeader } from "@/components/market/public-header";
 import { AskButton, JoinButton } from "@/components/market/post-actions";
 import { Badge } from "@/components/ui/badge";
 import { formatMoney, humanize } from "@/lib/utils";
+import { readFaqs } from "@/lib/faq";
 
 export const dynamic = "force-dynamic";
 
@@ -31,6 +32,19 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
           <h1 className="mt-2 text-3xl font-semibold tracking-tight">{post.title}</h1>
           {post.summary && <p className="mt-2 text-lg text-muted-foreground">{post.summary}</p>}
           <div className="mt-6 whitespace-pre-wrap leading-relaxed">{post.body}</div>
+          {readFaqs(post.faqs).length > 0 && (
+            <section className="mt-10">
+              <h2 className="text-lg font-semibold">Common questions</h2>
+              <div className="mt-3 divide-y rounded-xl border bg-card">
+                {readFaqs(post.faqs).map((f, i) => (
+                  <details key={i} className="group px-4 py-3">
+                    <summary className="cursor-pointer list-none font-medium marker:hidden">{f.q}</summary>
+                    <p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">{f.a}</p>
+                  </details>
+                ))}
+              </div>
+            </section>
+          )}
         </article>
         <aside className="flex flex-col gap-4 lg:sticky lg:top-6 lg:self-start">
           <div className="rounded-xl border bg-card p-5">

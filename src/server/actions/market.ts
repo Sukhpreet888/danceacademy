@@ -71,6 +71,9 @@ export async function openChatAction(postId: string) {
 export async function studentMessageAction(chatId: string, input: { body: string }) {
   return run(async () => { const a = await actionAuth(); return M.sendStudentMessage(a.actor, chatId, input); });
 }
+export async function quickQuestionAction(chatId: string, questionId: string) {
+  return run(async () => { const a = await actionAuth(); await M.askQuickQuestion(a.actor, chatId, questionId); });
+}
 export async function joinPostAction(postId: string) {
   return run(async () => { const a = await actionAuth(); const r = await M.joinPost(a.actor, postId); return { created: r.created }; }, "You've joined this class");
 }

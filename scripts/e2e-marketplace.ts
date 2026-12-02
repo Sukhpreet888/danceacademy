@@ -22,12 +22,13 @@ const actor = (u: { id: string; name: string }, sa = false): Actor => ({ userId:
 
 const calls: AssistantInput[] = [];
 let failNext = false;
-setAssistantForTests(async (input) => {
+const fakeAssistant = async (input: AssistantInput) => {
   calls.push(input);
   if (failNext) { failNext = false; throw new Error("simulated API outage"); }
   const q = input.history.at(-1)?.body ?? "";
   return { text: `Answer about "${input.post.title}": ${q.slice(0, 40)}`, inputTokens: 100, outputTokens: 20 };
-});
+};
+setAssistantForTests(fakeAssistant);
 
 async function main() {
   console.log("\nBatchwise — teacher marketplace\n");
@@ -88,6 +89,46 @@ async function main() {
     eq(await withScope({ userId: s2.id }, (tx) => tx.postChatMessage.count({ where: { chatId } })), 0, "RLS hides messages");
     await rejects(withScope({ userId: s2.id }, (tx) => tx.postChatMessage.create({ data: { chatId, teacherUserId: teacher.user.id, studentUserId: s2.id, role: "STUDENT", body: "hi" } })), /row-level security/, "RLS blocks insert");
     await rejects(withScope({ userId: s1.id }, (tx) => tx.postChatMessage.create({ data: { chatId, teacherUserId: teacher.user.id, studentUserId: s1.id, role: "TEACHER", body: "fake teacher" } })), /row-level security/, "student can't post as teacher");
+  });
+
+  await step("Quick questions: teacher's Q&A + standard ones answer instantly, no AI key needed", async () => {
+    const t = actor(teacher.user);
+    const base = { title: "Kathak for beginners", subject: "Dance", body: "Eight Saturday sessions covering footwork, hastas and a short composition. No experience needed.", schedule: "Saturdays 10–11am from 6 Dec", mode: "IN_PERSON", location: "Studio 2, Indiranagar" };
+    await rejects(M.upsertPost(t, postId, { ...base, faqs: "Do I need shoes?" }), /Q:/, "bad format refused");
+    await rejects(M.upsertPost(t, postId, { ...base, faqs: "Q: Do I need shoes?" }), /Add an answer/, "answer required");
+    await M.upsertPost(t, postId, { ...base, faqs: "Q: Do I need shoes?\nA: No, bare feet are fine.\nSocks are OK too.\n\nq: Is there a trial class?\na: Yes, the first class is a free trial." });
+    const post = await asPlatform((tx) => tx.marketPost.findUniqueOrThrow({ where: { id: postId } }));
+    const qs = M.quickQuestions(post);
+    eq(qs.map((q) => q.id).join(","), "t0,t1,fee,when,mode", "teacher questions first, then standard");
+    eq(qs[0]!.a, "No, bare feet are fine.\nSocks are OK too.", "multi-line answer");
+    ok(qs.find((q) => q.id === "fee")!.a.includes("₹100"), "fee answer");
+    ok(qs.find((q) => q.id === "mode")!.a.includes("Studio 2"), "location answer");
+
+    setAssistantForTests(null);
+    const key = process.env.ANTHROPIC_API_KEY; delete process.env.ANTHROPIC_API_KEY;
+    try {
+      const before = calls.length;
+      const s3 = (await M.registerLearner({ name: "Quinn Quick", email: `quinn-${k}@realschool.test`, password: "Password1" }, { ip: ip() })).user;
+      const c = (await M.openChat(actor(s3), postId)).chat;
+      await M.askQuickQuestion(actor(s3), c.id, "t1");
+      await M.askQuickQuestion(actor(s3), c.id, "fee");
+      await rejects(M.askQuickQuestion(actor(s3), c.id, "nope"), /not found/, "unknown question");
+      await rejects(M.askQuickQuestion(actor(teacher.user), c.id, "t0"), /Only the student/, "teacher can't tap");
+      const notesBefore = await asPlatform((tx) => tx.notification.count({ where: { recipientUserId: teacher.user.id } }));
+      const r = await M.sendStudentMessage(actor(s3), c.id, { body: "Can my sister join too?" });
+      eq(r.ai, false, "typed question goes to the teacher");
+      eq(calls.length, before, "no AI calls");
+      const notesAfter = await asPlatform((tx) => tx.notification.count({ where: { recipientUserId: teacher.user.id } }));
+      ok(notesAfter > notesBefore, "teacher notified of typed question");
+      const { messages } = await M.chatMessages(actor(s3), c.id);
+      eq(messages.map((m) => m.role).join(","), "SYSTEM,STUDENT,AI,STUDENT,AI,STUDENT");
+      eq(messages[2]!.body, "Yes, the first class is a free trial.");
+      ok(/Tap a question/.test(messages[0]!.body), "intro mentions quick questions");
+      await asPlatform((tx) => tx.postChat.delete({ where: { id: c.id } })); // keep later quota counts simple
+    } finally {
+      if (key) process.env.ANTHROPIC_API_KEY = key;
+      setAssistantForTests(fakeAssistant);
+    }
   });
 
   await step("Teacher takes over → assistant stops answering; back on → answers again", async () => {

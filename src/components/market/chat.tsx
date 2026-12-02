@@ -1,18 +1,20 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Bot, Send, Sparkles, UserRound } from "lucide-react";
+import { Bot, MessageCircleQuestion, Send, Sparkles, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
 import { Switch } from "@/components/ui/misc";
 import { cn } from "@/lib/utils";
-import { chatMessagesAction, setChatAiAction, studentMessageAction, teacherReplyAction } from "@/server/actions/market";
+import { chatMessagesAction, quickQuestionAction, setChatAiAction, studentMessageAction, teacherReplyAction } from "@/server/actions/market";
 
 export interface ChatMsg { id: string; role: "STUDENT" | "AI" | "TEACHER" | "SYSTEM"; body: string; at: string }
 
 export function ChatPanel({
-  chatId, viewer, initial, aiEnabled: aiInit, canEnableAi, teacherName, studentName, aiReady = true,
+  chatId, viewer, initial, aiEnabled: aiInit, canEnableAi, teacherName, studentName, aiReady = true, questions = [],
 }: {
+  /** Prepared questions the student can tap for an instant answer. */
+  questions?: { id: string; q: string }[];
   /** False when the site has no Claude API key: the assistant can't answer anyone. */
   aiReady?: boolean;
   chatId: string;
@@ -28,6 +30,8 @@ export function ChatPanel({
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [toggling, setToggling] = useState(false);
+  const [asking, setAsking] = useState<string | null>(null);
+  const [showQuestions, setShowQuestions] = useState(true);
   const end = useRef<HTMLDivElement>(null);
 
   const refresh = useCallback(async () => {
@@ -53,12 +57,22 @@ export function ChatPanel({
     setSending(false);
   }
 
-  const label = (m: ChatMsg) => m.role === "AI" ? (viewer === "TEACHER" ? "Assistant (for you)" : "Class assistant") : m.role === "TEACHER" ? teacherName : studentName;
+  async function ask(id: string, q: string) {
+    if (asking || sending) return;
+    setAsking(id);
+    setMessages((m) => [...m, { id: `tmp-${Date.now()}`, role: "STUDENT", body: q, at: new Date().toISOString() }]);
+    const r = await quickQuestionAction(chatId, id);
+    if (!r.ok) toast.error(r.error);
+    await refresh();
+    setAsking(null);
+  }
+
+  const label = (m: ChatMsg) => m.role === "AI" ? (viewer === "TEACHER" ? "Auto-answer (for you)" : "Answer") : m.role === "TEACHER" ? teacherName : studentName;
   return (
     <div className="flex h-[calc(100vh-13rem)] min-h-[420px] flex-col overflow-hidden rounded-xl border bg-card">
       {viewer === "TEACHER" && !aiReady && (
-        <div className="border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
-          The class assistant isn&apos;t set up on this site yet, so it can&apos;t answer. Reply to students yourself for now. The platform admin can turn it on by adding a Claude API key.
+        <div className="flex items-center gap-2 border-b bg-muted/30 px-4 py-2.5 text-sm">
+          <MessageCircleQuestion className="size-4 text-primary" /> Quick questions are answered automatically from your class post. Reply here to anything the student types.
         </div>
       )}
       {viewer === "TEACHER" && aiReady && (
@@ -100,10 +114,27 @@ export function ChatPanel({
         )}
         <div ref={end} />
       </div>
+      {viewer === "STUDENT" && questions.length > 0 && (
+        <div className="border-t bg-muted/20 px-3 pt-2.5">
+          <button type="button" onClick={() => setShowQuestions((v) => !v)} className="mb-2 flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground">
+            <MessageCircleQuestion className="size-3.5" /> {showQuestions ? "Quick questions — tap for an instant answer" : "Show quick questions"}
+          </button>
+          {showQuestions && (
+            <div className="flex max-h-32 flex-wrap gap-1.5 overflow-y-auto pb-2.5">
+              {questions.map((q) => (
+                <button key={q.id} type="button" disabled={!!asking} onClick={() => void ask(q.id, q.q)}
+                  className="rounded-full border border-primary/30 bg-background px-3 py-1 text-left text-xs text-primary transition-colors hover:bg-primary/10 disabled:opacity-50">
+                  {q.q}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
       <form className="flex items-end gap-2 border-t p-3" onSubmit={(e) => { e.preventDefault(); void send(); }}>
         <Textarea
           value={text} onChange={(e) => setText(e.target.value)} rows={2} maxLength={4000}
-          placeholder={viewer === "STUDENT" ? "Ask about timings, level, what to bring…" : "Reply to the student…"}
+          placeholder={viewer === "STUDENT" ? (aiReady && ai ? "Ask about timings, level, what to bring…" : `Or type a question for ${teacherName}…`) : "Reply to the student…"}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(); } }}
           className="min-h-0 resize-none"
         />

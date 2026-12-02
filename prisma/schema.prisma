@@ -261,7 +261,7 @@ model TeacherProfile {
   status      TeacherStatus @default(ACTIVE)
   /// Plan used for the next subscription period (the current one too while it is unpaid).
   billingInterval BillingInterval @default(MONTHLY)
-  /// Affiliate who referred this teacher (earns commission on their subscriptions for 12 months).
+  /// Affiliate who referred this teacher (earns 20% of every subscription they pay for).
   affiliateId String?       @db.Uuid
   referredAt  DateTime?
   createdAt   DateTime      @default(now())
@@ -312,6 +312,8 @@ model MarketPost {
   mode          String?    // ONLINE | IN_PERSON | HYBRID
   location      String?
   price         Int        // paise, fixed at creation
+  /// Teacher-written quick questions [{ q, a }] that students tap for an instant answer.
+  faqs          Json       @default("[]")
   status        PostStatus @default(DRAFT)
   publishedAt   DateTime?
   createdAt     DateTime   @default(now())
