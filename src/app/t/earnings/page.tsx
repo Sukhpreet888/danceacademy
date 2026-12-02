@@ -2,12 +2,16 @@ import { getTeacherPage, teacherOverview, userNames } from "@/server/marketplace
 import { EmptyState, PageHeader, Section, StatCard, StatusBadge } from "@/components/app/page";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
 import { fmtDate, formatMoney } from "@/lib/utils";
+import { PlanCards } from "@/components/market/plan-cards";
+import { ChoosePlanButton } from "@/components/market/post-actions";
+import { PLANS } from "@/lib/marketplace";
 
 export const metadata = { title: "Earnings & billing" };
 
 export default async function EarningsPage() {
   const { teacher, db } = await getTeacherPage();
-  const { balance } = await teacherOverview(teacher.id);
+  const { balance, quota } = await teacherOverview(teacher.id);
+  const sub = quota.sub;
   const [charges, subs, payouts] = await db((tx) => Promise.all([
     tx.postEnrollment.findMany({ where: { teacherId: teacher.id }, include: { post: { select: { title: true } } }, orderBy: { createdAt: "desc" }, take: 200 }),
     tx.teacherSubscription.findMany({ where: { teacherId: teacher.id }, orderBy: { periodStart: "desc" }, take: 24 }),
@@ -23,6 +27,12 @@ export default async function EarningsPage() {
         <StatCard label="Paid out to you" value={formatMoney(balance.paidOut)} />
         <StatCard label="Balance owed to you" value={formatMoney(balance.balance)} tone="blue" />
       </div>
+      <Section title="Your plan" className="mt-6" description={sub.interval === teacher.billingInterval
+        ? `You're on the ${PLANS[sub.interval].label.toLowerCase()} plan. Current period ${fmtDate(sub.periodStart)} – ${fmtDate(sub.periodEnd)} (${sub.status === "PAID" ? "paid" : sub.status === "WAIVED" ? "waived" : "payment due"}).`
+        : `This period is on the ${PLANS[sub.interval].label.toLowerCase()} plan (already paid). You switch to ${PLANS[teacher.billingInterval].label.toLowerCase()} from ${fmtDate(sub.periodEnd)}.`}>
+        <PlanCards current={teacher.billingInterval} action={(k) => <ChoosePlanButton interval={k} current={teacher.billingInterval === k} />} />
+        <p className="mt-3 text-xs text-muted-foreground">Switching while the current period is unpaid changes it straight away; otherwise the new plan starts at your next renewal. Payments are made to the platform and confirmed by the Batchwise team.</p>
+      </Section>
       <Section title="Class fees" className="mt-6" flush>
         {charges.length === 0 ? <EmptyState title="No students have joined yet" /> : (
           <Table>
@@ -35,10 +45,10 @@ export default async function EarningsPage() {
         )}
       </Section>
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <Section title="Subscription (₹200/month · 200 AI chats)" flush>
+        <Section title="Subscription periods" flush>
           <Table>
-            <THead><TR><TH>Period</TH><TH className="text-right">Amount</TH><TH>Status</TH></TR></THead>
-            <TBody>{subs.map((s) => <TR key={s.id}><TD>{fmtDate(s.periodStart)} – {fmtDate(s.periodEnd)}</TD><TD className="text-right">{formatMoney(s.amount)}</TD><TD><StatusBadge status={s.status} /></TD></TR>)}</TBody>
+            <THead><TR><TH>Period</TH><TH>Plan</TH><TH className="text-right">Amount</TH><TH>Status</TH></TR></THead>
+            <TBody>{subs.map((s) => <TR key={s.id}><TD>{fmtDate(s.periodStart)} – {fmtDate(s.periodEnd)}</TD><TD>{PLANS[s.interval].label}</TD><TD className="text-right">{formatMoney(s.amount)}</TD><TD><StatusBadge status={s.status} /></TD></TR>)}</TBody>
           </Table>
         </Section>
         <Section title="Payouts" flush>

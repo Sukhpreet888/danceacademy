@@ -61,9 +61,8 @@ function scrub(n: Notification) {
   return d?.redactPassword ? { body: n.body.replace(/^(Password: ).+$/m, "$1•••••••• (removed after sending)") } : {};
 }
 
-/** Last-moment validation: never deliver a class reminder for a class that is no longer scheduled, etc. */
 /** Seeded demo accounts use these domains; some may be real, so never email them. Override with EMAIL_BLOCKED_DOMAINS. */
-export const DEFAULT_BLOCKED = "example.com,example.org,brightacademy.in,rhythmdance.in,linguahub.in,codesprout.in,batchwise.app";
+export const DEFAULT_BLOCKED = "example.com,example.org,batchwise.app";
 export const blockedDomains = () => new Set((process.env.EMAIL_BLOCKED_DOMAINS ?? DEFAULT_BLOCKED).split(",").map((d) => d.trim().toLowerCase()).filter(Boolean));
 const STALE_MS = 48 * 3_600_000;
 
@@ -74,20 +73,6 @@ async function stillRelevant(n: Notification): Promise<string | null> {
   }
   // Late messages do more harm than good (e.g. a "class tomorrow" reminder days later).
   if (Date.now() - n.createdAt.getTime() > STALE_MS && n.templateKey !== "auth.password_reset") return "Stale: queued more than 48 hours ago";
-  if (!n.relatedId) return null;
-  if (n.templateKey === "class.reminder") {
-    const s = await asPlatform((tx) => tx.classSession.findUnique({ where: { id: n.relatedId! }, select: { status: true, startsAt: true } }));
-    if (!s || s.status !== "SCHEDULED") return "Class is no longer scheduled";
-    if (s.startsAt < new Date()) return "Class already started";
-  }
-  if (n.templateKey.startsWith("fee.reminder")) {
-    const inv = await asPlatform((tx) => tx.feeInvoice.findUnique({ where: { id: n.relatedId! }, select: { status: true } }));
-    if (!inv || inv.status === "PAID" || inv.status === "VOID") return "Invoice already settled";
-  }
-  if (n.templateKey === "demo.reminder") {
-    const d = await asPlatform((tx) => tx.demoBooking.findUnique({ where: { id: n.relatedId! }, select: { status: true } }));
-    if (!d || !["PENDING", "CONFIRMED", "RESCHEDULED"].includes(d.status)) return "Demo no longer active";
-  }
   return null;
 }
 

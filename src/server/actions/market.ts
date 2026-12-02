@@ -4,6 +4,12 @@ import { actionAuth, getRequestMeta } from "../web/session";
 import * as M from "../marketplace/service";
 import * as authSvc from "../services/auth";
 import { setSessionCookie } from "./auth";
+import { cookies } from "next/headers";
+import { REF_COOKIE } from "../affiliates/service";
+
+async function refCode() {
+  return (await cookies()).get(REF_COOKIE)?.value ?? null;
+}
 
 type In = Record<string, unknown>;
 
@@ -20,7 +26,7 @@ function safeNext(n: unknown) {
 export async function teacherSignupAction(input: In) {
   return run(async () => {
     const meta = await getRequestMeta();
-    const { user } = await M.registerTeacher(input, meta);
+    const { user } = await M.registerTeacher(input, { ...meta, ref: await refCode() });
     await signIn(user.email, String(input.password));
     return { to: safeNext(input.next) ?? "/t" };
   });
@@ -37,7 +43,10 @@ export async function learnerSignupAction(input: In & { next?: string }) {
 
 // Teacher
 export async function becomeTeacherAction() {
-  return run(async () => { const a = await actionAuth(); await M.becomeTeacher(a.actor); return { to: "/t/posts?new=1" }; }, "You can now post classes");
+  return run(async () => { const a = await actionAuth(); await M.becomeTeacher(a.actor, await refCode()); return { to: "/t/posts?new=1" }; }, "You can now post classes");
+}
+export async function setBillingIntervalAction(interval: "MONTHLY" | "YEARLY") {
+  return run(async () => { const a = await actionAuth(); return M.setBillingInterval(a.actor, interval); }, interval === "YEARLY" ? "Yearly plan selected" : "Monthly plan selected");
 }
 export async function upsertPostAction(id: string | null, input: In) {
   return run(async () => { const a = await actionAuth(); const p = await M.upsertPost(a.actor, id, input); return { id: p.id }; }, id ? "Class updated" : "Class created");

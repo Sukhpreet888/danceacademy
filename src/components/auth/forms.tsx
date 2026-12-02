@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { loginAction, forgotPasswordAction, resetPasswordAction, registerOrgAction, acceptInviteAction } from "@/server/actions/auth";
+import { loginAction, forgotPasswordAction, resetPasswordAction } from "@/server/actions/auth";
 import { slugify } from "@/lib/utils";
 
 function F({ label, error, children, right }: { label: string; error?: string; children: React.ReactNode; right?: React.ReactNode }) {
@@ -36,7 +36,7 @@ export function LoginForm() {
         if (r.ok) router.replace(r.data!.to); else { setError(r.error); setBusy(false); }
       }}
     >
-      <F label="Email"><Input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@academy.com" /></F>
+      <F label="Email"><Input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" /></F>
       <F label="Password" right={<Link href="/forgot-password" className="text-xs text-primary hover:underline">Forgot password?</Link>}>
         <Input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
       </F>
@@ -89,67 +89,6 @@ export function ResetForm({ token }: { token: string }) {
       <F label="Confirm password" error={err}><Input type="password" required value={pw2} onChange={(e) => setPw2(e.target.value)} autoComplete="new-password" /></F>
       <p className="text-xs text-muted-foreground">At least 8 characters with a letter and a number.</p>
       <Button loading={busy} type="submit">Update password</Button>
-    </form>
-  );
-}
-
-export function RegisterForm() {
-  const router = useRouter();
-  const [v, setV] = useState({ orgName: "", slug: "", orgEmail: "", phone: "", city: "", category: "", adminName: "", adminEmail: "", password: "" });
-  const [slugTouched, setSlugTouched] = useState(false);
-  const [errs, setErrs] = useState<Record<string, string>>({});
-  const [busy, setBusy] = useState(false);
-  const set = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = e.target.value;
-    setV((o) => ({ ...o, [k]: val, ...(k === "orgName" && !slugTouched ? { slug: slugify(val) } : {}) }));
-  };
-  return (
-    <form className="flex flex-col gap-4" onSubmit={async (e) => {
-      e.preventDefault(); setBusy(true);
-      const r = await registerOrgAction(v);
-      if (r.ok) router.replace(r.data!.to); else { setErrs(r.fieldErrors ?? {}); toast.error(r.error); setBusy(false); }
-    }}>
-      <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Your organisation</div>
-      <F label="Organisation name" error={errs.orgName}><Input required value={v.orgName} onChange={set("orgName")} placeholder="Bright Academy" /></F>
-      <F label="Public URL" error={errs.slug}>
-        <div className="flex items-center rounded-md border border-input shadow-sm focus-within:ring-2 focus-within:ring-ring/40">
-          <span className="pl-3 text-sm text-muted-foreground">/organisation/</span>
-          <input className="h-9 flex-1 bg-transparent pr-3 text-sm outline-none" required value={v.slug} onChange={(e) => { setSlugTouched(true); setV({ ...v, slug: slugify(e.target.value) }); }} />
-        </div>
-      </F>
-      <div className="grid grid-cols-2 gap-3">
-        <F label="Contact email" error={errs.orgEmail}><Input type="email" required value={v.orgEmail} onChange={set("orgEmail")} /></F>
-        <F label="Phone" error={errs.phone}><Input required value={v.phone} onChange={set("phone")} /></F>
-        <F label="City"><Input value={v.city} onChange={set("city")} /></F>
-        <F label="What do you teach?"><Input value={v.category} onChange={set("category")} placeholder="Languages, dance…" /></F>
-      </div>
-      <div className="mt-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Your admin account</div>
-      <F label="Your name" error={errs.adminName}><Input required value={v.adminName} onChange={set("adminName")} /></F>
-      <F label="Email" error={errs.adminEmail}><Input type="email" required value={v.adminEmail} onChange={set("adminEmail")} /></F>
-      <F label="Password" error={errs.password}><Input type="password" required value={v.password} onChange={set("password")} autoComplete="new-password" /></F>
-      <Button loading={busy} type="submit">Submit for approval</Button>
-      <p className="text-center text-sm text-muted-foreground">Already registered? <Link href="/login" className="text-primary hover:underline">Sign in</Link></p>
-    </form>
-  );
-}
-
-export function InviteForm({ token, email, name, hasAccount }: { token: string; email: string; name: string; hasAccount: boolean }) {
-  const router = useRouter();
-  const [n, setN] = useState(name), [pw, setPw] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [errs, setErrs] = useState<Record<string, string>>({});
-  return (
-    <form className="flex flex-col gap-4" onSubmit={async (e) => {
-      e.preventDefault(); setBusy(true);
-      const r = await acceptInviteAction({ token, name: n, password: pw || undefined });
-      if (r.ok) router.replace(r.data!.to); else { setErrs(r.fieldErrors ?? {}); toast.error(r.error); setBusy(false); }
-    }}>
-      <F label="Email"><Input value={email} disabled /></F>
-      {!hasAccount && <F label="Your name" error={errs.name}><Input required value={n} onChange={(e) => setN(e.target.value)} /></F>}
-      <F label={hasAccount ? "Your existing password" : "Choose a password"} error={errs.password}>
-        <Input type="password" required={!hasAccount} value={pw} onChange={(e) => setPw(e.target.value)} autoComplete={hasAccount ? "current-password" : "new-password"} />
-      </F>
-      <Button loading={busy} type="submit">Accept invitation</Button>
     </form>
   );
 }

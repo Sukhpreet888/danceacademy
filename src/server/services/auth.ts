@@ -22,7 +22,7 @@ export async function login(email: string, password: string, meta: { ip?: string
     data: { userId: user.id, tokenHash: hash, expiresAt: new Date(Date.now() + SESSION_TTL_DAYS * 86_400_000), ip: meta.ip, userAgent: meta.userAgent?.slice(0, 300) },
   });
   await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
-  await asPlatform((tx) => audit(tx, { userId: user.id, name: user.name, ip: meta.ip, userAgent: meta.userAgent }, { orgId: null, action: "auth.login", entityType: "user", entityId: user.id, summary: `${user.email} signed in` }));
+  await asPlatform((tx) => audit(tx, { userId: user.id, name: user.name, ip: meta.ip, userAgent: meta.userAgent }, { action: "auth.login", entityType: "user", entityId: user.id, summary: `${user.email} signed in` }));
   return { token, session, user };
 }
 
@@ -58,8 +58,8 @@ export async function requestPasswordReset(email: string, meta: { ip?: string })
   await prisma.passwordResetToken.create({ data: { userId: user.id, tokenHash: hash, expiresAt: new Date(Date.now() + 60 * 60_000) } });
   const link = `${process.env.APP_URL ?? ""}/reset-password/${token}`;
   await asPlatform(async (tx) => {
-    await notify(tx, { orgId: null, templateKey: "auth.password_reset", channels: ["EMAIL"], dedupeKey: `reset:${hash}`, vars: { link }, recipients: [{ type: "USER", key: user.id, name: user.name, email: user.email, userId: user.id }] });
-    await audit(tx, { userId: user.id, name: user.name, ip: meta.ip }, { orgId: null, action: "auth.password_reset_requested", entityType: "user", entityId: user.id });
+    await notify(tx, { templateKey: "auth.password_reset", channels: ["EMAIL"], dedupeKey: `reset:${hash}`, vars: { link }, recipients: [{ type: "USER", key: user.id, name: user.name, email: user.email, userId: user.id }] });
+    await audit(tx, { userId: user.id, name: user.name, ip: meta.ip }, { action: "auth.password_reset_requested", entityType: "user", entityId: user.id });
   });
   return { link: process.env.NODE_ENV === "production" ? null : link };
 }
@@ -74,7 +74,7 @@ export async function resetPassword(token: string, newPassword: string) {
     prisma.passwordResetToken.update({ where: { id: rec.id }, data: { usedAt: new Date() } }),
     prisma.authSession.updateMany({ where: { userId: rec.userId, revokedAt: null }, data: { revokedAt: new Date() } }),
   ]);
-  await asPlatform((tx) => audit(tx, { userId: rec.userId, name: rec.user.name }, { orgId: null, action: "auth.password_reset", entityType: "user", entityId: rec.userId, summary: "Password reset; all sessions revoked" }));
+  await asPlatform((tx) => audit(tx, { userId: rec.userId, name: rec.user.name }, { action: "auth.password_reset", entityType: "user", entityId: rec.userId, summary: "Password reset; all sessions revoked" }));
 }
 
 export async function changePassword(userId: string, current: string, next: string, keepSessionId: string) {
@@ -84,6 +84,6 @@ export async function changePassword(userId: string, current: string, next: stri
   if (!pw.success) throw badRequest(pw.error.issues[0]!.message, { next: pw.error.issues[0]!.message });
   await prisma.user.update({ where: { id: userId }, data: { passwordHash: await hashPassword(next) } });
   await revokeOtherSessions(userId, keepSessionId);
-  await asPlatform((tx) => audit(tx, { userId, name: user.name }, { orgId: null, action: "auth.password_change", entityType: "user", entityId: userId }));
+  await asPlatform((tx) => audit(tx, { userId, name: user.name }, { action: "auth.password_change", entityType: "user", entityId: userId }));
 }
 

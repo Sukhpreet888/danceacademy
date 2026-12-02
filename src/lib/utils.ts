@@ -67,8 +67,8 @@ export function slugify(s: string) {
 
 type Tone = "gray" | "green" | "blue" | "indigo" | "amber" | "red" | "purple";
 const TONES: Record<string, Tone> = {
-  // org
-  PENDING: "amber", ACTIVE: "green", SUSPENDED: "red", REJECTED: "gray",
+  // statuses
+  PENDING: "amber", ACTIVE: "green", SUSPENDED: "red", REJECTED: "gray", APPROVED: "green",
   TRIAL: "blue", PAST_DUE: "amber", CANCELLED: "red",
   // batch
   UPCOMING: "blue", COMPLETED: "gray", ARCHIVED: "gray", INACTIVE: "gray",

@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-const PROTECTED = ["/admin", "/o/", "/portal", "/account", "/t", "/learn"];
+const PROTECTED = ["/admin", "/account", "/t", "/learn", "/affiliate"];
 
 export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
@@ -13,4 +13,4 @@ export function middleware(req: NextRequest) {
   return NextResponse.next();
 }
 
-export const config = { matcher: ["/admin/:path*", "/o/:path*", "/portal/:path*", "/account/:path*", "/t", "/t/:path*", "/learn", "/learn/:path*"] };
+export const config = { matcher: ["/admin/:path*", "/account/:path*", "/t", "/t/:path*", "/learn", "/learn/:path*", "/affiliate", "/affiliate/:path*"] };

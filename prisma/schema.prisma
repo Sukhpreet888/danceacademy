@@ -1,10 +1,8 @@
-// Batchwise — multi-tenant SaaS for organisations that teach in batches.
+// Batchwise — a marketplace for independent teachers, their students and affiliates.
 // Conventions:
-//  * Every organisation-owned table carries `organisationId` and is protected by
-//    PostgreSQL Row Level Security (see migrations/*_rls). The runtime DB role
-//    cannot bypass RLS; tenant context is set per transaction (src/server/db.ts).
+//  * Tables are protected by PostgreSQL Row Level Security (see migrations). The runtime
+//    DB role cannot bypass RLS; user context is set per transaction (src/server/db.ts).
 //  * Money is stored as integer minor units (paise).
-//  * Historical records use soft deletion (`deletedAt`) or status transitions.
 
 generator client {
   provider = "prisma-client-js"
@@ -21,135 +19,6 @@ datasource db {
 enum UserStatus {
   ACTIVE
   DISABLED
-}
-
-enum OrgStatus {
-  PENDING
-  ACTIVE
-  SUSPENDED
-  REJECTED
-}
-
-enum SubscriptionStatus {
-  TRIAL
-  ACTIVE
-  PAST_DUE
-  CANCELLED
-}
-
-enum MemberStatus {
-  INVITED
-  ACTIVE
-  DEACTIVATED
-}
-
-enum InvitationKind {
-  STAFF
-  STUDENT
-}
-
-enum ServiceStatus {
-  ACTIVE
-  INACTIVE
-  ARCHIVED
-}
-
-enum BatchStatus {
-  UPCOMING
-  ACTIVE
-  COMPLETED
-  CANCELLED
-  ARCHIVED
-}
-
-enum DeliveryMode {
-  OFFLINE
-  ONLINE
-  HYBRID
-}
-
-enum StudentStatus {
-  DEMO_REQUESTED
-  DEMO_SCHEDULED
-  DEMO_ATTENDED
-  ENROLLED
-  ACTIVE
-  ON_HOLD
-  COMPLETED
-  DROPPED
-}
-
-enum EnrolmentStatus {
-  ACTIVE
-  ON_HOLD
-  COMPLETED
-  DROPPED
-  CANCELLED
-}
-
-enum SessionStatus {
-  SCHEDULED
-  COMPLETED
-  CANCELLED
-  RESCHEDULED
-}
-
-enum DemoStatus {
-  PENDING
-  CONFIRMED
-  RESCHEDULED
-  COMPLETED
-  NO_SHOW
-  CANCELLED
-}
-
-enum FeePlanType {
-  ONE_TIME
-  MONTHLY
-  QUARTERLY
-  CUSTOM
-}
-
-enum InvoiceStatus {
-  PENDING
-  PARTIALLY_PAID
-  PAID
-  OVERDUE
-  VOID
-}
-
-enum InvoiceItemKind {
-  COURSE_FEE
-  REGISTRATION_FEE
-  DISCOUNT
-  SCHOLARSHIP
-  LATE_FEE
-  OTHER
-}
-
-enum PaymentType {
-  PAYMENT
-  REFUND
-}
-
-enum PaymentStatus {
-  COMPLETED
-  VOID
-}
-
-enum PaymentMethod {
-  CASH
-  UPI
-  BANK_TRANSFER
-  CARD
-  OTHER
-}
-
-enum AttendanceStatus {
-  PRESENT
-  ABSENT
-  LATE
-  EXCUSED
 }
 
 enum NotificationChannel {
@@ -181,19 +50,6 @@ enum RecipientType {
   LEAD
 }
 
-enum CalendarEventType {
-  HOLIDAY
-  EVENT
-  STAFF_UNAVAILABLE
-}
-
-enum AnnouncementAudience {
-  ORG_ADMINS
-  ALL_STAFF
-  STUDENTS
-  EVERYONE
-}
-
 // ───────────────────────────── Platform & identity ─────────────────────────────
 
 model User {
@@ -211,8 +67,7 @@ model User {
 
   sessions      AuthSession[]
   resetTokens   PasswordResetToken[]
-  memberships   OrganisationMember[]
-  students      Student[]
+  affiliate     Affiliate?
 
   @@map("users")
 }
@@ -227,9 +82,6 @@ model AuthSession {
   createdAt     DateTime  @default(now())
   lastSeenAt    DateTime  @default(now())
   revokedAt     DateTime?
-  // Super Admin support access (audited). READ_ONLY | SUPPORT
-  supportOrgId  String?   @db.Uuid
-  supportMode   String?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -290,656 +142,28 @@ model JobRun {
   @@map("job_runs")
 }
 
-model Plan {
-  id           String   @id @default(uuid()) @db.Uuid
-  code         String   @unique
-  name         String
-  description  String?
-  priceMonthly Int      @default(0)
-  maxStudents  Int      @default(100)
-  maxStaff     Int      @default(5)
-  maxBatches   Int      @default(10)
-  features     String[] @default([])
-  isActive     Boolean  @default(true)
-  sortOrder    Int      @default(0)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
-
-  organisations Organisation[]
-
-  @@map("plans")
-}
-
-model Organisation {
-  id                 String             @id @default(uuid()) @db.Uuid
-  name               String
-  slug               String             @unique
-  description        String?
-  tagline            String?
-  logoUrl            String?
-  coverUrl           String?
-  email              String?
-  phone              String?
-  website            String?
-  addressLine1       String?
-  addressLine2       String?
-  city               String?
-  state              String?
-  postalCode         String?
-  country            String             @default("India")
-  timezone           String             @default("Asia/Kolkata")
-  currency           String             @default("INR")
-  offersOnline       Boolean            @default(true)
-  offersOffline      Boolean            @default(true)
-  status             OrgStatus          @default(PENDING)
-  planId             String?            @db.Uuid
-  subscriptionStatus SubscriptionStatus @default(TRIAL)
-  trialEndsAt        DateTime?
-  renewsAt           DateTime?
-  approvedAt         DateTime?
-  approvedById       String?            @db.Uuid
-  rejectionReason    String?
-  suspendedReason    String?
-  deletedAt          DateTime?
-  createdAt          DateTime           @default(now())
-  updatedAt          DateTime           @updatedAt
-
-  plan Plan? @relation(fields: [planId], references: [id])
-
-  settings      OrganisationSettings?
-  roles         Role[]
-  members       OrganisationMember[]
-  invitations   Invitation[]
-  services      Service[]
-  batches       Batch[]
-  students      Student[]
-  feePlans      FeePlan[]
-  demoBookings  DemoBooking[]
-  events        CalendarEvent[]
-
-  @@index([status])
-  @@map("organisations")
-}
-
-model OrganisationSettings {
-  organisationId              String                @id @db.Uuid
-  classReminderOffsets        Int[]                 @default([1440, 120])
-  feeReminderDaysBefore       Int[]                 @default([3])
-  feeDueTodayReminder         Boolean               @default(true)
-  overdueReminderIntervalDays Int                   @default(3)
-  reminderChannels            NotificationChannel[] @default([EMAIL, IN_APP])
-  notifyGuardians             Boolean               @default(true)
-  lateFeeAmount               Int                   @default(0)
-  lateFeeGraceDays            Int                   @default(5)
-  invoicePrefix               String                @default("INV")
-  receiptPrefix               String                @default("RCPT")
-  studentIdPrefix             String                @default("STU")
-  nextInvoiceSeq              Int                   @default(1)
-  nextReceiptSeq              Int                   @default(1)
-  nextStudentSeq              Int                   @default(1)
-  sessionHorizonDays          Int                   @default(90)
-  demoBookingEnabled          Boolean               @default(true)
-  demoLeadDays                Int                   @default(14)
-  publicProfileEnabled        Boolean               @default(true)
-  brandColor                  String                @default("#4f46e5")
-  updatedAt                   DateTime              @updatedAt
-
-  organisation Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
-
-  @@map("organisation_settings")
-}
-
 // ───────────────────────────── RBAC ─────────────────────────────
-
-model Permission {
-  key         String  @id
-  group       String
-  label       String
-  description String?
-
-  roles RolePermission[]
-
-  @@map("permissions")
-}
-
-model Role {
-  id             String   @id @default(uuid()) @db.Uuid
-  organisationId String   @db.Uuid
-  key            String
-  name           String
-  description    String?
-  isSystem       Boolean  @default(false)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
-
-  organisation Organisation         @relation(fields: [organisationId], references: [id], onDelete: Cascade)
-  permissions  RolePermission[]
-  members      OrganisationMember[]
-  invitations  Invitation[]
-
-  @@unique([organisationId, key])
-  @@map("roles")
-}
-
-model RolePermission {
-  organisationId String @db.Uuid
-  roleId         String @db.Uuid
-  permissionKey  String
-
-  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
-  permission Permission @relation(fields: [permissionKey], references: [key], onDelete: Cascade)
-
-  @@id([roleId, permissionKey])
-  @@index([organisationId])
-  @@map("role_permissions")
-}
-
-model OrganisationMember {
-  id             String       @id @default(uuid()) @db.Uuid
-  organisationId String       @db.Uuid
-  userId         String       @db.Uuid
-  roleId         String       @db.Uuid
-  title          String?
-  phone          String?
-  bio            String?
-  calendarColor  String       @default("#6366f1")
-  status         MemberStatus @default(ACTIVE)
-  joinedAt       DateTime?
-  deactivatedAt  DateTime?
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
-
-  organisation    Organisation    @relation(fields: [organisationId], references: [id], onDelete: Cascade)
-  user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  role            Role            @relation(fields: [roleId], references: [id])
-  batchAssignments BatchStaff[]
-  schedules       ClassSchedule[]
-  sessions        ClassSession[]
-  demoBookings    DemoBooking[]
-  events          CalendarEvent[]
-
-  @@unique([organisationId, userId])
-  @@index([userId])
-  @@map("organisation_members")
-}
-
-model Invitation {
-  id             String         @id @default(uuid()) @db.Uuid
-  organisationId String         @db.Uuid
-  kind           InvitationKind @default(STAFF)
-  email          String         @db.Citext
-  phone          String?
-  name           String?
-  roleId         String?        @db.Uuid
-  studentId      String?        @db.Uuid
-  tokenHash      String         @unique
-  invitedById    String?        @db.Uuid
-  expiresAt      DateTime
-  acceptedAt     DateTime?
-  revokedAt      DateTime?
-  createdAt      DateTime       @default(now())
-
-  organisation Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
-  role         Role?        @relation(fields: [roleId], references: [id])
-  student      Student?     @relation(fields: [studentId], references: [id])
-
-  @@index([organisationId])
-  @@map("invitations")
-}
 
 // ───────────────────────────── Catalogue ─────────────────────────────
 
-model Service {
-  id             String        @id @default(uuid()) @db.Uuid
-  organisationId String        @db.Uuid
-  name           String
-  slug           String
-  description    String?
-  category       String?
-  durationValue  Int?
-  durationUnit   String?       // WEEKS | MONTHS | HOURS | SESSIONS
-  imageUrl       String?
-  priceFrom      Int?          // paise
-  pricingNote    String?
-  demoAvailable  Boolean       @default(true)
-  status         ServiceStatus @default(ACTIVE)
-  deletedAt      DateTime?
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
-
-  organisation Organisation  @relation(fields: [organisationId], references: [id], onDelete: Cascade)
-  batches      Batch[]
-  demoBookings DemoBooking[]
-
-  @@unique([organisationId, slug])
-  @@index([organisationId, status])
-  @@map("services")
-}
-
-model Batch {
-  id                 String       @id @default(uuid()) @db.Uuid
-  organisationId     String       @db.Uuid
-  serviceId          String       @db.Uuid
-  name               String
-  code               String?
-  description        String?
-  startDate          DateTime     @db.Date
-  endDate            DateTime?    @db.Date
-  capacity           Int
-  fee                Int          @default(0) // paise, total course fee
-  feePlanId          String?      @db.Uuid
-  deliveryMode       DeliveryMode @default(OFFLINE)
-  location           String?
-  meetingUrl         String?
-  demoAvailable      Boolean      @default(true)
-  demoSeatsPerSession Int         @default(2)
-  status             BatchStatus  @default(UPCOMING)
-  deletedAt          DateTime?
-  createdAt          DateTime     @default(now())
-  updatedAt          DateTime     @updatedAt
-
-  organisation Organisation    @relation(fields: [organisationId], references: [id], onDelete: Cascade)
-  service      Service         @relation(fields: [serviceId], references: [id])
-  feePlan      FeePlan?        @relation(fields: [feePlanId], references: [id])
-  staff        BatchStaff[]
-  schedules    ClassSchedule[]
-  sessions     ClassSession[]
-  enrolments   Enrolment[]
-  demoBookings DemoBooking[]
-
-  @@index([organisationId, serviceId])
-  @@index([organisationId, status])
-  @@map("batches")
-}
-
-model BatchStaff {
-  id             String   @id @default(uuid()) @db.Uuid
-  organisationId String   @db.Uuid
-  batchId        String   @db.Uuid
-  memberId       String   @db.Uuid
-  isPrimary      Boolean  @default(false)
-  createdAt      DateTime @default(now())
-
-  batch  Batch              @relation(fields: [batchId], references: [id], onDelete: Cascade)
-  member OrganisationMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
-
-  @@unique([batchId, memberId])
-  @@index([organisationId, memberId])
-  @@map("batch_staff")
-}
-
 // ───────────────────────────── Scheduling ─────────────────────────────
-
-model ClassSchedule {
-  id             String    @id @default(uuid()) @db.Uuid
-  organisationId String    @db.Uuid
-  batchId        String    @db.Uuid
-  daysOfWeek     Int[]     // 0 = Sunday … 6 = Saturday
-  startTime      String    // HH:mm (organisation timezone)
-  endTime        String
-  effectiveFrom  DateTime  @db.Date
-  effectiveUntil DateTime? @db.Date
-  instructorId   String?   @db.Uuid
-  location       String?
-  meetingUrl     String?
-  isActive       Boolean   @default(true)
-  generatedUntil DateTime? @db.Date
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
-
-  batch      Batch               @relation(fields: [batchId], references: [id], onDelete: Cascade)
-  instructor OrganisationMember? @relation(fields: [instructorId], references: [id])
-  sessions   ClassSession[]
-
-  @@index([organisationId, batchId])
-  @@map("class_schedules")
-}
-
-model ClassSession {
-  id                  String        @id @default(uuid()) @db.Uuid
-  organisationId      String        @db.Uuid
-  batchId             String        @db.Uuid
-  scheduleId          String?       @db.Uuid
-  instructorId        String?       @db.Uuid
-  date                DateTime      @db.Date // local date in organisation timezone
-  startsAt            DateTime
-  endsAt              DateTime
-  location            String?
-  meetingUrl          String?
-  topic               String?
-  notes               String?
-  status              SessionStatus @default(SCHEDULED)
-  cancelledAt         DateTime?
-  cancelledById       String?       @db.Uuid
-  cancellationReason  String?
-  cancellationMessage String?
-  replacementPlanned  Boolean       @default(false)
-  rescheduledFromId   String?       @unique @db.Uuid
-  rescheduleReason    String?
-  rescheduledById     String?       @db.Uuid
-  rescheduledAt       DateTime?
-  completedAt         DateTime?
-  createdAt           DateTime      @default(now())
-  updatedAt           DateTime      @updatedAt
-
-  batch           Batch               @relation(fields: [batchId], references: [id], onDelete: Cascade)
-  schedule        ClassSchedule?      @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
-  instructor      OrganisationMember? @relation(fields: [instructorId], references: [id])
-  rescheduledFrom ClassSession?       @relation("Reschedule", fields: [rescheduledFromId], references: [id])
-  rescheduledTo   ClassSession?       @relation("Reschedule")
-  attendance      Attendance[]
-  demoBookings    DemoBooking[]
-
-  @@unique([scheduleId, date])
-  @@index([organisationId, startsAt])
-  @@index([batchId, startsAt])
-  @@index([instructorId, startsAt])
-  @@map("class_sessions")
-}
-
-model CalendarEvent {
-  id             String            @id @default(uuid()) @db.Uuid
-  organisationId String            @db.Uuid
-  type           CalendarEventType
-  title          String
-  description    String?
-  startsAt       DateTime
-  endsAt         DateTime
-  allDay         Boolean           @default(false)
-  memberId       String?           @db.Uuid
-  createdById    String?           @db.Uuid
-  createdAt      DateTime          @default(now())
-
-  organisation Organisation        @relation(fields: [organisationId], references: [id], onDelete: Cascade)
-  member       OrganisationMember? @relation(fields: [memberId], references: [id], onDelete: Cascade)
-
-  @@index([organisationId, startsAt])
-  @@map("calendar_events")
-}
 
 // ───────────────────────────── Students ─────────────────────────────
 
-model Student {
-  id             String        @id @default(uuid()) @db.Uuid
-  organisationId String        @db.Uuid
-  studentCode    String
-  userId         String?       @db.Uuid
-  fullName       String
-  photoUrl       String?
-  phone          String?
-  email          String?       @db.Citext
-  dateOfBirth    DateTime?     @db.Date
-  addressLine    String?
-  city           String?
-  state          String?
-  postalCode     String?
-  status         StudentStatus @default(ENROLLED)
-  enrolledAt     DateTime?     @db.Date
-  notes          String?
-  deletedAt      DateTime?
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
-
-  organisation  Organisation             @relation(fields: [organisationId], references: [id], onDelete: Cascade)
-  user          User?                    @relation(fields: [userId], references: [id], onDelete: SetNull)
-  guardians     StudentGuardian[]
-  enrolments    Enrolment[]
-  invoices      FeeInvoice[]
-  payments      Payment[]
-  attendance    Attendance[]
-  demoBookings  DemoBooking[]
-  preferences   NotificationPreference[]
-  invitations   Invitation[]
-
-  @@unique([organisationId, studentCode])
-  @@index([organisationId, status])
-  @@index([organisationId, phone])
-  @@index([userId])
-  @@map("students")
-}
-
-model StudentGuardian {
-  id                    String   @id @default(uuid()) @db.Uuid
-  organisationId        String   @db.Uuid
-  studentId             String   @db.Uuid
-  name                  String
-  relation              String?
-  phone                 String?
-  email                 String?  @db.Citext
-  isPrimary             Boolean  @default(true)
-  receivesNotifications Boolean  @default(true)
-  createdAt             DateTime @default(now())
-
-  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
-
-  @@index([organisationId, studentId])
-  @@map("student_guardians")
-}
-
-model Enrolment {
-  id              String          @id @default(uuid()) @db.Uuid
-  organisationId  String          @db.Uuid
-  studentId       String          @db.Uuid
-  batchId         String          @db.Uuid
-  feePlanId       String?         @db.Uuid
-  planType        FeePlanType     @default(ONE_TIME)
-  status          EnrolmentStatus @default(ACTIVE)
-  enrolledOn      DateTime        @db.Date
-  completedAt     DateTime?
-  droppedAt       DateTime?
-  totalFee        Int             // paise, course fee before discounts
-  registrationFee Int             @default(0)
-  discount        Int             @default(0)
-  scholarship     Int             @default(0)
-  discountReason  String?
-  notes           String?
-  sourceDemoId    String?         @unique @db.Uuid
-  createdById     String?         @db.Uuid
-  createdAt       DateTime        @default(now())
-  updatedAt       DateTime        @updatedAt
-
-  student    Student      @relation(fields: [studentId], references: [id])
-  batch      Batch        @relation(fields: [batchId], references: [id])
-  feePlan    FeePlan?     @relation(fields: [feePlanId], references: [id])
-  invoices   FeeInvoice[]
-  payments   Payment[]
-  attendance Attendance[]
-
-  @@index([organisationId, batchId, status])
-  @@index([organisationId, studentId])
-  @@map("enrolments")
-}
-
 // ───────────────────────────── Fees ─────────────────────────────
 
-model FeePlan {
-  id              String      @id @default(uuid()) @db.Uuid
-  organisationId  String      @db.Uuid
-  name            String
-  type            FeePlanType
-  instalmentCount Int         @default(1)
-  registrationFee Int         @default(0)
-  description     String?
-  isActive        Boolean     @default(true)
-  createdAt       DateTime    @default(now())
-  updatedAt       DateTime    @updatedAt
-
-  organisation Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
-  batches      Batch[]
-  enrolments   Enrolment[]
-
-  @@index([organisationId])
-  @@map("fee_plans")
-}
-
-model FeeInvoice {
-  id             String        @id @default(uuid()) @db.Uuid
-  organisationId String        @db.Uuid
-  enrolmentId    String        @db.Uuid
-  studentId      String        @db.Uuid
-  number         String
-  instalmentNo   Int           @default(1)
-  issueDate      DateTime      @db.Date
-  dueDate        DateTime      @db.Date
-  // Derived caches, recomputed transactionally from invoice_items / payment_allocations.
-  total          Int           @default(0)
-  amountPaid     Int           @default(0)
-  status         InvoiceStatus @default(PENDING)
-  notes          String?
-  voidedAt       DateTime?
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
-
-  enrolment   Enrolment           @relation(fields: [enrolmentId], references: [id])
-  student     Student             @relation(fields: [studentId], references: [id])
-  items       InvoiceItem[]
-  allocations PaymentAllocation[]
-
-  @@unique([organisationId, number])
-  @@index([organisationId, status, dueDate])
-  @@index([enrolmentId])
-  @@map("fee_invoices")
-}
-
-model InvoiceItem {
-  id             String          @id @default(uuid()) @db.Uuid
-  organisationId String          @db.Uuid
-  invoiceId      String          @db.Uuid
-  kind           InvoiceItemKind
-  description    String
-  amount         Int             // signed paise; discounts/scholarships are negative
-  createdAt      DateTime        @default(now())
-
-  invoice FeeInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
-
-  @@index([invoiceId])
-  @@map("invoice_items")
-}
-
-model Payment {
-  id             String        @id @default(uuid()) @db.Uuid
-  organisationId String        @db.Uuid
-  studentId      String        @db.Uuid
-  enrolmentId    String        @db.Uuid
-  type           PaymentType   @default(PAYMENT)
-  refundOfId     String?       @db.Uuid
-  amount         Int           // always positive paise
-  method         PaymentMethod
-  reference      String?
-  receiptNumber  String
-  paidAt         DateTime
-  recordedById   String?       @db.Uuid
-  recordedByName String?
-  notes          String?
-  status         PaymentStatus @default(COMPLETED)
-  voidedAt       DateTime?
-  voidReason     String?
-  createdAt      DateTime      @default(now())
-
-  student     Student             @relation(fields: [studentId], references: [id])
-  enrolment   Enrolment           @relation(fields: [enrolmentId], references: [id])
-  refundOf    Payment?            @relation("Refunds", fields: [refundOfId], references: [id])
-  refunds     Payment[]           @relation("Refunds")
-  allocations PaymentAllocation[]
-
-  @@unique([organisationId, receiptNumber])
-  @@index([organisationId, paidAt])
-  @@index([enrolmentId])
-  @@map("payments")
-}
-
-model PaymentAllocation {
-  id             String   @id @default(uuid()) @db.Uuid
-  organisationId String   @db.Uuid
-  paymentId      String   @db.Uuid
-  invoiceId      String   @db.Uuid
-  amount         Int
-  createdAt      DateTime @default(now())
-
-  payment Payment    @relation(fields: [paymentId], references: [id], onDelete: Cascade)
-  invoice FeeInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
-
-  @@index([paymentId])
-  @@index([invoiceId])
-  @@map("payment_allocations")
-}
-
 // ───────────────────────────── Attendance & demos ─────────────────────────────
-
-model Attendance {
-  id             String           @id @default(uuid()) @db.Uuid
-  organisationId String           @db.Uuid
-  sessionId      String           @db.Uuid
-  studentId      String           @db.Uuid
-  enrolmentId    String?          @db.Uuid
-  status         AttendanceStatus
-  note           String?
-  markedById     String?          @db.Uuid
-  markedAt       DateTime         @default(now())
-
-  session   ClassSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  student   Student      @relation(fields: [studentId], references: [id])
-  enrolment Enrolment?   @relation(fields: [enrolmentId], references: [id])
-
-  @@unique([sessionId, studentId])
-  @@index([organisationId, studentId])
-  @@map("attendance")
-}
-
-model DemoBooking {
-  id                   String     @id @default(uuid()) @db.Uuid
-  organisationId       String     @db.Uuid
-  serviceId            String     @db.Uuid
-  batchId              String     @db.Uuid
-  sessionId            String?    @db.Uuid
-  assignedStaffId      String?    @db.Uuid
-  studentId            String?    @db.Uuid
-  reference            String
-  studentName          String
-  guardianName         String?
-  phone                String
-  email                String?    @db.Citext
-  message              String?
-  slotStart            DateTime
-  slotEnd              DateTime
-  status               DemoStatus @default(PENDING)
-  source               String     @default("PUBLIC")
-  confirmedAt          DateTime?
-  completedAt          DateTime?
-  cancelledAt          DateTime?
-  cancelReason         String?
-  convertedEnrolmentId String?    @db.Uuid
-  ip                   String?
-  createdAt            DateTime   @default(now())
-  updatedAt            DateTime   @updatedAt
-
-  organisation  Organisation        @relation(fields: [organisationId], references: [id], onDelete: Cascade)
-  service       Service             @relation(fields: [serviceId], references: [id])
-  batch         Batch               @relation(fields: [batchId], references: [id])
-  session       ClassSession?       @relation(fields: [sessionId], references: [id])
-  assignedStaff OrganisationMember? @relation(fields: [assignedStaffId], references: [id])
-  student       Student?            @relation(fields: [studentId], references: [id])
-
-  @@unique([organisationId, reference])
-  @@index([organisationId, slotStart])
-  @@index([organisationId, status])
-  @@index([sessionId])
-  @@map("demo_bookings")
-}
 
 // ───────────────────────────── Notifications ─────────────────────────────
 
 model Notification {
   id                 String               @id @default(uuid()) @db.Uuid
-  organisationId     String?              @db.Uuid
   channel            NotificationChannel
   category           NotificationCategory @default(ESSENTIAL)
   status             NotificationStatus   @default(QUEUED)
   templateKey        String
   recipientType      RecipientType
   recipientUserId    String?              @db.Uuid
-  studentId          String?              @db.Uuid
-  recipientMemberId  String?              @db.Uuid
   recipientName      String?
   toAddress          String?
   subject            String?
@@ -960,61 +184,12 @@ model Notification {
   updatedAt          DateTime             @updatedAt
 
   @@index([status, nextAttemptAt])
-  @@index([organisationId, createdAt])
   @@index([recipientUserId, channel, readAt])
-  @@index([studentId, channel])
   @@map("notifications")
-}
-
-model NotificationTemplate {
-  id             String              @id @default(uuid()) @db.Uuid
-  organisationId String?             @db.Uuid // null = platform default
-  key            String
-  channel        NotificationChannel
-  name           String
-  subject        String?
-  body           String
-  isActive       Boolean             @default(true)
-  createdAt      DateTime            @default(now())
-  updatedAt      DateTime            @updatedAt
-
-  @@index([key, channel])
-  @@map("notification_templates")
-}
-
-model NotificationPreference {
-  id             String               @id @default(uuid()) @db.Uuid
-  organisationId String               @db.Uuid
-  studentId      String               @db.Uuid
-  channel        NotificationChannel
-  category       NotificationCategory
-  optedIn        Boolean
-  updatedAt      DateTime             @updatedAt
-
-  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
-
-  @@unique([studentId, channel, category])
-  @@map("notification_preferences")
-}
-
-model Announcement {
-  id             String               @id @default(uuid()) @db.Uuid
-  organisationId String?              @db.Uuid // null = platform-wide
-  title          String
-  body           String
-  audience       AnnouncementAudience @default(EVERYONE)
-  publishedAt    DateTime             @default(now())
-  expiresAt      DateTime?
-  createdById    String?              @db.Uuid
-  createdAt      DateTime             @default(now())
-
-  @@index([organisationId, publishedAt])
-  @@map("announcements")
 }
 
 model AuditLog {
   id             String   @id @default(uuid()) @db.Uuid
-  organisationId String?  @db.Uuid
   actorUserId    String?  @db.Uuid
   actorName      String?
   action         String
@@ -1029,7 +204,6 @@ model AuditLog {
   supportMode    Boolean  @default(false)
   createdAt      DateTime @default(now())
 
-  @@index([organisationId, createdAt])
   @@index([entityType, entityId])
   @@map("audit_logs")
 }
@@ -1057,6 +231,18 @@ enum ChargeStatus {
   REFUNDED
 }
 
+enum BillingInterval {
+  MONTHLY
+  YEARLY
+}
+
+enum AffiliateStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
 enum ChatRole {
   STUDENT
   AI
@@ -1073,9 +259,15 @@ model TeacherProfile {
   bio         String?
   subjects    String[]      @default([])
   status      TeacherStatus @default(ACTIVE)
+  /// Plan used for the next subscription period (the current one too while it is unpaid).
+  billingInterval BillingInterval @default(MONTHLY)
+  /// Affiliate who referred this teacher (earns commission on their subscriptions for 12 months).
+  affiliateId String?       @db.Uuid
+  referredAt  DateTime?
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
 
+  affiliate     Affiliate?  @relation(fields: [affiliateId], references: [id], onDelete: SetNull)
   subscriptions TeacherSubscription[]
   posts         MarketPost[]
   payouts       TeacherPayout[]
@@ -1089,7 +281,9 @@ model TeacherSubscription {
   teacherUserId String       @db.Uuid
   periodStart   DateTime
   periodEnd     DateTime
+  interval      BillingInterval @default(MONTHLY)
   amount        Int          // paise
+  /// AI chats per month (a yearly period gets this many in each month)
   chatQuota     Int
   status        ChargeStatus @default(DUE)
   paidAt        DateTime?
@@ -1097,8 +291,9 @@ model TeacherSubscription {
   note          String?
   createdAt     DateTime     @default(now())
 
-  teacher TeacherProfile @relation(fields: [teacherId], references: [id], onDelete: Cascade)
-  chats   PostChat[]
+  teacher     TeacherProfile       @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  chats       PostChat[]
+  commission  AffiliateCommission?
 
   @@unique([teacherId, periodStart])
   @@index([teacherId, periodEnd])
@@ -1210,4 +405,68 @@ model TeacherPayout {
 
   @@index([teacherId])
   @@map("teacher_payouts")
+}
+
+// ───────────────────────────── Affiliates ─────────────────────────────
+// Anyone can apply; Super Admin approves. An approved affiliate's link attributes new teachers,
+// and the affiliate earns a share of each subscription payment for 12 months after referral.
+// Money is tracked (not collected), like the rest of the marketplace.
+
+model Affiliate {
+  id             String          @id @default(uuid()) @db.Uuid
+  userId         String          @unique @db.Uuid
+  code           String          @unique
+  status         AffiliateStatus @default(PENDING)
+  pitch          String?
+  website        String?
+  payoutDetails  String?
+  reviewNote     String?
+  reviewedById   String?         @db.Uuid
+  approvedAt     DateTime?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  user        User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  teachers    TeacherProfile[]
+  commissions AffiliateCommission[]
+  payouts     AffiliatePayout[]
+
+  @@index([status])
+  @@map("affiliates")
+}
+
+model AffiliateCommission {
+  id              String   @id @default(uuid()) @db.Uuid
+  affiliateId     String   @db.Uuid
+  affiliateUserId String   @db.Uuid
+  teacherId       String   @db.Uuid
+  subscriptionId  String   @unique @db.Uuid
+  baseAmount      Int      // subscription amount (paise)
+  rateBps         Int      // basis points, 2000 = 20%
+  amount          Int      // commission (paise)
+  createdAt       DateTime @default(now())
+
+  affiliate    Affiliate           @relation(fields: [affiliateId], references: [id], onDelete: Cascade)
+  subscription TeacherSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@index([affiliateId, createdAt])
+  @@map("affiliate_commissions")
+}
+
+model AffiliatePayout {
+  id              String   @id @default(uuid()) @db.Uuid
+  affiliateId     String   @db.Uuid
+  affiliateUserId String   @db.Uuid
+  amount          Int
+  method          String?
+  reference       String?
+  note            String?
+  paidAt          DateTime @default(now())
+  recordedById    String?  @db.Uuid
+  createdAt       DateTime @default(now())
+
+  affiliate Affiliate @relation(fields: [affiliateId], references: [id], onDelete: Cascade)
+
+  @@index([affiliateId])
+  @@map("affiliate_payouts")
 }

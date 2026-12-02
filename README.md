@@ -1,23 +1,20 @@
 # Batchwise
 
-A multi-tenant SaaS for organisations that teach in batches: coaching institutes, tuition centres, language schools, skill academies and dance studios.
-
-A **Super Admin** runs a network of **affiliate organisations**. Each organisation manages its own services, batches, staff, students, recurring class schedules, demo bookings, fees and notifications in an isolated workspace.
+A marketplace for independent teachers, their students and affiliates.
 
 | Area | What's included |
 | --- | --- |
-| Platform (Super Admin) | Network dashboard · approve/reject/suspend/activate/delete organisations · plans with enforced limits · audited read-only/support access · platform-wide demos, payments and calendar · notification templates · announcements · audit logs · background-job monitor |
-| Organisation | Dashboard with filters (service/batch/staff/date) · services · batches with capacity, fees, primary + additional staff · recurring schedules → auto-generated classes · students, guardians, multi-batch enrolments · staff invites, roles, custom permissions, workload · calendar (day/week/month/agenda) · per-class cancel/reschedule · attendance · demo bookings & conversion · fee ledger, receipts, refunds · notifications & announcements · 17 reports with CSV/Excel export · settings |
-| Staff | Role-scoped workspace ("My batches", "My students", "My calendar", attendance, demo classes). Instructors see only assigned batches and never see fees |
-| Student portal | Classes, cancellations/reschedules, fees, payment history with PDF receipts, demo bookings, notifications, profile and communication preferences |
-| Teacher marketplace | Independent teacher sign-up (`/signup/teacher`) · class posts on a public marketplace (`/classes`) · per-post student chat answered by a Claude class assistant, with the teacher able to reply or take over · ₹200/month teacher subscription for 200 AI chats (7-day grace) · ₹100 per student per class, split ₹30 platform / ₹70 teacher · Super Admin ledger (`/admin/marketplace`): mark subscriptions and fees paid, record payouts, suspend teachers |
-| Public | `/organisation/<slug>` profile page · `/demo/<slug>` booking wizard with live seat availability · organisation self-registration · `/login/<slug>` academy sign-in · `/student-signup` students create their own portal login (verified by the email + phone on file) |
+| Teachers | Sign up (`/signup/teacher`) · post classes on the public marketplace (`/classes`) · per-post student chat answered by a Claude class assistant, with the teacher able to reply or take over · earnings, billing and plan switching (`/t/earnings`) |
+| Teacher plans | **Monthly** ₹200/month or **Yearly** ₹2,000/year (2 months free). Both include 200 AI chats every month and a 7-day grace period to pay. Switching while a period is unpaid applies immediately; otherwise from the next renewal |
+| Students | Browse classes, ask the assistant or the teacher anything, join a class for ₹100 (₹30 platform / ₹70 teacher) |
+| Affiliates | Anyone can apply (`/affiliates` → `/affiliate`). Super Admin approves. Approved affiliates get a referral link (`/r/<code>`, remembered for 60 days); teachers who sign up through it earn the affiliate **20% of each paid subscription for 12 months**. No self-referrals; commission is reversed if a payment is marked unpaid |
+| Super Admin | Teachers & earnings ledger (`/admin`): mark subscriptions and class fees paid, record teacher payouts, suspend teachers · Affiliates (`/admin/affiliates`): approve/reject/suspend, commission, record payouts · audit logs · settings & jobs |
+
+Money is tracked, not collected: the platform records what is due and paid.
 
 ## Tech stack
 
-Next.js 15 (App Router, Server Actions, TypeScript) · Tailwind CSS with shadcn-style Radix components · PostgreSQL 16 · Prisma 6 · zod · recharts · pdf-lib · exceljs.
-
-See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the design: tenancy and RLS, permissions, scheduling, the fee ledger, the notification pipeline and background jobs.
+Next.js 15 (App Router, Server Actions, TypeScript) · Tailwind CSS with shadcn-style Radix components · PostgreSQL 16 with row-level security · Prisma 6 · zod · Anthropic SDK.
 
 ## Getting started
 
@@ -42,7 +39,7 @@ npm run db:migrate     # applies schema + RLS policies + constraints
 ```
 
 ```bash
-npm run db:seed        # realistic demo data (wipes the database first)
+npm run db:seed        # demo data (wipes the database first)
 ```
 
 ```bash
@@ -50,7 +47,7 @@ npm run dev            # http://localhost:3000
 ```
 
 ```bash
-npm run worker         # background jobs: notification delivery, reminders, maintenance
+npm run worker         # background job: email/notification delivery
 ```
 
 ### Demo accounts (after seeding)
@@ -58,40 +55,23 @@ npm run worker         # background jobs: notification delivery, reminders, main
 | Role | Email | Password |
 | --- | --- | --- |
 | Super Admin | admin@batchwise.app | `Admin@123` |
-| Organisation Admin | owner@brightacademy.in | `Password1` |
-| Manager | meera@brightacademy.in | `Password1` |
-| Instructor (French) | claire@brightacademy.in | `Password1` |
-| Instructor (Maths) | arjun@brightacademy.in | `Password1` |
-| Accountant | priya@brightacademy.in | `Password1` |
-| Receptionist | kavya@brightacademy.in | `Password1` |
+| Teacher (monthly) | priya@example.com | `Password1` |
+| Teacher (yearly, referred by Meera) | rohan@example.com | `Password1` |
 | Student | student@example.com | `Password1` |
-| Pending organisation | owner@linguahub.in | `Password1` |
+| Affiliate (approved) | affiliate@example.com | `Password1` |
+| Affiliate (pending application) | applicant@example.com | `Password1` |
 
-Public pages: `/organisation/bright-academy` and `/demo/bright-academy`.
-
-In development, email, SMS and WhatsApp use the **log** adapter. Messages are written to the console and to `storage/outbox.log`, and password-reset/invite links are shown on screen.
+In development, email uses the **log** adapter: messages are written to the console and to `storage/outbox.log`, and password-reset links are shown on screen.
 
 ## Tests
 
 ```bash
-npm run test:e2e       # 35 business-workflow & security checks against the real DB (through RLS)
-```
-
-```bash
-npm run test:market    # 14 marketplace checks: quota, AI/teacher chat, 30/70 split, payouts, RLS
-```
-
-```bash
-npm run test:ui        # Playwright smoke test: every page, every role (needs `npm run dev`)
+npm run test:market    # 20 checks: quota, AI/teacher chat, 30/70 split, monthly/yearly plans, affiliates, payouts, RLS
 ```
 
 ```bash
 npm run typecheck
 ```
-
-`test:e2e` covers every workflow in the brief: Super Admin creates an organisation → service → multiple batches → staff invite/accept → batch assignment → enrolment → public demo booking → confirm → attended → convert to enrolment → partial payment and outstanding calculation (₹12,000 − ₹1,000 discount − ₹5,000 paid = ₹6,000) → fee reminder without duplicates → an instructor cancels one class → every student, guardian and staff member is notified → the recurring schedule is unchanged → no reminders for the cancelled class → reschedule with conflict detection → updated-schedule notifications.
-
-It also checks cross-tenant RLS isolation, student-level isolation, the append-only audit log, retry on delivery failure, double-booking and capacity guards, and login rate limiting.
 
 ## Configuration
 
@@ -125,7 +105,7 @@ The app can live in its own schema (e.g. `batchwise`) of an existing Supabase pr
    ```
 
    Vercel has no IPv6, so the direct `db.<ref>.supabase.co` host can't be used.
-3. **Vercel.** Import the GitHub repository and set the environment variables, including `STORAGE_PROVIDER=database`. `vercel.json` pins functions to `icn1` (Seoul, next to the database) and schedules a daily `/api/cron/tick`; Hobby plans allow daily crons only. For minute-level reminders, call `/api/cron/tick` every 5 minutes from any external scheduler with `Authorization: Bearer $CRON_SECRET`.
+3. **Vercel.** Import the GitHub repository and set the environment variables, including `STORAGE_PROVIDER=database`. `vercel.json` pins functions to `icn1` (Seoul, next to the database) and schedules a daily `/api/cron/tick`; Hobby plans allow daily crons only. For faster email delivery, call `/api/cron/tick` every 5 minutes from any external scheduler with `Authorization: Bearer $CRON_SECRET`.
 4. **Demo data (optional, first run only).** Set `ALLOW_DEMO_BOOTSTRAP=true` and `POST /api/admin/bootstrap` with the cron bearer token. The endpoint refuses to run if any user exists. Remove the variable afterwards.
 
 ### Email setup

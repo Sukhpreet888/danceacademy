@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { FormDialog, ActionButton, type Field } from "@/components/app/form";
 import { useAction } from "@/components/app/use-action";
-import { becomeTeacherAction, joinPostAction, openChatAction, setPostStatusAction, upsertPostAction } from "@/server/actions/market";
+import { becomeTeacherAction, setBillingIntervalAction, joinPostAction, openChatAction, setPostStatusAction, upsertPostAction } from "@/server/actions/market";
 
 export function AskButton({ postId, signedIn, chatHref, variant = "outline" }: { postId: string; signedIn: boolean; chatHref?: string | null; variant?: "outline" | "default" }) {
   const router = useRouter();
@@ -81,4 +81,10 @@ export function BecomeTeacherButton() {
   const router = useRouter();
   const { exec, pending } = useAction(becomeTeacherAction, { refresh: false, onSuccess: (d) => d && router.push(d.to) });
   return <Button loading={pending} onClick={() => exec()}><Plus className="size-4" /> Start teaching and post a class</Button>;
+}
+
+export function ChoosePlanButton({ interval, current }: { interval: "MONTHLY" | "YEARLY"; current: boolean }) {
+  const { exec, pending } = useAction(setBillingIntervalAction);
+  if (current) return <Button className="w-full" variant="outline" disabled>Your plan</Button>;
+  return <Button className="w-full" loading={pending} onClick={() => exec(interval)}>Switch to {interval === "YEARLY" ? "yearly" : "monthly"}</Button>;
 }

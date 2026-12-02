@@ -13,7 +13,6 @@ export async function audit(
   tx: Tx,
   actor: AuditActor,
   entry: {
-    orgId: string | null;
     action: string;
     entityType: string;
     entityId?: string | null;
@@ -27,7 +26,6 @@ export async function audit(
   // audit rows back under RLS, e.g. teachers or students) can still record entries.
   await tx.auditLog.createMany({
     data: {
-      organisationId: entry.orgId,
       actorUserId: actor.userId,
       actorName: actor.name,
       action: entry.action,

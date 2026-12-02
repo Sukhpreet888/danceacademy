@@ -1,6 +1,6 @@
 import { AppShell, type NavSection } from "@/components/app/shell";
 import { getLearnerPage } from "@/server/marketplace/pages";
-import { inboxFor } from "@/server/web/nav";
+import { inboxFor, switcherFor } from "@/server/web/nav";
 
 export default async function LearnLayout({ children }: { children: React.ReactNode }) {
   const { auth, db } = await getLearnerPage();
@@ -10,9 +10,9 @@ export default async function LearnLayout({ children }: { children: React.ReactN
     { href: "/learn", label: "My classes & chats", icon: "LayoutDashboard", exact: true, badge: unread },
     { href: "/classes", label: "Find classes", icon: "Store" },
   ] }];
-  const inbox = await inboxFor(auth.user.id, "Asia/Kolkata");
+  const [inbox, switcher] = await Promise.all([inboxFor(auth.user.id, "Asia/Kolkata"), switcherFor(auth.user.id, "learn", auth.user.isSuperAdmin)]);
   return (
-    <AppShell brand="Batchwise" brandSub="Student" sections={sections} switcher={[]} user={{ name: auth.user.name, email: auth.user.email, avatarUrl: auth.user.avatarUrl }} inbox={inbox}>
+    <AppShell brand="Batchwise" brandSub="Student" sections={sections} switcher={switcher} user={{ name: auth.user.name, email: auth.user.email, avatarUrl: auth.user.avatarUrl }} inbox={inbox}>
       {children}
     </AppShell>
   );

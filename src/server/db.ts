@@ -10,9 +10,7 @@ export type Tx = Prisma.TransactionClient;
 
 /** Row Level Security context applied to a transaction. */
 export interface DbScope {
-  orgId?: string | null;
   userId?: string | null;
-  studentId?: string | null;
   /** Platform scope (super admin & background jobs): bypasses tenant policies. */
   platform?: boolean;
 }
@@ -29,9 +27,7 @@ export async function withScope<T>(
   return prisma.$transaction(
     async (tx) => {
       await tx.$queryRaw`SELECT
-        set_config('app.org_id', ${scope.orgId ?? ""}, true),
         set_config('app.user_id', ${scope.userId ?? ""}, true),
-        set_config('app.student_id', ${scope.studentId ?? ""}, true),
         set_config('app.platform', ${scope.platform ? "on" : "off"}, true)`;
       return fn(tx);
     },

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { TeacherProfile, TeacherSubscription } from "@prisma/client";
+import type { BillingInterval, TeacherProfile, TeacherSubscription } from "@prisma/client";
 import { asPlatform, isUniqueViolation, prisma, withScope, type Tx } from "../db";
 import { audit } from "../audit";
 import { AppError, badRequest, conflict, forbidden, notFound } from "../errors";
@@ -8,7 +8,8 @@ import { passwordSchema } from "../services/auth";
 import { rateLimit } from "../rate-limit";
 import { notify } from "../notify/enqueue";
 import type { Actor } from "../context";
-import { MARKET } from "@/lib/marketplace";
+import { MARKET, PLANS } from "@/lib/marketplace";
+import { attributeReferral, syncAffiliateCommission } from "../affiliates/service";
 import { formatMoney, slugify } from "@/lib/utils";
 import { aiConfigured, getAssistant } from "./ai";
 
@@ -22,6 +23,7 @@ export const teacherSignupSchema = z.object({
   ...signupBase,
   headline: z.string().trim().max(160).optional().or(z.literal("")),
   subjects: z.string().trim().max(300).optional().or(z.literal("")),
+  plan: z.enum(["MONTHLY", "YEARLY"]).default("MONTHLY"),
 });
 export const learnerSignupSchema = z.object(signupBase);
 
@@ -40,30 +42,31 @@ async function uniqueTeacherSlug(tx: Tx, name: string) {
 }
 
 /** Teacher sign-up: creates the account, the public profile and the first monthly subscription period. */
-export async function registerTeacher(raw: unknown, meta: { ip?: string }) {
+export async function registerTeacher(raw: unknown, meta: { ip?: string; ref?: string | null }) {
   await rateLimit(`signup:${meta.ip ?? "unknown"}`, 10, 3600);
   const i = teacherSignupSchema.parse(raw);
   return asPlatform(async (tx) => {
     const user = await createUser(tx, i);
-    const teacher = await createTeacherProfile(tx, user, i);
-    await audit(tx, { userId: user.id, name: user.name, ip: meta.ip }, { orgId: null, action: "teacher.signup", entityType: "teacher", entityId: teacher.id, summary: `${user.name} signed up as a teacher` });
+    const teacher = await createTeacherProfile(tx, user, i, meta.ref);
+    await audit(tx, { userId: user.id, name: user.name, ip: meta.ip }, { action: "teacher.signup", entityType: "teacher", entityId: teacher.id, summary: `${user.name} signed up as a teacher` });
     return { user, teacher };
   });
 }
 
-async function createTeacherProfile(tx: Tx, user: { id: string; name: string }, i: { headline?: string; subjects?: string }) {
-  const teacher = await tx.teacherProfile.create({
+async function createTeacherProfile(tx: Tx, user: { id: string; name: string }, i: { headline?: string; subjects?: string; plan?: BillingInterval }, ref?: string | null) {
+  let teacher = await tx.teacherProfile.create({
     data: {
       userId: user.id, displayName: user.name, slug: await uniqueTeacherSlug(tx, user.name), headline: i.headline || null,
-      subjects: (i.subjects ?? "").split(",").map((s) => s.trim()).filter(Boolean).slice(0, 10),
+      subjects: (i.subjects ?? "").split(",").map((s) => s.trim()).filter(Boolean).slice(0, 10), billingInterval: i.plan ?? "MONTHLY",
     },
   });
+  teacher = await attributeReferral(tx, teacher, ref);
   await currentSubscription(tx, teacher, new Date());
   return teacher;
 }
 
 /** An existing account (e.g. a student) starts teaching. Idempotent. */
-export async function becomeTeacher(actor: Actor) {
+export async function becomeTeacher(actor: Actor, ref?: string | null) {
   if (!actor.userId) throw new AppError("Please sign in", "UNAUTHENTICATED");
   const userId = actor.userId;
   return asPlatform(async (tx) => {
@@ -71,8 +74,8 @@ export async function becomeTeacher(actor: Actor) {
     const existing = await tx.teacherProfile.findUnique({ where: { userId } });
     if (existing) return existing;
     const user = await tx.user.findUniqueOrThrow({ where: { id: userId } });
-    const teacher = await createTeacherProfile(tx, user, {});
-    await audit(tx, actor, { orgId: null, action: "teacher.signup", entityType: "teacher", entityId: teacher.id, summary: `${user.name} started teaching` });
+    const teacher = await createTeacherProfile(tx, user, {}, ref);
+    await audit(tx, actor, { action: "teacher.signup", entityType: "teacher", entityId: teacher.id, summary: `${user.name} started teaching` });
     return teacher;
   });
 }
@@ -82,7 +85,7 @@ export async function registerLearner(raw: unknown, meta: { ip?: string }) {
   const i = learnerSignupSchema.parse(raw);
   return asPlatform(async (tx) => {
     const user = await createUser(tx, i);
-    await audit(tx, { userId: user.id, name: user.name, ip: meta.ip }, { orgId: null, action: "learner.signup", entityType: "user", entityId: user.id, summary: `${user.name} signed up as a student` });
+    await audit(tx, { userId: user.id, name: user.name, ip: meta.ip }, { action: "learner.signup", entityType: "user", entityId: user.id, summary: `${user.name} signed up as a student` });
     return { user };
   });
 }
@@ -116,25 +119,38 @@ export async function updateTeacherProfile(actor: Actor, raw: unknown) {
 }
 
 // ───────────────────────── Subscription & quota ─────────────────────────
-function addMonth(d: Date) {
+export function addMonths(d: Date, n = 1) {
   const x = new Date(d);
-  x.setUTCMonth(x.getUTCMonth() + 1);
+  x.setUTCMonth(x.getUTCMonth() + n);
   return x;
+}
+const periodEnd = (start: Date, interval: BillingInterval) => addMonths(start, interval === "YEARLY" ? 12 : 1);
+
+/** Start of the current monthly quota window inside a period (a yearly plan gets a fresh 200 chats each month). */
+export function quotaWindowStart(sub: TeacherSubscription, now = new Date()) {
+  let start = sub.periodStart;
+  while (addMonths(start) <= now && addMonths(start) < sub.periodEnd) start = addMonths(start);
+  return start;
+}
+export async function chatsUsed(tx: Tx, sub: TeacherSubscription, now = new Date()) {
+  return tx.postChat.count({ where: { subscriptionId: sub.id, countsTowardQuota: true, createdAt: { gte: quotaWindowStart(sub, now) } } });
 }
 
 /**
- * The subscription period covering `now`, creating missing monthly periods (₹200, 200 chats, DUE) as needed.
+ * The subscription period covering `now`, creating missing periods on the teacher's plan
+ * (monthly ₹200 or yearly ₹2,000; 200 AI chats a month either way, DUE until marked paid) as needed.
  * Must run in platform scope; the teacher row is locked so concurrent calls don't create duplicates.
  */
 export async function currentSubscription(tx: Tx, teacher: TeacherProfile, now: Date): Promise<TeacherSubscription> {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"sub:" + teacher.id}))`;
   const latest = await tx.teacherSubscription.findFirst({ where: { teacherId: teacher.id }, orderBy: { periodStart: "desc" } });
   if (latest && latest.periodStart <= now && latest.periodEnd > now) return latest;
+  const interval = teacher.billingInterval;
   let start = latest ? latest.periodEnd : now;
-  // After a long gap, start a fresh period today instead of back-billing idle months.
-  if (latest && addMonth(start) <= now) start = now;
+  // After a long gap, start a fresh period today instead of back-billing idle periods.
+  if (latest && periodEnd(start, interval) <= now) start = now;
   const sub = await tx.teacherSubscription.create({
-    data: { teacherId: teacher.id, teacherUserId: teacher.userId, periodStart: start, periodEnd: addMonth(start), amount: MARKET.subscriptionPrice, chatQuota: MARKET.chatQuota, status: "DUE" },
+    data: { teacherId: teacher.id, teacherUserId: teacher.userId, interval, periodStart: start, periodEnd: periodEnd(start, interval), amount: PLANS[interval].price, chatQuota: MARKET.chatQuota, status: "DUE" },
   });
   return sub;
 }
@@ -149,8 +165,30 @@ export async function quotaFor(teacherId: string) {
   return asPlatform(async (tx) => {
     const teacher = await tx.teacherProfile.findUniqueOrThrow({ where: { id: teacherId } });
     const sub = await currentSubscription(tx, teacher, new Date());
-    const used = await tx.postChat.count({ where: { subscriptionId: sub.id, countsTowardQuota: true } });
-    return { sub, used, remaining: Math.max(0, sub.chatQuota - used), active: subscriptionActive(sub) };
+    const used = await chatsUsed(tx, sub);
+    const windowStart = quotaWindowStart(sub);
+    const resetsAt = addMonths(windowStart) < sub.periodEnd ? addMonths(windowStart) : sub.periodEnd;
+    return { sub, used, remaining: Math.max(0, sub.chatQuota - used), active: subscriptionActive(sub), resetsAt };
+  });
+}
+
+/**
+ * Teacher picks monthly or yearly. It applies from the next period; if the current period is still
+ * unpaid it is switched straight away (same start date, new length and price).
+ */
+export async function setBillingInterval(actor: Actor, interval: BillingInterval) {
+  const t = await requireTeacher(actor);
+  if (!(interval in PLANS)) throw badRequest("Choose a plan");
+  return asPlatform(async (tx) => {
+    const teacher = await tx.teacherProfile.update({ where: { id: t.id }, data: { billingInterval: interval } });
+    const sub = await currentSubscription(tx, teacher, new Date());
+    let switchedNow = false;
+    if (sub.status === "DUE" && sub.interval !== interval) {
+      await tx.teacherSubscription.update({ where: { id: sub.id }, data: { interval, amount: PLANS[interval].price, periodEnd: periodEnd(sub.periodStart, interval) } });
+      switchedNow = true;
+    }
+    await audit(tx, actor, { action: "teacher.plan", entityType: "teacher", entityId: t.id, summary: `${t.displayName} chose the ${PLANS[interval].label.toLowerCase()} plan${switchedNow ? "" : " (from next renewal)"}`, after: { interval } });
+    return { switchedNow };
   });
 }
 
@@ -187,7 +225,7 @@ export async function upsertPost(actor: Actor, id: string | null, raw: unknown) 
         data: { ...data, teacherId: t.id, teacherUserId: t.userId, price: MARKET.classPrice, status: i.publish ? "PUBLISHED" : "DRAFT", publishedAt: i.publish ? new Date() : null },
       });
     }
-    await audit(tx, actor, { orgId: null, action: id ? "post.update" : "post.create", entityType: "market_post", entityId: post.id, summary: `${t.displayName}: ${id ? "updated" : "created"} "${post.title}"` });
+    await audit(tx, actor, { action: id ? "post.update" : "post.create", entityType: "market_post", entityId: post.id, summary: `${t.displayName}: ${id ? "updated" : "created"} "${post.title}"` });
     return post;
   });
 }
@@ -217,7 +255,7 @@ export async function openChat(actor: Actor, postId: string) {
     if (existing) return { chat: existing, created: false };
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"quota:" + post.teacherId}))`;
     const sub = await currentSubscription(tx, post.teacher, new Date());
-    const used = await tx.postChat.count({ where: { subscriptionId: sub.id, countsTowardQuota: true } });
+    const used = await chatsUsed(tx, sub);
     const ai = post.teacher.status === "ACTIVE" && subscriptionActive(sub) && used < sub.chatQuota;
     let chat;
     try {
@@ -237,7 +275,7 @@ export async function openChat(actor: Actor, postId: string) {
     });
     const student = await tx.user.findUniqueOrThrow({ where: { id: studentUserId } });
     await notify(tx, {
-      orgId: null, templateKey: "staff.assigned", channels: ["IN_APP"], dedupeKey: `market-chat:${chat.id}`,
+      templateKey: "message", channels: ["IN_APP"], dedupeKey: `market-chat:${chat.id}`,
       vars: { title: `New chat on "${post.title}"`, message: `${student.name} opened a chat about your class.` },
       recipients: [{ type: "USER", key: post.teacherUserId, name: post.teacher.displayName, userId: post.teacherUserId }],
       related: { type: "post_chat", id: chat.id },
@@ -323,7 +361,7 @@ export async function sendTeacherMessage(actor: Actor, chatId: string, raw: unkn
     const now = new Date();
     await tx.postChat.update({ where: { id: chatId }, data: { lastMessageAt: now, teacherReadAt: now } });
     await notify(tx, {
-      orgId: null, templateKey: "staff.assigned", channels: ["IN_APP"], dedupeKey: `market-reply:${chatId}:${Date.now()}`,
+      templateKey: "message", channels: ["IN_APP"], dedupeKey: `market-reply:${chatId}:${Date.now()}`,
       vars: { title: `${chat.post.teacher.displayName} replied`, message: `New reply about "${chat.post.title}".` },
       recipients: [{ type: "USER", key: chat.studentUserId, name: "Student", userId: chat.studentUserId }],
       related: { type: "post_chat", id: chatId },
@@ -357,7 +395,7 @@ export async function joinPost(actor: Actor, postId: string) {
     const e = await tx.postEnrollment.create({
       data: { postId, teacherId: post.teacherId, teacherUserId: post.teacherUserId, studentUserId, price: post.price, platformShare, teacherShare: post.price - platformShare, status: "DUE" },
     });
-    await audit(tx, actor, { orgId: null, action: "post.join", entityType: "post_enrollment", entityId: e.id, summary: `Joined "${post.title}" — ${formatMoney(post.price)} due` });
+    await audit(tx, actor, { action: "post.join", entityType: "post_enrollment", entityId: e.id, summary: `Joined "${post.title}" — ${formatMoney(post.price)} due` });
     return { enrollment: e, created: true };
   });
 }
@@ -373,7 +411,7 @@ export async function setEnrollmentStatus(actor: Actor, id: string, status: "DUE
     const e = await tx.postEnrollment.findUnique({ where: { id }, include: { post: true } });
     if (!e) throw notFound("Charge");
     await tx.postEnrollment.update({ where: { id }, data: { status, paidAt: status === "PAID" ? new Date() : status === "DUE" ? null : e.paidAt, markedById: actor.userId } });
-    await audit(tx, actor, { orgId: null, action: "market.charge.status", entityType: "post_enrollment", entityId: id, summary: `Class fee for "${e.post.title}": ${e.status} → ${status}`, before: { status: e.status }, after: { status } });
+    await audit(tx, actor, { action: "market.charge.status", entityType: "post_enrollment", entityId: id, summary: `Class fee for "${e.post.title}": ${e.status} → ${status}`, before: { status: e.status }, after: { status } });
   });
 }
 
@@ -383,7 +421,8 @@ export async function setSubscriptionStatus(actor: Actor, id: string, status: "D
     const s = await tx.teacherSubscription.findUnique({ where: { id }, include: { teacher: true } });
     if (!s) throw notFound("Subscription");
     await tx.teacherSubscription.update({ where: { id }, data: { status, paidAt: status === "PAID" ? new Date() : null, markedById: actor.userId } });
-    await audit(tx, actor, { orgId: null, action: "market.subscription.status", entityType: "teacher_subscription", entityId: id, summary: `${s.teacher.displayName} subscription: ${s.status} → ${status}`, before: { status: s.status }, after: { status } });
+    await syncAffiliateCommission(tx, id);
+    await audit(tx, actor, { action: "market.subscription.status", entityType: "teacher_subscription", entityId: id, summary: `${s.teacher.displayName} subscription: ${s.status} → ${status}`, before: { status: s.status }, after: { status } });
   });
 }
 
@@ -416,7 +455,7 @@ export async function recordPayout(actor: Actor, teacherId: string, raw: unknown
     const bal = await teacherBalance(tx, teacherId);
     if (amount > bal.balance) throw badRequest(`Payout exceeds the teacher's balance of ${formatMoney(bal.balance)}`, { amount: "Too high" });
     const p = await tx.teacherPayout.create({ data: { teacherId, teacherUserId: t.userId, amount, method: i.method || null, reference: i.reference || null, note: i.note || null, recordedById: actor.userId } });
-    await audit(tx, actor, { orgId: null, action: "market.payout", entityType: "teacher_payout", entityId: p.id, summary: `Paid ${formatMoney(amount)} to ${t.displayName}` });
+    await audit(tx, actor, { action: "market.payout", entityType: "teacher_payout", entityId: p.id, summary: `Paid ${formatMoney(amount)} to ${t.displayName}` });
     return p;
   });
 }
@@ -426,7 +465,7 @@ export async function setTeacherStatus(actor: Actor, teacherId: string, status: 
   return asPlatform(async (tx) => {
     const t = await tx.teacherProfile.update({ where: { id: teacherId }, data: { status } });
     if (status === "SUSPENDED") await tx.marketPost.updateMany({ where: { teacherId, status: "PUBLISHED" }, data: { status: "ARCHIVED" } });
-    await audit(tx, actor, { orgId: null, action: "market.teacher.status", entityType: "teacher", entityId: teacherId, summary: `${t.displayName} → ${status}` });
+    await audit(tx, actor, { action: "market.teacher.status", entityType: "teacher", entityId: teacherId, summary: `${t.displayName} → ${status}` });
   });
 }
 

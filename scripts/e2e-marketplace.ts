@@ -5,6 +5,7 @@ import { asPlatform, prisma, withScope } from "../src/server/db";
 import type { Actor } from "../src/server/context";
 import * as M from "../src/server/marketplace/service";
 import { setAssistantForTests, type AssistantInput } from "../src/server/marketplace/ai";
+import * as AF from "../src/server/affiliates/service";
 
 let passed = 0, failed = 0;
 async function step(name: string, fn: () => Promise<void>) {
@@ -165,6 +166,96 @@ async function main() {
     const next = await M.quotaFor(teacher.teacher.id);
     ok(next.sub.id !== q.sub.id && next.sub.status === "DUE" && next.used === 0, "fresh period, quota reset");
     ok(next.sub.periodStart <= new Date() && next.sub.periodEnd > new Date(), "covers today");
+  });
+
+  await step("Yearly plan: ₹2,000 for 12 months, 200 AI chats every month", async () => {
+    const y = await M.registerTeacher({ name: `Yash Yearly ${k}`, email: `yash-${k}@realschool.test`, password: "Password1", plan: "YEARLY" }, { ip: ip() });
+    const q = await M.quotaFor(y.teacher.id);
+    eq(q.sub.interval, "YEARLY"); eq(q.sub.amount, 200000, "₹2,000"); eq(q.sub.chatQuota, 200);
+    const months = Math.round((q.sub.periodEnd.getTime() - q.sub.periodStart.getTime()) / (30.4 * 86_400_000));
+    eq(months, 12, "12-month period");
+    const p = await M.upsertPost(actor(y.user), null, { title: "Yearly class", body: "A class for checking the yearly quota window.", publish: true });
+    const c = await M.openChat(actor(s2), p.id);
+    eq((await M.quotaFor(y.teacher.id)).used, 1, "chat counted this month");
+    // 40 days into the year: last month's chat no longer counts, a fresh 200 is available
+    const back = (d: number) => new Date(Date.now() - d * 86_400_000);
+    await asPlatform(async (tx) => {
+      await tx.teacherSubscription.update({ where: { id: q.sub.id }, data: { periodStart: back(40), periodEnd: new Date(back(40).getTime() + 365 * 86_400_000) } });
+      await tx.postChat.update({ where: { id: c.chat.id }, data: { createdAt: back(35) } });
+    });
+    const q2 = await M.quotaFor(y.teacher.id);
+    eq(q2.sub.id, q.sub.id, "same yearly period"); eq(q2.used, 0, "new month, quota reset"); eq(q2.remaining, 200);
+    ok(q2.resetsAt > new Date() && q2.resetsAt < new Date(Date.now() + 32 * 86_400_000), "resets within a month");
+  });
+
+  await step("Teacher switches plan: unpaid period switches now, paid period at renewal", async () => {
+    const r1 = await M.setBillingInterval(actor(teacher.user), "YEARLY");
+    let q = await M.quotaFor(teacher.teacher.id);
+    ok(r1.switchedNow, "switched now"); eq(q.sub.interval, "YEARLY"); eq(q.sub.amount, 200000);
+    await M.setSubscriptionStatus(actor(admin, true), q.sub.id, "PAID");
+    const r2 = await M.setBillingInterval(actor(teacher.user), "MONTHLY");
+    q = await M.quotaFor(teacher.teacher.id);
+    ok(!r2.switchedNow, "paid period kept"); eq(q.sub.interval, "YEARLY");
+    eq((await M.teacherForUser(teacher.user.id))!.billingInterval, "MONTHLY", "monthly from next renewal");
+  });
+
+  let affUser!: { id: string; name: string }, aff!: Awaited<ReturnType<typeof AF.applyAffiliate>>;
+  await step("Affiliate applies; the link doesn't work until Super Admin approves", async () => {
+    const u = await M.registerLearner({ name: `Ari Affiliate ${k}`, email: `ari-${k}@realschool.test`, password: "Password1" }, { ip: ip() });
+    affUser = u.user;
+    await rejects(AF.applyAffiliate(actor(affUser), { pitch: "hi", payoutDetails: "x@upi" }), /how you'll find teachers/, "pitch required");
+    aff = await AF.applyAffiliate(actor(affUser), { pitch: "I know lots of tutors in my city.", payoutDetails: "ari@upi" });
+    eq(aff.status, "PENDING"); ok(/^[a-z0-9]{8}$/.test(aff.code), "referral code");
+    const early = await M.registerTeacher({ name: `Early ${k}`, email: `early-${k}@realschool.test`, password: "Password1" }, { ip: ip(), ref: aff.code });
+    eq(early.teacher.affiliateId, null, "pending affiliate earns nothing");
+    await rejects(AF.setAffiliateStatus(actor(affUser), aff.id, "APPROVED"), /Super Admin/, "can't approve self");
+    await AF.setAffiliateStatus(actor(admin, true), aff.id, "APPROVED");
+    const note = await withScope({ userId: affUser.id }, (tx) => tx.notification.count({ where: { recipientUserId: affUser.id, relatedId: aff.id } }));
+    ok(note >= 1, "affiliate notified");
+  });
+
+  let referred!: Awaited<ReturnType<typeof M.registerTeacher>>;
+  await step("Approved link attributes a new teacher; 20% commission when their subscription is paid", async () => {
+    referred = await M.registerTeacher({ name: `Ref Teacher ${k}`, email: `ref-${k}@realschool.test`, password: "Password1" }, { ip: ip(), ref: aff.code.toUpperCase() });
+    eq(referred.teacher.affiliateId, aff.id, "attributed"); ok(referred.teacher.referredAt, "referral date");
+    const q = await M.quotaFor(referred.teacher.id);
+    await M.setSubscriptionStatus(actor(admin, true), q.sub.id, "PAID");
+    let bal = await asPlatform((tx) => AF.affiliateBalance(tx, aff.id));
+    eq(bal.earned, 4000, "20% of ₹200");
+    await M.setSubscriptionStatus(actor(admin, true), q.sub.id, "PAID");
+    eq((await asPlatform((tx) => AF.affiliateBalance(tx, aff.id))).earned, 4000, "idempotent");
+    await M.setSubscriptionStatus(actor(admin, true), q.sub.id, "DUE");
+    eq((await asPlatform((tx) => AF.affiliateBalance(tx, aff.id))).earned, 0, "reversed when unpaid");
+    await M.setSubscriptionStatus(actor(admin, true), q.sub.id, "PAID");
+    await rejects(AF.recordAffiliatePayout(actor(admin, true), aff.id, { amount: 50 }), /more than/, "over balance");
+    await AF.recordAffiliatePayout(actor(admin, true), aff.id, { amount: 25, method: "UPI" });
+    bal = await asPlatform((tx) => AF.affiliateBalance(tx, aff.id));
+    eq(bal.balance, 1500, "₹40 − ₹25");
+  });
+
+  await step("Commission only for 12 months, only while approved, never for self-referral", async () => {
+    // a period starting 13 months after the referral earns nothing
+    await asPlatform((tx) => tx.teacherProfile.update({ where: { id: referred.teacher.id }, data: { referredAt: new Date(Date.now() - 400 * 86_400_000) } }));
+    const q = await M.quotaFor(referred.teacher.id);
+    await M.setSubscriptionStatus(actor(admin, true), q.sub.id, "DUE");
+    await M.setSubscriptionStatus(actor(admin, true), q.sub.id, "PAID");
+    eq((await asPlatform((tx) => AF.affiliateBalance(tx, aff.id))).earned, 0, "outside 12-month window");
+    await asPlatform((tx) => tx.teacherProfile.update({ where: { id: referred.teacher.id }, data: { referredAt: new Date() } }));
+    await AF.setAffiliateStatus(actor(admin, true), aff.id, "SUSPENDED");
+    await M.setSubscriptionStatus(actor(admin, true), q.sub.id, "DUE");
+    await M.setSubscriptionStatus(actor(admin, true), q.sub.id, "PAID");
+    eq((await asPlatform((tx) => AF.affiliateBalance(tx, aff.id))).earned, 0, "suspended affiliate earns nothing");
+    await AF.setAffiliateStatus(actor(admin, true), aff.id, "APPROVED");
+    const self = await M.becomeTeacher(actor(affUser), aff.code);
+    eq(self.affiliateId, null, "no self-referral");
+  });
+
+  await step("SECURITY: affiliate data is private to its owner", async () => {
+    eq(await withScope({ userId: s1.id }, (tx) => tx.affiliate.count({ where: { id: aff.id } })), 0, "others can't see the affiliate");
+    eq(await withScope({ userId: s1.id }, (tx) => tx.affiliatePayout.count({ where: { affiliateId: aff.id } })), 0, "others can't see payouts");
+    eq(await withScope({ userId: affUser.id }, (tx) => tx.affiliatePayout.count({ where: { affiliateId: aff.id } })), 1, "owner sees own payouts");
+    await rejects(withScope({ userId: affUser.id }, (tx) => tx.affiliate.update({ where: { id: aff.id }, data: { status: "APPROVED" } })), /./, "owner can't change status directly");
+    await rejects(withScope({ userId: affUser.id }, (tx) => tx.affiliateCommission.create({ data: { affiliateId: aff.id, affiliateUserId: affUser.id, teacherId: referred.teacher.id, subscriptionId: referred.teacher.id, baseAmount: 1, rateBps: 1, amount: 1 } })), /row-level security|violates/, "can't mint commission");
   });
 
   await step("Suspending a teacher hides their posts", async () => {

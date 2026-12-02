@@ -6,8 +6,8 @@ import { Providers } from "@/components/app/providers";
 const inter = Inter({ subsets: ["latin"], variable: "--font-sans", display: "swap" });
 
 export const metadata: Metadata = {
-  title: { default: "Batchwise — run your academy", template: "%s · Batchwise" },
-  description: "Multi-tenant platform for coaching institutes, academies and studios that teach in batches.",
+  title: { default: "Batchwise — teach, learn and earn", template: "%s · Batchwise" },
+  description: "A marketplace where independent teachers post classes, an AI assistant answers student questions, and affiliates earn for referrals.",
 };
 export const viewport: Viewport = { themeColor: "#4f46e5" };
 

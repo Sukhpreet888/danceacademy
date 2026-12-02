@@ -10,8 +10,7 @@ async function handle(req: Request) {
   const secret = process.env.CRON_SECRET;
   const got = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
   if (!secret || !got || !safeEqual(got, secret)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const maintenance = new URL(req.url).searchParams.get("maintenance") === "1" || new Date().getUTCMinutes() < 5;
-  return NextResponse.json(await runTick({ maintenance }));
+  return NextResponse.json(await runTick());
 }
 export const GET = handle;
 export const POST = handle;

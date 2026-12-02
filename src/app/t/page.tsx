@@ -29,12 +29,12 @@ export default async function TeacherHome() {
       )}
       {!quota.active && (
         <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
-          Your {formatMoney(sub.amount)} subscription for this month is unpaid and the grace period has ended, so new chats are teacher-only (no assistant). Pay the platform to switch the assistant back on.
+          Your {formatMoney(sub.amount)} {sub.interval === "YEARLY" ? "yearly" : "monthly"} subscription is unpaid and the grace period has ended, so new chats are teacher-only (no assistant). Pay the platform to switch the assistant back on.
         </div>
       )}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <StatCard label="AI chats this month" value={`${quota.used} / ${sub.chatQuota}`} hint={`${quota.remaining} left · renews ${fmtDate(sub.periodEnd)}`} icon={<MessagesSquare />} href="/t/chats" tone={quota.remaining === 0 ? "red" : quota.remaining < 20 ? "amber" : "default"} />
-        <StatCard label="Subscription" value={<StatusBadge status={sub.status} />} hint={`${formatMoney(sub.amount)} for ${fmtDate(sub.periodStart, undefined, "d MMM")} – ${fmtDate(sub.periodEnd, undefined, "d MMM")}`} href="/t/earnings" />
+        <StatCard label="AI chats this month" value={`${quota.used} / ${sub.chatQuota}`} hint={`${quota.remaining} left · resets ${fmtDate(quota.resetsAt)}`} icon={<MessagesSquare />} href="/t/chats" tone={quota.remaining === 0 ? "red" : quota.remaining < 20 ? "amber" : "default"} />
+        <StatCard label="Subscription" value={<StatusBadge status={sub.status} />} hint={`${sub.interval === "YEARLY" ? "Yearly" : "Monthly"} · ${formatMoney(sub.amount)} for ${fmtDate(sub.periodStart, undefined, "d MMM")} – ${fmtDate(sub.periodEnd, undefined, "d MMM yy")}`} href="/t/earnings" />
         <StatCard label="Available balance" value={formatMoney(balance.balance)} hint={`${formatMoney(balance.pending)} pending from unpaid fees`} icon={<Wallet />} tone="green" href="/t/earnings" />
         <StatCard label="Students joined" value={students} hint={`${posts} live class${posts === 1 ? "" : "es"}`} icon={<Users />} />
       </div>

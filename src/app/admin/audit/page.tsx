@@ -14,32 +14,27 @@ export default async function AuditPage({ searchParams }: { searchParams: SP }) 
   const sp = await searchParams;
   const page = Math.max(1, Number(sp.page ?? 1));
   const where: Prisma.AuditLogWhereInput = {
-    ...(sp.org ? { organisationId: sp.org } : {}),
-    ...(sp.kind === "support" ? { supportMode: true } : sp.kind === "platform" ? { organisationId: null } : sp.kind ? { action: { startsWith: sp.kind } } : {}),
+    ...(sp.kind ? { action: { startsWith: sp.kind } } : {}),
     ...(sp.q ? { OR: [{ summary: { contains: sp.q, mode: "insensitive" } }, { actorName: { contains: sp.q, mode: "insensitive" } }, { action: { contains: sp.q } }] } : {}),
   };
-  const [rows, total, orgs] = await asPlatform((tx) => Promise.all([
+  const [rows, total] = await asPlatform((tx) => Promise.all([
     tx.auditLog.findMany({ where, orderBy: { createdAt: "desc" }, skip: (page - 1) * 50, take: 50 }),
     tx.auditLog.count({ where }),
-    tx.organisation.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
   ]));
-  const orgName = new Map(orgs.map((o) => [o.id, o.name]));
   return (
     <>
       <PageHeader title="Audit logs" description="Append-only record of sensitive actions across the platform." />
       <Card>
         <Toolbar>
           <SearchInput placeholder="Search…" />
-          <FilterSelect param="org" placeholder="All organisations" options={orgs.map((o) => ({ value: o.id, label: o.name }))} />
-          <FilterSelect param="kind" placeholder="All actions" options={[{ value: "support", label: "Support access" }, { value: "platform", label: "Platform-level" }, { value: "auth.", label: "Sign-ins & passwords" }, { value: "payment.", label: "Payments" }, { value: "session.", label: "Class changes" }, { value: "organisation.", label: "Organisation changes" }]} />
+          <FilterSelect param="kind" placeholder="All actions" options={[{ value: "auth.", label: "Sign-ins & passwords" }, { value: "teacher.", label: "Teacher sign-ups" }, { value: "post.", label: "Class posts" }, { value: "market.", label: "Charges & payouts" }, { value: "affiliate.", label: "Affiliates" }, { value: "platform.", label: "Platform settings" }]} />
         </Toolbar>
         {rows.length === 0 ? <EmptyState title="No entries" /> : (
           <Table>
-            <THead><TR><TH>When</TH><TH>Organisation</TH><TH>Actor</TH><TH>Action</TH><TH>Summary</TH><TH>IP</TH></TR></THead>
+            <THead><TR><TH>When</TH><TH>Actor</TH><TH>Action</TH><TH>Summary</TH><TH>IP</TH></TR></THead>
             <TBody>{rows.map((a) => (
               <TR key={a.id}>
                 <TD className="whitespace-nowrap text-xs">{fmtDateTime(a.createdAt)}</TD>
-                <TD className="text-xs">{a.organisationId ? orgName.get(a.organisationId) ?? "—" : <Badge>Platform</Badge>}</TD>
                 <TD className="text-xs">{a.actorName}{a.supportMode && <Badge tone="amber" className="ml-1">Support</Badge>}</TD>
                 <TD className="font-mono text-[11px]">{a.action}</TD>
                 <TD className="max-w-md text-xs">{a.summary}</TD>
