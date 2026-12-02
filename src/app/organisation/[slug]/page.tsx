@@ -37,6 +37,7 @@ export default async function OrgPublicPage({ params }: { params: Promise<{ slug
           {org.tagline && <p className="mt-5 max-w-2xl text-lg text-white/90">{org.tagline}</p>}
           <div className="mt-6 flex flex-wrap gap-3">
             {org.demoEnabled && <Button asChild size="lg" className="bg-white text-indigo-700 hover:bg-white/90"><Link href={`/demo/${org.slug}`}>Book a free demo class</Link></Button>}
+            <Button asChild size="lg" variant="outline" className="border-white/40 bg-transparent text-white hover:bg-white/10"><Link href={`/login/${org.slug}`}>Student login</Link></Button>
             {org.phone && <Button asChild size="lg" variant="outline" className="border-white/40 bg-transparent text-white hover:bg-white/10"><a href={`tel:${org.phone}`}><Phone /> Call us</a></Button>}
           </div>
           <div className="mt-5 flex flex-wrap gap-2 text-xs">

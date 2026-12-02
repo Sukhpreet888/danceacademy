@@ -84,35 +84,11 @@ export async function deleteStudentAction(slug: string, id: string) {
 export async function enrolStudentAction(slug: string, input: In) {
   return run(async () => {
     const r = await stu.enrolStudent(await actionOrgCtx(slug), input);
-    // Credentials are returned once so staff can hand them over; the password is never stored in plain text.
-    return { id: r.enrolment.id, credentials: r.credentials };
+    return { id: r.enrolment.id };
   }, "Student enrolled — invoices generated");
 }
 export async function setEnrolmentStatusAction(slug: string, id: string, status: "ACTIVE" | "ON_HOLD" | "COMPLETED" | "DROPPED" | "CANCELLED") {
   return run(async () => stu.setEnrolmentStatus(await actionOrgCtx(slug), id, status), "Enrolment updated");
-}
-export async function createStudentLoginAction(slug: string, studentId: string, input: Record<string, unknown>) {
-  return run(async () => stu.createStudentLogin(await actionOrgCtx(slug), studentId, input), "Portal login created");
-}
-export async function setStudentPasswordAction(slug: string, studentId: string, input: Record<string, unknown>) {
-  return run(async () => stu.setStudentPassword(await actionOrgCtx(slug), studentId, input), "Password updated");
-}
-export async function updateStudentLoginAction(slug: string, studentId: string, input: Record<string, unknown>) {
-  return run(async () => stu.updateStudentLogin(await actionOrgCtx(slug), studentId, input), "Login details saved");
-}
-export async function viewStudentPasswordAction(slug: string, studentId: string) {
-  return run(async () => stu.viewStudentPassword(await actionOrgCtx(slug), studentId));
-}
-/** Edit student details and, in the same save, their portal login. */
-export async function updateStudentWithLoginAction(slug: string, studentId: string, input: Record<string, unknown>) {
-  return run(async () => {
-    const ctx = await actionOrgCtx(slug);
-    stu.studentLoginSchema.parse(input);
-    // Login first: it's the part most likely to be refused (email in use, shared login).
-    const r = input.loginEmail || input.newPassword ? await stu.updateStudentLogin(ctx, studentId, input) : { creds: null };
-    await stu.updateStudent(ctx, studentId, input);
-    return { creds: r.creds };
-  }, "Student updated");
 }
 export async function inviteStudentPortalAction(slug: string, studentId: string) {
   return run(async () => stu.inviteStudentToPortal(await actionOrgCtx(slug), studentId), "Portal invitation sent");

@@ -5,7 +5,6 @@ import { Plus, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { FormDialog, type Field, type Values } from "@/components/app/form";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import * as A from "@/server/actions/org";
 import { PERMISSIONS } from "@/lib/permissions";
 
@@ -104,58 +103,14 @@ export function ScheduleDialog({ slug, batchId, scheduleId, initial, staff, trig
   );
 }
 
-export interface StudentLoginInfo { hasLogin: boolean; loginEmail: string | null; canManage: boolean }
-
-function loginFields(login: StudentLoginInfo, withSection: boolean): Field[] {
-  return [
-    ...(withSection ? [{ name: "_login", label: "Portal login", type: "section" as const }] : []),
-    { name: "loginEmail", label: "Login email", type: "email", placeholder: login.hasLogin ? undefined : "Enter an email to create a login" },
-    { name: "newPassword", label: login.hasLogin ? "New password" : "Password", type: "text", placeholder: login.hasLogin ? "Leave blank to keep the current one" : "Leave blank to generate one", help: "At least 8 characters with a letter and a number." },
-    { name: "emailLogin", label: "Email the login details to the student", type: "switch", span: 2, when: (v) => !!v.newPassword || (!login.hasLogin && !!v.loginEmail) },
-  ];
-}
-
-/** Shows the student's current (staff-set) password on demand. Each reveal is audited. */
-export function PasswordReveal({ slug, studentId }: { slug: string; studentId: string }) {
-  const [state, setState] = useState<{ password: string | null; reason: string | null } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const msg: Record<string, string> = {
-    NOT_STORED: "Not available. The student set this password themselves, or it was set before passwords could be viewed. Set a new one below to make it viewable.",
-    NOT_CONFIGURED: "Viewing passwords isn't switched on for this site (STUDENT_PASSWORD_KEY is missing).",
-    NO_LOGIN: "This student has no portal login yet.",
-  };
-  return (
-    <div className="col-span-2 flex flex-wrap items-center gap-3 rounded-md border bg-muted/40 px-3 py-2 text-sm">
-      <span className="text-muted-foreground">Current password:</span>
-      {state?.password ? <span className="font-mono font-semibold">{state.password}</span> : state ? <span className="text-xs text-muted-foreground">{msg[state.reason ?? ""] ?? "Not available."}</span> : <span className="font-mono tracking-widest">••••••••</span>}
-      {state?.password ? (
-        <>
-          <Button type="button" variant="ghost" size="sm" onClick={() => { void navigator.clipboard.writeText(state.password!); toast.success("Password copied"); }}>Copy</Button>
-          <Button type="button" variant="ghost" size="sm" onClick={() => setState(null)}>Hide</Button>
-        </>
-      ) : !state && (
-        <Button type="button" variant="outline" size="sm" loading={busy} onClick={async () => {
-          setBusy(true);
-          const r = await A.viewStudentPasswordAction(slug, studentId);
-          setBusy(false);
-          if (r.ok && r.data) setState(r.data); else if (!r.ok) toast.error(r.error);
-        }}>Show password</Button>
-      )}
-    </div>
-  );
-}
-
-export function StudentDialog({ slug, id, initial, trigger, login }: { slug: string; id?: string; initial?: Values; trigger?: React.ReactNode; login?: StudentLoginInfo }) {
+export function StudentDialog({ slug, id, initial, trigger }: { slug: string; id?: string; initial?: Values; trigger?: React.ReactNode }) {
   const router = useRouter();
-  const [creds, setCreds] = useState<Credentials | null>(null);
-  const withLogin = !!(id && login?.canManage);
   return (
-    <>
     <FormDialog
       title={id ? "Edit student" : "Register student"}
       trigger={trigger ?? btn(id ? "Edit" : "Add student", !!id)}
       wide
-      initial={{ ...(initial ?? {}), ...(withLogin ? { loginEmail: login!.loginEmail ?? "", newPassword: "", emailLogin: false } : {}) }}
+      initial={initial}
       fields={[
         { name: "fullName", label: "Full name", required: true },
         { name: "dateOfBirth", label: "Date of birth", type: "date" },
@@ -173,34 +128,23 @@ export function StudentDialog({ slug, id, initial, trigger, login }: { slug: str
         { name: "guardianPhone", label: "Phone", type: "tel" },
         { name: "guardianEmail", label: "Email", type: "email" },
         { name: "notes", label: "Internal notes", type: "textarea" },
-        ...(withLogin ? loginFields(login!, true) : []),
       ]}
-      action={(v) => (id ? (withLogin ? A.updateStudentWithLoginAction(slug, id, v) : A.updateStudentAction(slug, id, v)) : A.createStudentAction(slug, v))}
+      action={(v) => (id ? A.updateStudentAction(slug, id, v) : A.createStudentAction(slug, v))}
       onDone={(d) => {
-        const x = d as { id?: string; creds?: Credentials | null } | undefined;
+        const x = d as { id?: string } | undefined;
         if (!id && x?.id) router.push(`/o/${slug}/students/${x.id}`);
-        if (x?.creds) setCreds(x.creds);
       }}
-      after={withLogin && login!.hasLogin ? <PasswordReveal slug={slug} studentId={id!} /> : undefined}
     />
-    {creds && <CredentialsDialog creds={creds} title="Login details saved" onClose={() => setCreds(null)} />}
-    </>
   );
 }
 
 export interface BatchOpt { value: string; label: string; fee: number; feePlan?: { type: string; instalmentCount: number; registrationFee: number } | null; startDate: string }
 
 export interface StudentOpt { value: string; label: string; email?: string | null; hasLogin?: boolean }
-export interface Credentials { email: string; password: string; name: string; generated: boolean; emailDelivery?: "sent" | "not_configured" | "off" | "blocked" }
 
-export function EnrolDialog({ slug, studentId, studentInfo, students, batches, trigger, demoId, title, open, onOpenChange }: { slug: string; studentId?: string; studentInfo?: { email?: string | null; hasLogin?: boolean }; students?: StudentOpt[]; batches: BatchOpt[]; trigger?: React.ReactNode; demoId?: string; title?: string; open?: boolean; onOpenChange?: (o: boolean) => void }) {
+export function EnrolDialog({ slug, studentId, students, batches, trigger, demoId, title, open, onOpenChange }: { slug: string; studentId?: string; students?: StudentOpt[]; batches: BatchOpt[]; trigger?: React.ReactNode; demoId?: string; title?: string; open?: boolean; onOpenChange?: (o: boolean) => void }) {
   const [custom, setCustom] = useState<{ dueDate: string; amount: string }[]>([{ dueDate: "", amount: "" }, { dueDate: "", amount: "" }]);
   const [planType, setPlanType] = useState<string>("");
-  const [creds, setCreds] = useState<Credentials | null>(null);
-  // Portal login can be created for enrolments of existing students (not for demo conversions).
-  const loginOption = !demoId;
-  const pick = (v: Values) => (studentId ? studentInfo : students?.find((x) => x.value === v.studentId));
-  const hasLogin = (v: Values) => !!pick(v)?.hasLogin;
   // A student must be chosen when the dialog isn't opened from a student's profile or a demo booking.
   const needsStudent = !studentId && !demoId;
   const today = new Date().toISOString().slice(0, 10);
@@ -214,10 +158,8 @@ export function EnrolDialog({ slug, studentId, studentInfo, students, batches, t
   const first = batches[0];
   const initial: Values = {
     ...(first ? defaults(first) : {}), ...(needsStudent ? { studentId: "" } : {}),
-    createLogin: false, loginEmail: studentInfo?.email ?? "", loginPassword: "", emailLogin: true,
   };
   return (
-    <>
     <FormDialog
       title={title ?? "Enrol in a batch"}
       description="Fee invoices are generated from the plan. Balances are always computed from recorded payments."
@@ -228,11 +170,6 @@ export function EnrolDialog({ slug, studentId, studentInfo, students, batches, t
       initial={initial}
       onValuesChange={(next, prev) => {
         setPlanType(String(next.planType ?? ""));
-        // Picking a student pre-fills the login email from their profile.
-        if (next.studentId !== prev.studentId && students) {
-          const st = students.find((x) => x.value === next.studentId);
-          next = { ...next, loginEmail: st?.email ?? "", createLogin: st?.hasLogin ? false : next.createLogin };
-        }
         // Changing the batch refills that batch's fee defaults (keeps the chosen student).
         if (prev.batchId !== undefined && next.batchId !== prev.batchId) {
           const b = batches.find((x) => x.value === next.batchId);
@@ -256,19 +193,9 @@ export function EnrolDialog({ slug, studentId, studentInfo, students, batches, t
         { name: "firstDueDate", label: "First due date", type: "date", when: (v) => v.planType !== "CUSTOM" },
         { name: "enrolledOn", label: "Enrolment date", type: "date" },
         { name: "sendWelcome", label: "Notify student", type: "switch", placeholder: "Send enrolment confirmation" },
-        ...(loginOption ? [
-          { name: "_login", label: "Student portal login", type: "section" as const },
-          { name: "_hasLogin", label: "✓ This student already has a portal login — they sign in with their existing email and password.", type: "note" as const, when: (v: Values) => hasLogin(v) },
-          { name: "createLogin", label: "Login credentials", type: "switch" as const, placeholder: "Create login so the student can sign in to the portal", span: 2 as const, when: (v: Values) => !hasLogin(v) && (!needsStudent || !!v.studentId) },
-          { name: "loginEmail", label: "Login email", type: "email" as const, required: true, when: (v: Values) => !!v.createLogin && !hasLogin(v) },
-          { name: "loginPassword", label: "Password", type: "text" as const, placeholder: "Leave blank to auto-generate", help: "At least 8 characters with a letter and a number. Shown once after saving.", when: (v: Values) => !!v.createLogin && !hasLogin(v) },
-          { name: "emailLogin", label: "Send by email", type: "switch" as const, placeholder: "Email the login details to the student", span: 2 as const, when: (v: Values) => !!v.createLogin && !hasLogin(v) },
-        ] : []),
       ]}
-      onDone={(d) => { const c = (d as { credentials?: Credentials | null } | undefined)?.credentials; if (c) setCreds(c); }}
       action={async (v) => {
         if (needsStudent && !v.studentId) return { ok: false as const, error: "Choose the student to enrol.", fieldErrors: { studentId: "Required" } };
-        if (v.createLogin && !hasLogin(v) && !String(v.loginEmail ?? "").trim()) return { ok: false as const, error: "Enter an email for the student's login.", fieldErrors: { loginEmail: "Required" } };
         const payload = {
           ...v, studentId: studentId ?? v.studentId,
           custom: v.planType === "CUSTOM" ? custom.filter((c) => c.dueDate && c.amount).map((c) => ({ dueDate: c.dueDate, amount: Number(c.amount) })) : undefined,
@@ -278,60 +205,6 @@ export function EnrolDialog({ slug, studentId, studentInfo, students, batches, t
     >
       {planType === "CUSTOM" && <CustomInstalments rows={custom} setRows={setCustom} />}
     </FormDialog>
-    {creds && <CredentialsDialog creds={creds} onClose={() => setCreds(null)} />}
-    </>
-  );
-}
-
-/** Shows newly created portal credentials once, with copy-to-clipboard. */
-/** "Login & password" dialog: view the current password, change login email/password, or create a login. */
-export function StudentLoginActions({ slug, studentId, hasLogin, email, loginEmail }: { slug: string; studentId: string; hasLogin: boolean; email: string | null; loginEmail: string | null }) {
-  const [creds, setCreds] = useState<Credentials | null>(null);
-  const info: StudentLoginInfo = { hasLogin, loginEmail, canManage: true };
-  return (
-    <>
-      <FormDialog<{ creds: Credentials | null }>
-        title={hasLogin ? "Login & password" : "Create portal login"}
-        description={hasLogin ? "Change the student's login email or set a new password. A new password signs the student out everywhere." : "The student signs in at the login page with this email and password."}
-        trigger={<Button variant="outline" size="sm">{hasLogin ? "Login & password" : "Create login"}</Button>}
-        initial={{ loginEmail: hasLogin ? loginEmail ?? "" : email ?? "", newPassword: "", emailLogin: !hasLogin }}
-        fields={loginFields(info, false).map((f) => (f.name === "loginEmail" ? { ...f, required: !hasLogin, span: 2 as const } : f.name === "newPassword" ? { ...f, span: 2 as const } : f))}
-        action={(v) => A.updateStudentLoginAction(slug, studentId, v)}
-        submitLabel={hasLogin ? "Save" : "Create login"}
-        onDone={(d) => d?.creds && setCreds(d.creds)}
-      >
-        {hasLogin && <PasswordReveal slug={slug} studentId={studentId} />}
-      </FormDialog>
-      {creds && <CredentialsDialog creds={creds} title={hasLogin ? "Login details saved" : undefined} onClose={() => setCreds(null)} />}
-    </>
-  );
-}
-
-export function CredentialsDialog({ creds, onClose, title }: { creds: Credentials; onClose: () => void; title?: string }) {
-  const loginUrl = typeof window !== "undefined" ? `${window.location.origin}/login` : "/login";
-  const text = `Student portal login for ${creds.name}\nLink: ${loginUrl}\nEmail: ${creds.email}\nPassword: ${creds.password}`;
-  return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{title ?? "Portal login details"}</DialogTitle>
-          <DialogDescription>Share these details with {creds.name}. The password is shown only now — it is stored securely (hashed) and can&apos;t be viewed again.</DialogDescription>
-        </DialogHeader>
-        <dl className="grid gap-3 rounded-lg border bg-muted/40 p-4 text-sm">
-          <div><dt className="text-xs text-muted-foreground">Login link</dt><dd className="break-all font-medium">{loginUrl}</dd></div>
-          <div><dt className="text-xs text-muted-foreground">Email</dt><dd className="break-all font-mono">{creds.email}</dd></div>
-          <div><dt className="text-xs text-muted-foreground">Password{creds.generated ? " (generated)" : ""}</dt><dd className="font-mono text-base font-semibold">{creds.password}</dd></div>
-        </dl>
-        {creds.emailDelivery === "sent" && <p className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-900 dark:bg-emerald-500/10 dark:text-emerald-200">✓ These details have been emailed to {creds.email}.</p>}
-        {creds.emailDelivery === "blocked" && <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">This is a demo email address, so no email was sent. Share these details yourself.</p>}
-        {creds.emailDelivery === "not_configured" && <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">Email delivery isn&apos;t set up yet, so the student was not emailed. Share these details yourself for now.</p>}
-        <p className="text-xs text-muted-foreground">The student can change this password after signing in (Account &amp; security).</p>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => { navigator.clipboard.writeText(text); toast.success("Login details copied"); }}>Copy details</Button>
-          <Button onClick={onClose}>Done</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }
 

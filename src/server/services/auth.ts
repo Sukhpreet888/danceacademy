@@ -74,7 +74,6 @@ export async function resetPassword(token: string, newPassword: string) {
     prisma.passwordResetToken.update({ where: { id: rec.id }, data: { usedAt: new Date() } }),
     prisma.authSession.updateMany({ where: { userId: rec.userId, revokedAt: null }, data: { revokedAt: new Date() } }),
   ]);
-  await forgetStaffViewablePassword(rec.userId);
   await asPlatform((tx) => audit(tx, { userId: rec.userId, name: rec.user.name }, { orgId: null, action: "auth.password_reset", entityType: "user", entityId: rec.userId, summary: "Password reset; all sessions revoked" }));
 }
 
@@ -85,11 +84,6 @@ export async function changePassword(userId: string, current: string, next: stri
   if (!pw.success) throw badRequest(pw.error.issues[0]!.message, { next: pw.error.issues[0]!.message });
   await prisma.user.update({ where: { id: userId }, data: { passwordHash: await hashPassword(next) } });
   await revokeOtherSessions(userId, keepSessionId);
-  await forgetStaffViewablePassword(userId);
   await asPlatform((tx) => audit(tx, { userId, name: user.name }, { orgId: null, action: "auth.password_change", entityType: "user", entityId: userId }));
 }
 
-/** A password the user chose themselves is never viewable by academy staff. */
-async function forgetStaffViewablePassword(userId: string) {
-  await asPlatform((tx) => tx.student.updateMany({ where: { userId, portalPasswordEnc: { not: null } }, data: { portalPasswordEnc: null } }));
-}

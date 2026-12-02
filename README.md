@@ -11,7 +11,7 @@ A **Super Admin** runs a network of **affiliate organisations**. Each organisati
 | Staff | Role-scoped workspace ("My batches", "My students", "My calendar", attendance, demo classes). Instructors see only assigned batches and never see fees |
 | Student portal | Classes, cancellations/reschedules, fees, payment history with PDF receipts, demo bookings, notifications, profile and communication preferences |
 | Teacher marketplace | Independent teacher sign-up (`/signup/teacher`) · class posts on a public marketplace (`/classes`) · per-post student chat answered by a Claude class assistant, with the teacher able to reply or take over · ₹200/month teacher subscription for 200 AI chats (7-day grace) · ₹100 per student per class, split ₹30 platform / ₹70 teacher · Super Admin ledger (`/admin/marketplace`): mark subscriptions and fees paid, record payouts, suspend teachers |
-| Public | `/organisation/<slug>` profile page · `/demo/<slug>` booking wizard with live seat availability · organisation self-registration |
+| Public | `/organisation/<slug>` profile page · `/demo/<slug>` booking wizard with live seat availability · organisation self-registration · `/login/<slug>` academy sign-in · `/student-signup` students create their own portal login (verified by the email + phone on file) |
 
 ## Tech stack
 
@@ -74,7 +74,7 @@ In development, email, SMS and WhatsApp use the **log** adapter. Messages are wr
 ## Tests
 
 ```bash
-npm run test:e2e       # 36 business-workflow & security checks against the real DB (through RLS)
+npm run test:e2e       # 35 business-workflow & security checks against the real DB (through RLS)
 ```
 
 ```bash
@@ -107,7 +107,6 @@ All credentials come from environment variables (`.env.example` lists them). No 
 | `SMS_PROVIDER` | `log` \| `twilio` \| `webhook` |
 | `WHATSAPP_PROVIDER` | `log` \| `twilio` \| `meta` \| `webhook` |
 | `ANTHROPIC_API_KEY` | Enables the marketplace class assistant (Claude). Without it, chats go to the teacher only. Optional `ANTHROPIC_MODEL` overrides the model. |
-| `STUDENT_PASSWORD_KEY` | 32+ random characters. Encrypts staff-set student portal passwords so staff can view them. Changing it makes stored passwords unviewable (set a new one). |
 | `STORAGE_PROVIDER` | `local` \| `supabase` (+ `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_STORAGE_BUCKET`) |
 
 ### Deploying on Supabase + Vercel

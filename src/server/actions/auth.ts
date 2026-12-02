@@ -110,3 +110,14 @@ export async function markNotificationsReadAction(ids?: string[]) {
     await withScope({ userId: a.user.id }, (tx) => tx.notification.updateMany({ where: { recipientUserId: a.user.id, channel: "IN_APP", readAt: null, ...(ids ? { id: { in: ids } } : {}) }, data: { readAt: new Date() } }));
   });
 }
+
+export async function studentSignupAction(input: Record<string, unknown>) {
+  return run(async () => {
+    const meta = await getRequestMeta();
+    const { studentSelfSignup } = await import("../services/student-signup");
+    const { email } = await studentSelfSignup(input, meta);
+    const { token } = await authSvc.login(email, String(input.password ?? ""), meta);
+    await setSessionCookie(token);
+    return { to: "/portal" };
+  });
+}

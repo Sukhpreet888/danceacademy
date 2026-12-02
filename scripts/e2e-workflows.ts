@@ -5,7 +5,9 @@ import { buildOrgCtx, type Actor } from "../src/server/context";
 import { createOrganisation, setOrganisationStatus, registerOrganisation } from "../src/server/services/orgs";
 import { upsertService, upsertBatch, assignStaffToBatch } from "../src/server/services/catalogue";
 import { inviteStaff, acceptInvitation } from "../src/server/services/staff";
-import { createStudent, enrolStudent, createStudentLogin, setStudentPassword, updateStudentLogin, viewStudentPassword } from "../src/server/services/students";
+import { createStudent, enrolStudent, deleteStudent } from "../src/server/services/students";
+import { studentSelfSignup } from "../src/server/services/student-signup";
+import { hashPassword } from "../src/server/crypto";
 import { createPublicDemoBooking, confirmDemo, setDemoOutcome, convertDemo, demoSlotsTx, rescheduleDemo } from "../src/server/services/demos";
 import { recordPayment, enrolmentSummary, refundPayment, voidPayment } from "../src/server/services/fees";
 import { cancelSession, rescheduleSession } from "../src/server/services/schedule";
@@ -14,7 +16,7 @@ import { runClassReminders, runFeeReminders } from "../src/server/jobs/reminders
 import { processNotificationQueue } from "../src/server/notify/dispatcher";
 import { setAdapterForTests } from "../src/server/notify/adapters";
 import { addDaysStr, todayStr, dayStr } from "../src/server/tz";
-import { login, changePassword } from "../src/server/services/auth";
+import { login } from "../src/server/services/auth";
 
 let passed = 0, failed = 0;
 async function step(name: string, fn: () => Promise<void>) {
@@ -123,38 +125,13 @@ async function main() {
     eq(st.status, "ACTIVE");
   });
 
-  await step("Enrol with a staff-created portal login (atomic, safe)", async () => {
+  await step("Enrolling never creates a portal login (students sign up themselves)", async () => {
     const s1 = await createStudent(ctx, { fullName: "Lina Login", phone: "+919811177001", email: `lina-${stamp}@example.com` });
-    // weak password → nothing is created (enrolment rolled back too)
-    await rejects(enrolStudent(ctx, { studentId: s1.id, batchId: batchB, planType: "ONE_TIME", totalFee: 14000, createLogin: true, loginPassword: "short" }), /8 characters/, "weak password");
-    eq(await withScope({ orgId }, (tx) => tx.enrolment.count({ where: { studentId: s1.id } })), 0, "no enrolment after failed login");
-    // existing account email → refused, nothing created
-    await rejects(enrolStudent(ctx, { studentId: s1.id, batchId: batchB, planType: "ONE_TIME", totalFee: 14000, createLogin: true, loginEmail: `admin-${stamp}@example.com` }), /already exists/, "existing email");
-    eq(await withScope({ orgId }, (tx) => tx.enrolment.count({ where: { studentId: s1.id } })), 0, "still no enrolment");
-    // generated password, email defaults to the student's
-    const r = await enrolStudent(ctx, { studentId: s1.id, batchId: batchB, planType: "ONE_TIME", totalFee: 14000, createLogin: true });
-    ok(r.credentials && r.credentials.generated && /^[A-Za-z]+-\d{4}-[A-Za-z]+$/.test(r.credentials.password), "generated password returned once");
-    eq(r.credentials!.email, `lina-${stamp}@example.com`);
-    const { user } = await login(r.credentials!.email, r.credentials!.password, { ip: "9.9.9.9" });
-    const linked = await withScope({ userId: user.id }, (tx) => tx.student.findMany({ where: { userId: user.id } }));
-    eq(linked.length, 1, "login sees exactly its own student record");
-    eq(linked[0]!.id, s1.id);
-    // a second login for the same student is refused
-    const s1b = await withScope({ orgId }, (tx) => tx.student.findUniqueOrThrow({ where: { id: s1.id } }));
-    ok(s1b.userId === user.id, "student linked to new user");
-    const audit = await withScope({ orgId }, (tx) => tx.auditLog.findFirst({ where: { action: "student.login_created", entityId: s1.id } }));
-    ok(audit && !JSON.stringify(audit).includes(r.credentials!.password), "audited without the password");
-    // login details are emailed, then the password is scrubbed from the stored outbox copy
-    const mail = await withScope({ orgId }, (tx) => tx.notification.findFirstOrThrow({ where: { templateKey: "student.login_created", relatedId: s1.id } }));
-    eq(mail.channel, "EMAIL"); eq(mail.toAddress, `lina-${stamp}@example.com`);
-    ok(mail.body.includes(r.credentials!.password) && mail.body.includes("/login"), "email carries link + password before sending");
-    eq(await withScope({ orgId }, (tx) => tx.notification.count({ where: { templateKey: "student.login_created", relatedId: s1.id, channel: { not: "EMAIL" } } })), 0, "credentials never sent by SMS/in-app");
-    await asPlatform((tx) => tx.notification.updateMany({ where: { status: "QUEUED", id: { not: mail.id } }, data: { nextAttemptAt: new Date(Date.now() + 3_600_000) } }));
-    await processNotificationQueue(10);
-    await asPlatform((tx) => tx.notification.updateMany({ where: { status: "QUEUED" }, data: { nextAttemptAt: new Date() } }));
-    const sent = await asPlatform((tx) => tx.notification.findUniqueOrThrow({ where: { id: mail.id } }));
-    eq(sent.status, "SENT", "login email delivered");
-    ok(!sent.body.includes(r.credentials!.password) && /Password: •+/.test(sent.body), "password scrubbed from stored copy");
+    const r = await enrolStudent(ctx, { studentId: s1.id, batchId: batchB, planType: "ONE_TIME", totalFee: 14000, createLogin: true, loginPassword: "Dance2026a" });
+    ok(r.enrolment.id && !("credentials" in r), "no credentials returned");
+    const st = await withScope({ orgId }, (tx) => tx.student.findUniqueOrThrow({ where: { id: s1.id } }));
+    eq(st.userId, null, "no login created by staff");
+    eq(await asPlatform((tx) => tx.permission.count({ where: { key: "students.logins" } })), 0, "staff login permission removed");
   });
 
   await step("Duplicate enrolment & over-capacity are prevented", async () => {
@@ -412,54 +389,42 @@ async function main() {
     ok(n > 15, `audit entries recorded (${n})`);
   });
 
-  await step("Instructor creates a portal login and sets a new password for a student in their batch", async () => {
-    const ictx = await buildOrgCtx({ id: orgId }, { userId: instructorUserId, name: "Ines", isSuperAdmin: false });
-    const c = await createStudentLogin(ictx, studentId, { loginPassword: "Dance2026a", emailLogin: false });
-    eq(c.email, `asha-${stamp}@example.com`);
-    const first = await login(c.email, "Dance2026a", { ip: "10.9.0.1" });
-    const r = await setStudentPassword(ictx, studentId, { password: "", emailLogin: false });
-    ok(r.generated && r.password.length >= 8, "generated password");
-    await rejects(login(c.email, "Dance2026a", { ip: "10.9.0.2" }), /Invalid email or password/, "old password rejected");
-    await login(c.email, r.password, { ip: "10.9.0.3" });
-    const old = await asPlatform((tx) => tx.authSession.findFirstOrThrow({ where: { tokenHash: { not: "" }, userId: first.user.id }, orderBy: { createdAt: "asc" } }));
-    ok(old.revokedAt, "existing sessions signed out");
-    await rejects(setStudentPassword(ictx, studentId, { password: "short" }), /8 characters/, "weak password");
+  await step("Student creates their own login with the email + phone on file", async () => {
+    const email = `asha-${stamp}@example.com`;
+    const meta = { ip: "10.9.0.1" };
+    await rejects(studentSelfSignup({ slug: ctx.org.slug, email, phone: "+919800000000", password: "Dance2026a" }, meta), /couldn't find a student/, "wrong phone");
+    await rejects(studentSelfSignup({ slug: ctx.org.slug, email: `nobody-${stamp}@example.com`, phone: "+919811122233", password: "Dance2026a" }, meta), /couldn't find a student/, "wrong email");
+    await rejects(studentSelfSignup({ slug: ctx.org.slug, email, phone: "+919811122233", password: "short" }, meta), /8 characters/, "weak password");
+    // guardian's phone, typed differently, also proves identity
+    const r = await studentSelfSignup({ slug: ctx.org.slug, email: email.toUpperCase(), phone: "98111 22244", password: "Dance2026a" }, meta);
+    eq(r.email, email);
+    const { user } = await login(email, "Dance2026a", { ip: "10.9.0.2" });
+    const linked = await withScope({ userId: user.id }, (tx) => tx.student.findMany({ where: { userId: user.id } }));
+    eq(linked.length, 1, "login sees exactly its own student record"); eq(linked[0]!.id, studentId);
+    const a = await withScope({ orgId }, (tx) => tx.auditLog.findFirst({ where: { action: "student.self_signup", entityId: studentId } }));
+    ok(a && !JSON.stringify(a).includes("Dance2026a"), "audited without the password");
+    await rejects(studentSelfSignup({ slug: ctx.org.slug, email, phone: "+919811122233", password: "Takeover99" }, meta), /already have a login/, "second signup refused");
+    await login(email, "Dance2026a", { ip: "10.9.0.3" });
   });
 
-  await step("Teacher views a staff-set password, edits login email & password; self-chosen passwords stay hidden", async () => {
-    const ictx = await buildOrgCtx({ id: orgId }, { userId: instructorUserId, name: "Ines", isSuperAdmin: false });
-    const v1 = await viewStudentPassword(ictx, studentId);
-    ok(v1.password && v1.password.length >= 8, "staff-set password is viewable");
-    const raw = await asPlatform((tx) => tx.student.findUniqueOrThrow({ where: { id: studentId } }));
-    ok(raw.portalPasswordEnc && !raw.portalPasswordEnc.includes(v1.password!), "stored encrypted, not in plain text");
-    const newEmail = `asha.new-${stamp}@example.com`;
-    const r = await updateStudentLogin(ictx, studentId, { loginEmail: newEmail, newPassword: "Kathak2026", emailLogin: false });
-    eq(r.creds?.email, newEmail, "login email changed");
-    eq((await viewStudentPassword(ictx, studentId)).password, "Kathak2026", "new password viewable");
-    const sess = await login(newEmail, "Kathak2026", { ip: "10.9.0.4" });
-    const noop = await updateStudentLogin(ictx, studentId, { loginEmail: newEmail, newPassword: "" });
-    eq(noop.changed, false, "unchanged fields are a no-op");
-    await changePassword(sess.user.id, "Kathak2026", "MyOwnSecret9", sess.session.id);
-    const v2 = await viewStudentPassword(ictx, studentId);
-    eq(v2.password, null, "student's own password not viewable");
-    eq(v2.reason, "NOT_STORED");
-    const views = await withScope({ orgId }, (tx) => tx.auditLog.count({ where: { action: "student.password_viewed", entityId: studentId } }));
-    ok(views >= 2, "password views are audited");
+  await step("SECURITY: linking an existing account needs that account's password", async () => {
+    const email = `lina-${stamp}@example.com`;
+    const existing = await asPlatform(async (tx) => tx.user.create({ data: { email, name: "Lina", passwordHash: await hashPassword("LinaOwn123") } }));
+    await rejects(studentSelfSignup({ slug: ctx.org.slug, email, phone: "+919811177001", password: "Guess12345" }, { ip: "10.9.1.1" }), /already have a Batchwise account/, "wrong password");
+    let st = await withScope({ orgId }, (tx) => tx.student.findFirstOrThrow({ where: { email } }));
+    eq(st.userId, null, "not linked");
+    await studentSelfSignup({ slug: ctx.org.slug, email, phone: "+91 98111 77001", password: "LinaOwn123" }, { ip: "10.9.1.1" });
+    st = await withScope({ orgId }, (tx) => tx.student.findFirstOrThrow({ where: { email } }));
+    eq(st.userId, existing.id, "linked to the existing account");
   });
 
-  await step("SECURITY: instructors can't manage logins of students outside their batches", async () => {
-    const ictx = await buildOrgCtx({ id: orgId }, { userId: instructorUserId, name: "Ines", isSuperAdmin: false });
-    const lina = await withScope({ orgId }, (tx) => tx.student.findFirstOrThrow({ where: { email: `lina-${stamp}@example.com` } }));
-    await rejects(setStudentPassword(ictx, lina.id, { password: "Another123" }), /not found/i, "other batch");
-    const r = await setStudentPassword(ctx, lina.id, { password: "Another123", emailLogin: false });
-    eq(r.password, "Another123", "admin can");
-  });
-
-  await step("SECURITY: a login also used as staff/elsewhere can't be reset by the academy", async () => {
-    const s = await createStudent(ctx, { fullName: "Staff Shared", phone: "+919811177999" });
-    await asPlatform((tx) => tx.student.update({ where: { id: s.id }, data: { userId: instructorUserId } }));
-    await rejects(setStudentPassword(ctx, s.id, { password: "Takeover123" }), /also used outside/, "staff account");
-    await asPlatform((tx) => tx.student.update({ where: { id: s.id }, data: { userId: null } }));
+  await step("SECURITY: a student can only claim a record at the academy they choose", async () => {
+    const other = await asPlatform((tx) => tx.organisation.findFirstOrThrow({ where: { slug: "bright-academy" } }));
+    const s = await createStudent(ctx, { fullName: "Mira Self", phone: "+919811133301", email: `mira-${stamp}@example.com` });
+    await rejects(studentSelfSignup({ slug: other.slug, email: `mira-${stamp}@example.com`, phone: "+919811133301", password: "Mira20261" }, { ip: "10.9.2.1" }), /couldn't find a student/, "other academy");
+    await rejects(studentSelfSignup({ slug: "no-such-academy", email: `mira-${stamp}@example.com`, phone: "+919811133301", password: "Mira20261" }, { ip: "10.9.2.1" }), /not found/i, "unknown academy");
+    await deleteStudent(ctx, s.id);
+    await rejects(studentSelfSignup({ slug: ctx.org.slug, email: `mira-${stamp}@example.com`, phone: "+919811133301", password: "Mira20261" }, { ip: "10.9.2.1" }), /couldn't find a student/, "deleted record");
   });
 
   await step("SECURITY: login rate limiting & wrong password", async () => {
