@@ -316,7 +316,7 @@ export function quickQuestions(post: PostForQuestions): (Faq & { id: string })[]
   const own = readFaqs(post.faqs).map((f, i) => ({ id: `t${i}`, ...f }));
   const asked = new Set(own.map((f) => f.q.trim().toLowerCase()));
   const std: (Faq & { id: string })[] = [
-    { id: "fee", q: "How much does it cost to join?", a: `Joining this class costs ${formatMoney(post.price)}, paid once.` },
+    { id: "fee", q: "How much does it cost to join?", a: `${formatMoney(post.price)} per class.` },
   ];
   if (post.schedule) std.push({ id: "when", q: "When are the classes?", a: post.schedule });
   if (post.mode) std.push({ id: "mode", q: post.mode === "ONLINE" ? "Is it online?" : "Where are the classes held?", a: `This class is ${MODE_LABEL[post.mode] ?? post.mode.toLowerCase()}${post.location ? ` — ${post.location}` : ""}.` });
