@@ -260,6 +260,13 @@ async function main() {
     const roster = await M.classRoster(t, p.id);
     eq(roster.students.length, 1); eq(roster.students[0]!.status, "DUE", "usual fee recorded as due");
     await rejects(M.classRoster(actor(s2), p.id), /Teacher account required/, "students can't see the roster");
+    const cands = roster.candidates.map((c) => c.userId);
+    ok(cands.includes(s1.id) && !cands.includes(s2.id), "dropdown: the teacher's other students, not ones already in the class");
+    eq(roster.candidates.find((c) => c.userId === s1.id)!.from, "Kathak for beginners", "shows which class they're from");
+    await rejects(M.enrollStudent(t, p.id, { userId: admin.id }), /not found/, "can't pick a stranger by id");
+    eq((await M.enrollStudent(t, p.id, { userId: s1.id })).name, "Sam Student", "added from the dropdown");
+    eq((await M.classRoster(t, p.id)).candidates.some((c) => c.userId === s1.id), false, "no longer offered once added");
+    await M.removeStudent(t, (await M.classRoster(t, p.id)).students.find((x) => x.name === "Sam Student")!.id);
 
     const other = await M.registerTeacher({ name: "Other Teacher", email: `other-${k}@realschool.test`, password: "Password1" }, { ip: ip() });
     await rejects(M.enrollStudent(actor(other.user), p.id, { email: s2email }), /not found/, "other teachers can't add to my class");

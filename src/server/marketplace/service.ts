@@ -457,24 +457,54 @@ export async function classRoster(actor: Actor, postId: string) {
   return asPlatform(async (tx) => {
     const post = await ownPost(tx, t.id, postId);
     const rows = await tx.postEnrollment.findMany({ where: { postId, status: { not: "REFUNDED" } }, orderBy: { createdAt: "asc" } });
-    const users = await tx.user.findMany({ where: { id: { in: rows.map((r) => r.studentUserId) } }, select: { id: true, name: true } });
+    const inClass = new Set(rows.map((r) => r.studentUserId));
+    const known = await teacherStudents(tx, t.id);
+    const users = await tx.user.findMany({ where: { id: { in: [...new Set([...inClass, ...known.keys()])] } }, select: { id: true, name: true } });
     const names = new Map(users.map((u) => [u.id, u.name]));
     return {
       title: post.title,
       students: rows.map((r) => ({ id: r.id, name: names.get(r.studentUserId) ?? "Student", status: r.status, joinedAt: r.createdAt.toISOString() })),
+      /** The teacher's other students, for the "add" dropdown. */
+      candidates: [...known.entries()].filter(([id]) => !inClass.has(id) && names.has(id))
+        .map(([id, from]) => ({ userId: id, name: names.get(id)!, from }))
+        .sort((a, b) => a.name.localeCompare(b.name)),
     };
   });
 }
 
-/** Teacher adds a student (by their Batchwise account email). The usual class fee is recorded as due, like a self-join. */
+/** Students who are (or were) in one of the teacher's classes, or have chatted with them → a class title or "Chat" to tell them apart. */
+async function teacherStudents(tx: Tx, teacherId: string) {
+  const [enrolments, chats] = await Promise.all([
+    tx.postEnrollment.findMany({ where: { teacherId, status: { not: "REFUNDED" } }, select: { studentUserId: true, post: { select: { title: true } } }, orderBy: { createdAt: "desc" }, take: 2000 }),
+    tx.postChat.findMany({ where: { teacherId }, select: { studentUserId: true, post: { select: { title: true } } }, orderBy: { createdAt: "desc" }, take: 2000 }),
+  ]);
+  const out = new Map<string, string>();
+  for (const e of enrolments) if (!out.has(e.studentUserId)) out.set(e.studentUserId, e.post.title);
+  for (const c of chats) if (!out.has(c.studentUserId)) out.set(c.studentUserId, `Asked about ${c.post.title}`);
+  return out;
+}
+
+const enrolSchema = z.union([
+  z.object({ userId: z.string().uuid("Choose a student") }),
+  z.object({ email: z.string().trim().toLowerCase().email("Enter the student's email") }),
+]);
+
+/** Teacher adds a student — one of their own students (from the dropdown) or any account by email.
+ *  The usual class fee is recorded as due, like a self-join. */
 export async function enrollStudent(actor: Actor, postId: string, raw: unknown) {
   const t = await requireTeacher(actor);
-  const { email } = z.object({ email: z.string().trim().toLowerCase().email("Enter the student's email") }).parse(raw);
+  const input = enrolSchema.parse(raw);
   await rateLimit(`enrol:${actor.userId}`, 60, 3600);
   return asPlatform(async (tx) => {
     const post = await ownPost(tx, t.id, postId);
     if (post.status === "ARCHIVED") throw badRequest("This class is archived.");
-    const student = await tx.user.findUnique({ where: { email }, select: { id: true, name: true } });
+    let student: { id: string; name: string } | null;
+    if ("userId" in input) {
+      // Only students the teacher already knows can be picked by id (no adding arbitrary accounts).
+      if (!(await teacherStudents(tx, t.id)).has(input.userId)) throw notFound("Student");
+      student = await tx.user.findUnique({ where: { id: input.userId }, select: { id: true, name: true } });
+      if (!student) throw notFound("Student");
+    } else student = await tx.user.findUnique({ where: { email: input.email }, select: { id: true, name: true } });
     if (!student) throw badRequest("No Batchwise account uses this email yet. Share your class link so they can sign up and join, then add them here.", { email: "No account with this email" });
     if (student.id === t.userId) throw badRequest("That's your own account.", { email: "Your own account" });
     const existing = await tx.postEnrollment.findUnique({ where: { postId_studentUserId: { postId, studentUserId: student.id } } });
