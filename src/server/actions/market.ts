@@ -2,6 +2,7 @@
 import { run } from "../web/action";
 import { actionAuth, getRequestMeta } from "../web/session";
 import * as M from "../marketplace/service";
+import * as S from "../marketplace/sessions";
 import * as authSvc from "../services/auth";
 import { setSessionCookie } from "./auth";
 import { cookies } from "next/headers";
@@ -62,6 +63,17 @@ export async function teacherReplyAction(chatId: string, input: { body: string }
 }
 export async function setChatAiAction(chatId: string, enabled: boolean) {
   return run(async () => { const a = await actionAuth(); await M.setChatAi(a.actor, chatId, enabled); }, enabled ? "Assistant switched back on" : "You've taken over this chat");
+}
+
+// Live class sessions (teacher)
+export async function scheduleSessionsAction(input: In) {
+  return run(async () => { const a = await actionAuth(); const r = await S.scheduleSessions(a.actor, input); return r; }, "Scheduled — students who joined have been notified");
+}
+export async function updateSessionAction(id: string, input: In) {
+  return run(async () => { const a = await actionAuth(); await S.updateSession(a.actor, id, input); }, "Session updated");
+}
+export async function cancelSessionAction(id: string) {
+  return run(async () => { const a = await actionAuth(); await S.cancelSession(a.actor, id); }, "Session cancelled");
 }
 
 // Student

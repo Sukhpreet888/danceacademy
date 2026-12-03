@@ -4,6 +4,7 @@ import { prisma } from "../db";
 import { hashPassword } from "../crypto";
 import type { Actor } from "../context";
 import * as M from "../marketplace/service";
+import { scheduleSessions } from "../marketplace/sessions";
 import { applyAffiliate, setAffiliateStatus } from "../affiliates/service";
 
 const PW = "Password1";
@@ -62,5 +63,11 @@ export async function seedDemo(log: (m: string) => void = console.log) {
   await M.joinPost(s2.actor, posts[0]!);
   await M.joinPost(s1.actor, posts[2]!);
   await M.setEnrollmentStatus(admin, e1.enrollment.id, "PAID");
+  log("Live classes…");
+  const firstTuesday = new Date(); firstTuesday.setUTCHours(13, 30, 0, 0); // 7 pm IST
+  while (firstTuesday.getUTCDay() !== 2 || firstTuesday < new Date()) firstTuesday.setUTCDate(firstTuesday.getUTCDate() + 1);
+  await scheduleSessions(actors.priya!, { postId: posts[0]!, startsAt: firstTuesday.toISOString(), durationMin: 60, repeatWeeks: 8, notes: "Wear comfortable clothes and keep some space to move." });
+  const thursday = new Date(firstTuesday.getTime() + 2 * 86_400_000);
+  await scheduleSessions(actors.priya!, { postId: posts[0]!, startsAt: thursday.toISOString(), durationMin: 60, repeatWeeks: 8 });
   log("Done. Password for everyone: Password1 (Super Admin: Admin@123).");
 }

@@ -6,6 +6,7 @@ import type { Actor } from "../src/server/context";
 import * as M from "../src/server/marketplace/service";
 import { setAssistantForTests, type AssistantInput } from "../src/server/marketplace/ai";
 import * as AF from "../src/server/affiliates/service";
+import * as SE from "../src/server/marketplace/sessions";
 
 let passed = 0, failed = 0;
 async function step(name: string, fn: () => Promise<void>) {
@@ -184,6 +185,50 @@ async function main() {
     await rejects(M.joinPost(actor(teacher.user), postId), /own class/, "teacher can't join own class");
     await rejects(withScope({ userId: s1.id }, (tx) => tx.postEnrollment.update({ where: { id: enrollmentId }, data: { status: "PAID" } })), /No record was found|Record to update not found|row-level security/, "student can't mark own fee paid (RLS)");
     eq((await asPlatform((tx) => tx.postEnrollment.findUniqueOrThrow({ where: { id: enrollmentId } }))).status, "DUE", "still due");
+  });
+
+  await step("Live classes: teacher schedules weekly sessions; only joined students see and join them", async () => {
+    const t = actor(teacher.user);
+    const inTwoHours = new Date(Date.now() + 2 * 3600_000).toISOString();
+    await rejects(SE.scheduleSessions(actor(s1), { postId, startsAt: inTwoHours, durationMin: 60 }), /Teacher account required/, "students can't schedule");
+    await rejects(SE.scheduleSessions(t, { postId, startsAt: new Date(Date.now() - 3600_000).toISOString(), durationMin: 60 }), /future/, "past time refused");
+    await rejects(SE.scheduleSessions(t, { postId, startsAt: inTwoHours, durationMin: 60, meetingUrl: "http://zoom.us/j/1" }), /https/, "https links only");
+    const notesBefore = await asPlatform((tx) => tx.notification.count({ where: { recipientUserId: s1.id } }));
+    eq((await SE.scheduleSessions(t, { postId, startsAt: inTwoHours, durationMin: 60, repeatWeeks: 3, notes: "Bring water" })).count, 3, "3 weekly sessions");
+    ok((await asPlatform((tx) => tx.notification.count({ where: { recipientUserId: s1.id } }))) > notesBefore, "joined student notified");
+
+    const range = [new Date(Date.now() - 86_400_000), new Date(Date.now() + 30 * 86_400_000)] as const;
+    const mine = await SE.calendarFor(actor(s1), "STUDENT", ...range);
+    eq(mine.length, 3, "joined student sees all 3");
+    eq(mine[1]!.startsAt, new Date(Date.parse(inTwoHours) + 7 * 86_400_000).toISOString(), "one week apart");
+    eq(mine[0]!.meetingUrl, null, "room details aren't sent to the calendar");
+    eq((await SE.calendarFor(actor(s2), "STUDENT", ...range)).length, 0, "student who didn't join sees nothing (RLS)");
+    eq((await SE.calendarFor(t, "TEACHER", ...range)).length, 3, "teacher sees own sessions");
+    await rejects(SE.joinSession(actor(s2), mine[0]!.id), /not found/, "outsider can't join");
+
+    const id = mine[0]!.id;
+    const early = await SE.joinSession(actor(s1), id);
+    ok(!early.ok && early.reason === "early", "too early for the student");
+    await asPlatform((tx) => tx.classSession.update({ where: { id }, data: { startsAt: new Date(Date.now() + 10 * 60_000) } }));
+    const go = await SE.joinSession({ ...actor(s1), name: "Sam Student" }, id);
+    ok(go.ok && go.url.startsWith("https://meet.jit.si/Batchwise-") && go.url.includes("Sam%20Student"), "student joins the built-in room 10 min early");
+    const tj = await SE.joinSession({ ...actor(teacher.user), name: "Tara" }, id);
+    ok(tj.ok && tj.url.split("#")[0] === (go.ok && go.url.split("#")[0]), "teacher joins the same room");
+
+    await SE.updateSession(t, id, { startsAt: new Date(Date.now() + 10 * 60_000).toISOString(), durationMin: 45, meetingUrl: "https://meet.google.com/abc-defg-hij" });
+    const ext = await SE.joinSession(actor(s1), id);
+    ok(ext.ok && ext.url === "https://meet.google.com/abc-defg-hij", "teacher's own meeting link used");
+    await rejects(SE.cancelSession(actor(s1), id), /Teacher account required/, "students can't cancel");
+    await SE.cancelSession(t, id);
+    const c = await SE.joinSession(actor(s1), id);
+    ok(!c.ok && c.reason === "cancelled", "cancelled session can't be joined");
+    const up = await SE.upcomingFor(actor(s1), "STUDENT");
+    eq(up.length, 2, "upcoming skips the cancelled session");
+    await rejects(withScope({ userId: teacher.user.id }, (tx) => tx.classSession.update({ where: { id }, data: { status: "SCHEDULED" } })), /No record was found|Record to update not found|row-level security/, "direct writes blocked (RLS)");
+
+    await asPlatform((tx) => tx.postEnrollment.update({ where: { id: enrollmentId }, data: { status: "REFUNDED" } }));
+    eq((await SE.calendarFor(actor(s1), "STUDENT", ...range)).length, 0, "refunded student loses access");
+    await asPlatform((tx) => tx.postEnrollment.update({ where: { id: enrollmentId }, data: { status: "DUE" } }));
   });
 
   await step("Earnings count only PAID fees; payouts can't exceed the balance", async () => {

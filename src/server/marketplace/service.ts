@@ -95,7 +95,7 @@ export async function teacherForUser(userId: string) {
   return asPlatform((tx) => tx.teacherProfile.findUnique({ where: { userId } }));
 }
 
-async function requireTeacher(actor: Actor) {
+export async function requireTeacher(actor: Actor) {
   if (!actor.userId) throw new AppError("Please sign in", "UNAUTHENTICATED");
   const t = await teacherForUser(actor.userId);
   if (!t) throw forbidden("Teacher account required");

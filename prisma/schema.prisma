@@ -322,6 +322,7 @@ model MarketPost {
   teacher     TeacherProfile   @relation(fields: [teacherId], references: [id], onDelete: Cascade)
   enrollments PostEnrollment[]
   chats       PostChat[]
+  sessions    ClassSession[]
 
   @@index([status, publishedAt])
   @@index([teacherId])
@@ -471,4 +472,33 @@ model AffiliatePayout {
 
   @@index([affiliateId])
   @@map("affiliate_payouts")
+}
+
+enum ClassSessionStatus {
+  SCHEDULED
+  CANCELLED
+}
+
+/// A scheduled live class. Joined students (and the teacher) see it in their calendar and join the video room.
+model ClassSession {
+  id            String             @id @default(uuid()) @db.Uuid
+  postId        String             @db.Uuid
+  teacherId     String             @db.Uuid
+  teacherUserId String             @db.Uuid
+  startsAt      DateTime
+  durationMin   Int
+  /// Random, unguessable name of the built-in video room.
+  roomCode      String             @unique
+  /// Teacher's own Zoom / Google Meet link; when empty the built-in room is used.
+  meetingUrl    String?
+  notes         String?
+  status        ClassSessionStatus @default(SCHEDULED)
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  post MarketPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@index([postId, startsAt])
+  @@index([teacherId, startsAt])
+  @@map("class_sessions")
 }

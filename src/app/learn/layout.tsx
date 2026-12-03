@@ -8,6 +8,7 @@ export default async function LearnLayout({ children }: { children: React.ReactN
   const unread = chats.filter((c) => !c.studentReadAt || c.lastMessageAt > c.studentReadAt).length;
   const sections: NavSection[] = [{ items: [
     { href: "/learn", label: "My classes & chats", icon: "LayoutDashboard", exact: true, badge: unread },
+    { href: "/learn/calendar", label: "Calendar", icon: "CalendarDays" },
     { href: "/classes", label: "Find classes", icon: "Store" },
   ] }];
   const [inbox, switcher] = await Promise.all([inboxFor(auth.user.id, "Asia/Kolkata"), switcherFor(auth.user.id, "learn", auth.user.isSuperAdmin)]);
