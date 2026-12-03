@@ -1,10 +1,11 @@
 import Link from "next/link";
-import { Plus, Search } from "lucide-react";
+import { ClipboardList, Plus, Search } from "lucide-react";
 import { asPlatform } from "@/server/db";
 import { PublicHeader } from "@/components/market/public-header";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { postClassHref } from "@/server/marketplace/post-link";
+import { getAuth } from "@/server/web/session";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/app/page";
 import { formatMoney, humanize } from "@/lib/utils";
@@ -16,6 +17,8 @@ export default async function ClassesPage({ searchParams }: { searchParams: Prom
   const { q = "" } = await searchParams;
   const term = q.trim().slice(0, 80);
   const postHref = await postClassHref();
+  // Signed-out visitors create a free student account first, then land on the form.
+  const reqHref = (await getAuth()) ? "/learn/requests?new=1" : `/signup/student?next=${encodeURIComponent("/learn/requests?new=1")}`;
   const posts = await asPlatform((tx) => tx.marketPost.findMany({
     where: {
       status: "PUBLISHED", teacher: { status: "ACTIVE" },
@@ -34,13 +37,20 @@ export default async function ClassesPage({ searchParams }: { searchParams: Prom
             <h1 className="text-3xl font-semibold tracking-tight">Find a class</h1>
             <p className="mt-1 text-muted-foreground">Ask the teacher anything before you join. Every class is ₹100 to join.</p>
           </div>
-          <Button asChild><Link href={postHref}><Plus className="size-4" /> Post a class</Link></Button>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild variant="outline"><Link href={reqHref}><ClipboardList className="size-4" /> Post a requirement</Link></Button>
+            <Button asChild><Link href={postHref}><Plus className="size-4" /> Post a class</Link></Button>
+          </div>
+        </div>
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 text-sm">
+          <span><b>Can&apos;t find the right class?</b> Post what you need — level, timings, area — and teachers will reply with a class that fits.</span>
+          <Link href={reqHref} className="font-medium text-primary hover:underline">Post a requirement →</Link>
         </div>
         <form className="relative mt-6 max-w-md">
           <Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" />
           <Input name="q" defaultValue={term} placeholder="Search by subject, title or teacher" className="pl-9" />
         </form>
-        {posts.length === 0 ? <div className="mt-10"><EmptyState title={term ? "No classes match your search" : "No classes yet"} description="Check back soon, or post the first one yourself." action={<Button asChild variant="outline"><Link href={postHref}><Plus className="size-4" /> Post a class</Link></Button>} /></div> : (
+        {posts.length === 0 ? <div className="mt-10"><EmptyState title={term ? "No classes match your search" : "No classes yet"} description="Post a requirement and teachers will reply with a class that fits." action={<Button asChild variant="outline"><Link href={reqHref}><ClipboardList className="size-4" /> Post a requirement</Link></Button>} /></div> : (
           <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {posts.map((p) => (
               <Link key={p.id} href={`/classes/${p.id}`} className="flex flex-col rounded-xl border bg-card p-5 transition-shadow hover:shadow-md">

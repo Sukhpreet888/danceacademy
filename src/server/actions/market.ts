@@ -3,6 +3,7 @@ import { run } from "../web/action";
 import { actionAuth, getRequestMeta } from "../web/session";
 import * as M from "../marketplace/service";
 import * as S from "../marketplace/sessions";
+import * as R from "../marketplace/requests";
 import * as authSvc from "../services/auth";
 import { setSessionCookie } from "./auth";
 import { cookies } from "next/headers";
@@ -91,6 +92,20 @@ export async function enrollStudentAction(postId: string, input: In) {
 }
 export async function removeStudentAction(enrollmentId: string) {
   return run(async () => { const a = await actionAuth(); await M.removeStudent(a.actor, enrollmentId); }, "Student removed");
+}
+
+// Posts by students (requirements)
+export async function createRequestAction(input: In) {
+  return run(async () => { const a = await actionAuth(); const r = await R.createRequest(a.actor, input); return { id: r.id }; }, "Posted — teachers can now see your requirement");
+}
+export async function updateRequestAction(id: string, input: In) {
+  return run(async () => { const a = await actionAuth(); await R.updateRequest(a.actor, id, input); }, "Requirement updated");
+}
+export async function setRequestStatusAction(id: string, status: "OPEN" | "CLOSED") {
+  return run(async () => { const a = await actionAuth(); await R.setRequestStatus(a.actor, id, status); }, status === "OPEN" ? "Reopened" : "Closed — teachers no longer see it");
+}
+export async function respondToRequestAction(id: string, input: In) {
+  return run(async () => { const a = await actionAuth(); const r = await R.respondToRequest(a.actor, id, input); return r; }, "Sent — the student has been notified");
 }
 
 // Student

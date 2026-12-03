@@ -9,6 +9,7 @@ export default async function LearnLayout({ children }: { children: React.ReactN
   const sections: NavSection[] = [{ items: [
     { href: "/learn", label: "My classes & chats", icon: "LayoutDashboard", exact: true, badge: unread },
     { href: "/learn/calendar", label: "Calendar", icon: "CalendarDays" },
+    { href: "/learn/requests", label: "My requirements", icon: "ClipboardCheck" },
     { href: "/classes", label: "Find classes", icon: "Store" },
   ] }];
   const [inbox, switcher] = await Promise.all([inboxFor(auth.user.id, "Asia/Kolkata"), switcherFor(auth.user.id, "learn", auth.user.isSuperAdmin)]);

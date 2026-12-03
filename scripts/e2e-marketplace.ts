@@ -8,6 +8,7 @@ import { setAssistantForTests, type AssistantInput } from "../src/server/marketp
 import * as AF from "../src/server/affiliates/service";
 import * as SE from "../src/server/marketplace/sessions";
 import { occurrences } from "../src/lib/schedule";
+import * as RQ from "../src/server/marketplace/requests";
 
 let passed = 0, failed = 0;
 async function step(name: string, fn: () => Promise<void>) {
@@ -396,6 +397,44 @@ async function main() {
     eq(await withScope({ userId: affUser.id }, (tx) => tx.affiliatePayout.count({ where: { affiliateId: aff.id } })), 1, "owner sees own payouts");
     await rejects(withScope({ userId: affUser.id }, (tx) => tx.affiliate.update({ where: { id: aff.id }, data: { status: "APPROVED" } })), /./, "owner can't change status directly");
     await rejects(withScope({ userId: affUser.id }, (tx) => tx.affiliateCommission.create({ data: { affiliateId: aff.id, affiliateUserId: affUser.id, teacherId: referred.teacher.id, subscriptionId: referred.teacher.id, baseAmount: 1, rateBps: 1, amount: 1 } })), /row-level security|violates/, "can't mint commission");
+  });
+
+  await step("Posts by students: students post requirements; teachers see open ones and reply with a class", async () => {
+    await rejects(RQ.createRequest(actor(s1), { title: "Kathak", details: "short" }), /few words|details/i, "validated");
+    const r = await RQ.createRequest(actor(s1), { title: "Kathak teacher for weekend mornings", subject: "Kathak", mode: "EITHER", details: "Complete beginner, adult, want to learn basics and perform a short piece.", schedule: "Sat & Sun mornings" });
+    const t = actor(teacher.user);
+    const seen = await RQ.openRequests(t);
+    const mine = seen.find((x) => x.id === r.id)!;
+    ok(!!mine, "teacher sees the open requirement");
+    eq(mine.student, "Sam S.", "first name + last initial only");
+    ok(!("studentUserId" in mine), "no student id/email exposed");
+    eq((await RQ.openRequests(t, "weekend")).some((x) => x.id === r.id), true, "search works");
+    eq((await RQ.openRequests(t, "violin")).some((x) => x.id === r.id), false, "search filters");
+    await rejects(RQ.openRequests(actor(s2)), /Teacher account required/, "students can't browse others' requirements");
+    eq(await withScope({ userId: s2.id }, (tx) => tx.studentRequest.count({ where: { id: r.id } })), 0, "RLS hides it from other students");
+    eq(await withScope({ userId: teacher.user.id }, (tx) => tx.studentRequest.count({ where: { id: r.id } })), 1, "RLS lets active teachers read it");
+
+    await rejects(RQ.respondToRequest(actor(s2), r.id, { postId, message: "I can teach you!" }), /Teacher account required/, "students can't reply");
+    const notesBefore = await asPlatform((tx) => tx.notification.count({ where: { recipientUserId: s1.id } }));
+    eq((await RQ.respondToRequest(t, r.id, { postId, message: "My beginner Kathak batch is a great fit." })).updated, false);
+    ok((await asPlatform((tx) => tx.notification.count({ where: { recipientUserId: s1.id } }))) > notesBefore, "student notified");
+    eq((await RQ.respondToRequest(t, r.id, { postId, message: "Updated: weekend batch starts soon." })).updated, true, "second reply updates the first");
+    const other = await M.registerTeacher({ name: "Rival Teacher", email: `rival-${k}@realschool.test`, password: "Password1" }, { ip: ip() });
+    await rejects(RQ.respondToRequest(actor(other.user), r.id, { postId, message: "Try this class of someone else" }), /published classes/, "can only suggest own classes");
+    eq(await withScope({ userId: other.user.id }, (tx) => tx.requestResponse.count({ where: { requestId: r.id } })), 0, "teachers can't read others' replies (RLS)");
+
+    const list = await RQ.myRequests(actor(s1));
+    const got = list.find((x) => x.id === r.id)!;
+    eq(got.responses.length, 1); eq(got.responses[0]!.message, "Updated: weekend batch starts soon.");
+    eq(got.responses[0]!.post.id, postId, "links to the suggested class");
+    eq((await RQ.myRequests(actor(s2))).length, 0, "only your own requirements");
+
+    await rejects(RQ.setRequestStatus(actor(s2), r.id, "CLOSED"), /not found/, "others can't close it");
+    await RQ.setRequestStatus(actor(s1), r.id, "CLOSED");
+    eq((await RQ.openRequests(t)).some((x) => x.id === r.id), false, "closed requirements disappear for teachers");
+    await rejects(RQ.respondToRequest(t, r.id, { postId, message: "Still interested?" }), /not found/, "can't reply to closed");
+    await RQ.setRequestStatus(actor(s1), r.id, "OPEN");
+    eq((await RQ.openRequests(t)).some((x) => x.id === r.id), true, "reopened");
   });
 
   await step("Suspending a teacher hides their posts", async () => {

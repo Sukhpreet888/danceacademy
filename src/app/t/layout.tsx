@@ -12,6 +12,7 @@ export default async function TeacherLayout({ children }: { children: React.Reac
       { href: "/t/posts", label: "My posts", icon: "Megaphone" },
       { href: "/t/calendar", label: "Calendar", icon: "CalendarDays" },
       { href: "/t/chats", label: "Student chats", icon: "MessagesSquare", badge: unread },
+      { href: "/t/requests", label: "Posts by students", icon: "GraduationCap" },
       { href: "/t/earnings", label: "Earnings & billing", icon: "Wallet" },
       { href: "/t/profile", label: "Profile", icon: "UserRound" },
     ] },

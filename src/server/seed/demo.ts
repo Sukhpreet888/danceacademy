@@ -5,6 +5,7 @@ import { hashPassword } from "../crypto";
 import type { Actor } from "../context";
 import * as M from "../marketplace/service";
 import { scheduleSessions } from "../marketplace/sessions";
+import { createRequest } from "../marketplace/requests";
 import { applyAffiliate, setAffiliateStatus } from "../affiliates/service";
 
 const PW = "Password1";
@@ -71,5 +72,10 @@ export async function seedDemo(log: (m: string) => void = console.log) {
     if (d.getUTCDay() === 2 || d.getUTCDay() === 4) starts.push(d.toISOString());
   }
   await scheduleSessions(actors.priya!, { postId: posts[0]!, starts, durationMin: 60, notes: "Wear comfortable clothes and keep some space to move." });
+  log("Posts by students…");
+  await createRequest(s2.actor, { title: "Bollywood dance for my wedding sangeet", subject: "Bollywood", mode: "IN_PERSON", location: "Baner, Pune",
+    schedule: "Weekends, Jan–Feb", budget: "Around ₹5,000 total", details: "Group of 6 friends, mostly beginners. We need 2–3 songs choreographed and practised over about 6 weekends before the wedding in February." });
+  await createRequest(s1.actor, { title: "Online spoken English coach", subject: "English", mode: "ONLINE", schedule: "Weekday evenings after 7 pm",
+    details: "I'm preparing for job interviews and want to speak more fluently and confidently. Intermediate level." });
   log("Done. Password for everyone: Password1 (Super Admin: Admin@123).");
 }

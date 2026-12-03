@@ -323,6 +323,7 @@ model MarketPost {
   enrollments PostEnrollment[]
   chats       PostChat[]
   sessions    ClassSession[]
+  responses   RequestResponse[]
 
   @@index([status, publishedAt])
   @@index([teacherId])
@@ -501,4 +502,51 @@ model ClassSession {
   @@index([postId, startsAt])
   @@index([teacherId, startsAt])
   @@map("class_sessions")
+}
+
+enum RequestStatus {
+  OPEN
+  CLOSED
+}
+
+/// A student describes the teacher/class they're looking for; active teachers see open ones under "Posts by students".
+model StudentRequest {
+  id            String        @id @default(uuid()) @db.Uuid
+  studentUserId String        @db.Uuid
+  title         String
+  subject       String?
+  details       String
+  mode          String?       // ONLINE | IN_PERSON | EITHER
+  location      String?
+  schedule      String?
+  budget        String?
+  status        RequestStatus @default(OPEN)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  responses RequestResponse[]
+
+  @@index([status, createdAt])
+  @@index([studentUserId, createdAt])
+  @@map("student_requests")
+}
+
+/// A teacher answers a student's request by suggesting one of their classes (one response per teacher).
+model RequestResponse {
+  id            String   @id @default(uuid()) @db.Uuid
+  requestId     String   @db.Uuid
+  studentUserId String   @db.Uuid
+  teacherId     String   @db.Uuid
+  teacherUserId String   @db.Uuid
+  postId        String   @db.Uuid
+  message       String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  request StudentRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  post    MarketPost     @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@unique([requestId, teacherId])
+  @@index([teacherId])
+  @@map("request_responses")
 }
