@@ -50,7 +50,14 @@ export async function setBillingIntervalAction(interval: "MONTHLY" | "YEARLY") {
   return run(async () => { const a = await actionAuth(); return M.setBillingInterval(a.actor, interval); }, interval === "YEARLY" ? "Yearly plan selected" : "Monthly plan selected");
 }
 export async function upsertPostAction(id: string | null, input: In) {
-  return run(async () => { const a = await actionAuth(); const p = await M.upsertPost(a.actor, id, input); return { id: p.id }; }, id ? "Class updated" : "Class created");
+  return run(async () => {
+    const a = await actionAuth();
+    // Optional weekly timetable when creating a class: checked before the class is saved.
+    const tt = !id && input.timetable ? S.checkTimetable(input.timetable) : null;
+    const p = await M.upsertPost(a.actor, id, input);
+    if (tt) await S.scheduleSessions(a.actor, { ...(input.timetable as In), postId: p.id });
+    return { id: p.id, sessions: tt?.starts.length ?? 0 };
+  }, id ? "Class updated" : "Class created");
 }
 export async function setPostStatusAction(id: string, status: "DRAFT" | "PUBLISHED" | "ARCHIVED") {
   return run(async () => { const a = await actionAuth(); await M.setPostStatus(a.actor, id, status); }, status === "PUBLISHED" ? "Published" : status === "ARCHIVED" ? "Archived" : "Moved to drafts");
@@ -74,6 +81,16 @@ export async function updateSessionAction(id: string, input: In) {
 }
 export async function cancelSessionAction(id: string) {
   return run(async () => { const a = await actionAuth(); await S.cancelSession(a.actor, id); }, "Session cancelled");
+}
+
+export async function classRosterAction(postId: string) {
+  return run(async () => { const a = await actionAuth(); return M.classRoster(a.actor, postId); });
+}
+export async function enrollStudentAction(postId: string, input: In) {
+  return run(async () => { const a = await actionAuth(); return M.enrollStudent(a.actor, postId, input); });
+}
+export async function removeStudentAction(enrollmentId: string) {
+  return run(async () => { const a = await actionAuth(); await M.removeStudent(a.actor, enrollmentId); }, "Student removed");
 }
 
 // Student

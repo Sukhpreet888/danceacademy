@@ -28,15 +28,26 @@ const urlField = z.string().trim().max(500).optional().or(z.literal(""))
   .refine((v) => !v || /^https:\/\/[^\s]+$/i.test(v), "Paste a full https:// meeting link (Zoom, Google Meet…)");
 const startField = z.string().min(1, "Choose a date and time").refine((v) => !Number.isNaN(Date.parse(v)), "Choose a valid date and time");
 
-export const scheduleSchema = z.object({
-  postId: z.string().uuid("Choose a class"),
-  startsAt: startField,
-  durationMin: z.coerce.number().int().min(15, "At least 15 minutes").max(480, "At most 8 hours"),
-  repeatWeeks: z.coerce.number().int().min(1).max(SESSION_RULES.maxRepeatWeeks, `At most ${SESSION_RULES.maxRepeatWeeks} weeks`).default(1),
+const durationField = z.coerce.number().int().min(15, "At least 15 minutes").max(480, "At most 8 hours");
+const notesField = z.string().trim().max(500).optional().or(z.literal(""));
+
+/** A timetable: the exact start times (worked out in the teacher's browser from date, time and weekdays). */
+export const timetableSchema = z.object({
+  starts: z.array(startField).min(1, "Pick at least one class date").max(200, "That's more than 200 classes — choose fewer weeks"),
+  durationMin: durationField,
   meetingUrl: urlField,
-  notes: z.string().trim().max(500).optional().or(z.literal("")),
+  notes: notesField,
 });
-export const sessionEditSchema = scheduleSchema.omit({ postId: true, repeatWeeks: true });
+export const scheduleSchema = timetableSchema.extend({ postId: z.string().uuid("Choose a class") });
+export const sessionEditSchema = z.object({ startsAt: startField, durationMin: durationField, meetingUrl: urlField, notes: notesField });
+
+/** Check a timetable before anything is saved (e.g. before creating the class it belongs to). */
+export function checkTimetable(raw: unknown) {
+  const i = timetableSchema.parse(raw);
+  const starts = [...new Set(i.starts.map((v) => new Date(v).getTime()))].sort((a, b) => a - b).map((t) => new Date(t));
+  if (starts[0]!.getTime() < Date.now() - 5 * 60_000) throw badRequest("The first class is in the past — choose a later start date or time.", { startsAt: "In the past" });
+  return { ...i, starts };
+}
 
 const whenLabel = (d: Date) => new Intl.DateTimeFormat("en-IN", { timeZone: SESSION_RULES.timeZone, weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(d);
 
@@ -58,26 +69,25 @@ async function tellStudents(tx: Tx, post: Pick<MarketPost, "id" | "title">, key:
   });
 }
 
-/** Teacher schedules one session, or the same slot weekly for several weeks. */
+/** Teacher schedules one or more sessions (a weekly timetable is a list of start times). */
 export async function scheduleSessions(actor: Actor, raw: unknown) {
   const t = await requireTeacher(actor);
-  const i = scheduleSchema.parse(raw);
-  const start = new Date(i.startsAt);
-  if (start.getTime() < Date.now() - 5 * 60_000) throw badRequest("Choose a time in the future", { startsAt: "In the past" });
+  const postId = scheduleSchema.shape.postId.parse((raw as { postId?: unknown } | null)?.postId);
+  const i = checkTimetable(raw);
+  const start = i.starts[0]!;
   return asPlatform(async (tx) => {
-    const post = await tx.marketPost.findFirst({ where: { id: i.postId, teacherId: t.id } });
+    const post = await tx.marketPost.findFirst({ where: { id: postId, teacherId: t.id } });
     if (!post) throw notFound("Class");
     if (post.status === "ARCHIVED") throw badRequest("This class is archived.");
-    const rows = Array.from({ length: i.repeatWeeks }, (_, n) => ({
-      postId: post.id, teacherId: t.id, teacherUserId: t.userId, durationMin: i.durationMin,
-      startsAt: new Date(start.getTime() + n * 7 * 86_400_000),
+    const rows = i.starts.map((startsAt) => ({
+      postId: post.id, teacherId: t.id, teacherUserId: t.userId, durationMin: i.durationMin, startsAt,
       roomCode: randomBytes(12).toString("base64url").replace(/[-_]/g, "x"),
       meetingUrl: i.meetingUrl || null, notes: i.notes || null,
     }));
     await tx.classSession.createMany({ data: rows });
     const first = await tx.classSession.findFirstOrThrow({ where: { roomCode: rows[0]!.roomCode } });
     await tellStudents(tx, post, `session-new:${first.id}`, `Live class scheduled: ${post.title}`,
-      i.repeatWeeks > 1 ? `${whenLabel(start)}, then weekly for ${i.repeatWeeks} weeks. It's in your calendar.` : `${whenLabel(start)}. It's in your calendar.`, first.id);
+      rows.length > 1 ? `${rows.length} classes, starting ${whenLabel(start)}. They're in your calendar.` : `${whenLabel(start)}. It's in your calendar.`, first.id);
     await audit(tx, actor, { action: "session.schedule", entityType: "class_session", entityId: first.id, summary: `${t.displayName}: ${rows.length} session(s) for "${post.title}" from ${whenLabel(start)}` });
     return { count: rows.length };
   });

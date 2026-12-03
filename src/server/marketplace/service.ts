@@ -444,6 +444,70 @@ export async function joinPost(actor: Actor, postId: string) {
   });
 }
 
+// ───────────────────────── Teacher manages a class roster ─────────────────────────
+async function ownPost(tx: Tx, teacherId: string, postId: string) {
+  const post = await tx.marketPost.findFirst({ where: { id: postId, teacherId } });
+  if (!post) throw notFound("Class");
+  return post;
+}
+
+/** Students on one of the teacher's classes (names only — no contact details for students who joined themselves). */
+export async function classRoster(actor: Actor, postId: string) {
+  const t = await requireTeacher(actor);
+  return asPlatform(async (tx) => {
+    const post = await ownPost(tx, t.id, postId);
+    const rows = await tx.postEnrollment.findMany({ where: { postId, status: { not: "REFUNDED" } }, orderBy: { createdAt: "asc" } });
+    const users = await tx.user.findMany({ where: { id: { in: rows.map((r) => r.studentUserId) } }, select: { id: true, name: true } });
+    const names = new Map(users.map((u) => [u.id, u.name]));
+    return {
+      title: post.title,
+      students: rows.map((r) => ({ id: r.id, name: names.get(r.studentUserId) ?? "Student", status: r.status, joinedAt: r.createdAt.toISOString() })),
+    };
+  });
+}
+
+/** Teacher adds a student (by their Batchwise account email). The usual class fee is recorded as due, like a self-join. */
+export async function enrollStudent(actor: Actor, postId: string, raw: unknown) {
+  const t = await requireTeacher(actor);
+  const { email } = z.object({ email: z.string().trim().toLowerCase().email("Enter the student's email") }).parse(raw);
+  await rateLimit(`enrol:${actor.userId}`, 60, 3600);
+  return asPlatform(async (tx) => {
+    const post = await ownPost(tx, t.id, postId);
+    if (post.status === "ARCHIVED") throw badRequest("This class is archived.");
+    const student = await tx.user.findUnique({ where: { email }, select: { id: true, name: true } });
+    if (!student) throw badRequest("No Batchwise account uses this email yet. Share your class link so they can sign up and join, then add them here.", { email: "No account with this email" });
+    if (student.id === t.userId) throw badRequest("That's your own account.", { email: "Your own account" });
+    const existing = await tx.postEnrollment.findUnique({ where: { postId_studentUserId: { postId, studentUserId: student.id } } });
+    if (existing && existing.status !== "REFUNDED") throw badRequest(`${student.name} is already in this class.`, { email: "Already in this class" });
+    const platformShare = Math.round((post.price * MARKET.platformShare) / MARKET.classPrice);
+    const e = existing
+      ? await tx.postEnrollment.update({ where: { id: existing.id }, data: { status: "DUE", paidAt: null, markedById: null } })
+      : await tx.postEnrollment.create({
+        data: { postId, teacherId: post.teacherId, teacherUserId: post.teacherUserId, studentUserId: student.id, price: post.price, platformShare, teacherShare: post.price - platformShare, status: "DUE" },
+      });
+    await audit(tx, actor, { action: "post.enrol", entityType: "post_enrollment", entityId: e.id, summary: `${t.displayName} added ${student.name} to "${post.title}" — ${formatMoney(post.price)} due` });
+    await notify(tx, {
+      templateKey: "message", channels: ["IN_APP"], dedupeKey: `enrolled:${e.id}:${Date.now()}`,
+      vars: { title: `You've been added to "${post.title}"`, message: `${t.displayName} added you to this class. Its live sessions are in your calendar. Class fee: ${formatMoney(post.price)}.` },
+      recipients: [{ type: "USER", key: student.id, name: student.name, userId: student.id }],
+      related: { type: "market_post", id: post.id },
+    });
+    return { name: student.name };
+  });
+}
+
+/** Teacher removes a student who hasn't paid yet (paid fees need a refund through the platform). */
+export async function removeStudent(actor: Actor, enrollmentId: string) {
+  const t = await requireTeacher(actor);
+  return asPlatform(async (tx) => {
+    const e = await tx.postEnrollment.findFirst({ where: { id: enrollmentId, teacherId: t.id } });
+    if (!e) throw notFound("Student");
+    if (e.status !== "DUE") throw badRequest("This student has already paid (or was waived). Ask the platform admin to refund them instead.");
+    await tx.postEnrollment.delete({ where: { id: e.id } });
+    await audit(tx, actor, { action: "post.unenrol", entityType: "post_enrollment", entityId: e.id, summary: `${t.displayName} removed a student from a class` });
+  });
+}
+
 // ───────────────────────── Super Admin ledger ─────────────────────────
 function assertSuper(actor: Actor) {
   if (!actor.isSuperAdmin) throw forbidden("Super Admin access required");

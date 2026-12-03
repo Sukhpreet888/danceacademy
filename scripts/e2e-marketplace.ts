@@ -7,6 +7,7 @@ import * as M from "../src/server/marketplace/service";
 import { setAssistantForTests, type AssistantInput } from "../src/server/marketplace/ai";
 import * as AF from "../src/server/affiliates/service";
 import * as SE from "../src/server/marketplace/sessions";
+import { occurrences } from "../src/lib/schedule";
 
 let passed = 0, failed = 0;
 async function step(name: string, fn: () => Promise<void>) {
@@ -190,11 +191,13 @@ async function main() {
   await step("Live classes: teacher schedules weekly sessions; only joined students see and join them", async () => {
     const t = actor(teacher.user);
     const inTwoHours = new Date(Date.now() + 2 * 3600_000).toISOString();
-    await rejects(SE.scheduleSessions(actor(s1), { postId, startsAt: inTwoHours, durationMin: 60 }), /Teacher account required/, "students can't schedule");
-    await rejects(SE.scheduleSessions(t, { postId, startsAt: new Date(Date.now() - 3600_000).toISOString(), durationMin: 60 }), /future/, "past time refused");
-    await rejects(SE.scheduleSessions(t, { postId, startsAt: inTwoHours, durationMin: 60, meetingUrl: "http://zoom.us/j/1" }), /https/, "https links only");
+    const weekly = [0, 1, 2].map((n) => new Date(Date.parse(inTwoHours) + n * 7 * 86_400_000).toISOString());
+    await rejects(SE.scheduleSessions(actor(s1), { postId, starts: [inTwoHours], durationMin: 60 }), /Teacher account required/, "students can't schedule");
+    await rejects(SE.scheduleSessions(t, { postId, starts: [new Date(Date.now() - 3600_000).toISOString()], durationMin: 60 }), /past/, "past time refused");
+    await rejects(SE.scheduleSessions(t, { postId, starts: [inTwoHours], durationMin: 60, meetingUrl: "http://zoom.us/j/1" }), /https/, "https links only");
+    await rejects(SE.scheduleSessions(t, { postId, starts: [], durationMin: 60 }), /at least one/, "needs a date");
     const notesBefore = await asPlatform((tx) => tx.notification.count({ where: { recipientUserId: s1.id } }));
-    eq((await SE.scheduleSessions(t, { postId, startsAt: inTwoHours, durationMin: 60, repeatWeeks: 3, notes: "Bring water" })).count, 3, "3 weekly sessions");
+    eq((await SE.scheduleSessions(t, { postId, starts: [...weekly, weekly[1]!], durationMin: 60, notes: "Bring water" })).count, 3, "3 weekly sessions (duplicates dropped)");
     ok((await asPlatform((tx) => tx.notification.count({ where: { recipientUserId: s1.id } }))) > notesBefore, "joined student notified");
 
     const range = [new Date(Date.now() - 86_400_000), new Date(Date.now() + 30 * 86_400_000)] as const;
@@ -229,6 +232,47 @@ async function main() {
     await asPlatform((tx) => tx.postEnrollment.update({ where: { id: enrollmentId }, data: { status: "REFUNDED" } }));
     eq((await SE.calendarFor(actor(s1), "STUDENT", ...range)).length, 0, "refunded student loses access");
     await asPlatform((tx) => tx.postEnrollment.update({ where: { id: enrollmentId }, data: { status: "DUE" } }));
+  });
+
+  await step("Weekly timetable: chosen weekdays from a start date; teacher adds and removes students", async () => {
+    // 7 Dec 2026 is a Monday: Mon/Wed/Fri for 2 weeks = 6 classes, all at 7 pm.
+    const list = occurrences("2026-12-07", "19:00", [1, 3, 5], 2);
+    eq(list.length, 6, "6 classes");
+    eq(list.map((d) => d.getDay()).join(","), "1,3,5,1,3,5", "on the chosen weekdays");
+    ok(list.every((d) => d.getHours() === 19 && d.getMinutes() === 0), "at the chosen time");
+    eq(occurrences("2026-12-07", "19:00", [], 8).length, 1, "no weekdays → one class");
+    eq(occurrences("2026-12-07", "19:00", [0], 1).length, 1, "Sunday falls inside the first week");
+
+    const t = actor(teacher.user);
+    const p = await M.upsertPost(t, null, { title: "Evening yoga", body: "Gentle evening yoga for all levels, three times a week.", publish: true });
+    const future = occurrences(new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10), "18:30", [1, 3, 5], 4).map((d) => d.toISOString());
+    eq((await SE.scheduleSessions(t, { postId: p.id, starts: future, durationMin: 45 })).count, future.length, "whole timetable scheduled");
+
+    const range = [new Date(), new Date(Date.now() + 40 * 86_400_000)] as const;
+    eq((await SE.calendarFor(actor(s2), "STUDENT", ...range)).filter((x) => x.postId === p.id).length, 0, "not in the class yet");
+    await rejects(M.enrollStudent(actor(s1), p.id, { email: "x@example.com" }), /Teacher account required/, "students can't enrol others");
+    await rejects(M.enrollStudent(t, p.id, { email: `nobody-${k}@example.com` }), /No Batchwise account/, "unknown email");
+    await rejects(M.enrollStudent(t, p.id, { email: teacher.user.email }), /own account/, "not yourself");
+    const s2email = (await asPlatform((tx) => tx.user.findUniqueOrThrow({ where: { id: s2.id } }))).email;
+    eq((await M.enrollStudent(t, p.id, { email: s2email.toUpperCase() })).name, "Nia Student", "added by email (any case)");
+    await rejects(M.enrollStudent(t, p.id, { email: s2email }), /already in this class/, "no duplicates");
+    eq((await SE.calendarFor(actor(s2), "STUDENT", ...range)).filter((x) => x.postId === p.id).length, future.length, "added student sees every session");
+    const roster = await M.classRoster(t, p.id);
+    eq(roster.students.length, 1); eq(roster.students[0]!.status, "DUE", "usual fee recorded as due");
+    await rejects(M.classRoster(actor(s2), p.id), /Teacher account required/, "students can't see the roster");
+
+    const other = await M.registerTeacher({ name: "Other Teacher", email: `other-${k}@realschool.test`, password: "Password1" }, { ip: ip() });
+    await rejects(M.enrollStudent(actor(other.user), p.id, { email: s2email }), /not found/, "other teachers can't add to my class");
+    await rejects(M.removeStudent(actor(other.user), roster.students[0]!.id), /not found/, "or remove");
+
+    await M.removeStudent(t, roster.students[0]!.id);
+    eq((await SE.calendarFor(actor(s2), "STUDENT", ...range)).filter((x) => x.postId === p.id).length, 0, "removed student loses the sessions");
+    const again = await M.enrollStudent(t, p.id, { email: s2email });
+    const e = (await M.classRoster(t, p.id)).students[0]!;
+    await M.setEnrollmentStatus(actor(admin, true), e.id, "WAIVED");
+    await rejects(M.removeStudent(t, e.id), /already paid/, "paid or waived students can't be removed by the teacher");
+    ok(!!again.name, "re-added");
+    await M.setPostStatus(t, p.id, "ARCHIVED");
   });
 
   await step("Earnings count only PAID fees; payouts can't exceed the balance", async () => {

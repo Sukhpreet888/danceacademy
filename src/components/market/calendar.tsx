@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ActionButton, FormDialog, type Field, type Values } from "@/components/app/form";
 import { cn } from "@/lib/utils";
+import { readTimetable, timetableDefaults, timetableFields } from "./timetable";
+import { StudentsButton } from "./students";
 import { cancelSessionAction, scheduleSessionsAction, updateSessionAction } from "@/server/actions/market";
 import type { CalendarSession } from "@/server/marketplace/sessions";
 
@@ -27,25 +29,28 @@ function useNow() {
 
 function sessionFields(posts?: { id: string; title: string }[]): Field[] {
   return [
-    ...(posts ? [{ name: "postId", label: "Class", type: "select" as const, required: true, span: 2 as const, options: posts.map((p) => ({ value: p.id, label: p.title })) }] : []),
-    { name: "startsAt", label: "Starts", type: "datetime", required: true },
-    { name: "durationMin", label: "Length (minutes)", type: "number", required: true, min: 15, max: 480, step: 15 },
-    ...(posts ? [{ name: "repeatWeeks", label: "Repeat weekly for", type: "select" as const, options: [1, 2, 4, 6, 8, 12, 16, 26].map((n) => ({ value: String(n), label: n === 1 ? "Just once" : `${n} weeks` })) }] : []),
+    ...(posts
+      ? [{ name: "postId", label: "Class", type: "select" as const, required: true, span: 2 as const, options: posts.map((p) => ({ value: p.id, label: p.title })) }, ...timetableFields()]
+      : [{ name: "startsAt", label: "Starts", type: "datetime" as const, required: true }, { name: "durationMin", label: "Length (minutes)", type: "number" as const, required: true, min: 15, max: 480, step: 15 }]),
     { name: "meetingUrl", label: "Your own meeting link (optional)", type: "url", span: 2, placeholder: "https://zoom.us/j/… or https://meet.google.com/…", help: "Leave empty to use the built-in Batchwise video room — nothing to install, works in the browser." },
     { name: "notes", label: "Note for students (optional)", type: "textarea", span: 2, placeholder: "Topic, what to keep ready…" },
   ];
 }
 
 export function ScheduleButton({ posts }: { posts: { id: string; title: string }[] }) {
-  const next = new Date(); next.setMinutes(0, 0, 0); next.setHours(next.getHours() + 1);
   if (!posts.length) return <Button asChild><Link href="/t/posts?new=1"><CalendarPlus className="size-4" /> Create a class first</Link></Button>;
   return (
     <FormDialog
-      wide title="Schedule a live class" description="Students who joined this class see it in their calendar and get a notification."
+      wide title="Schedule live classes" description="Pick the start date, time and the weekdays the class runs. Students in the class see every session in their calendar and get a notification."
       trigger={<Button><CalendarPlus className="size-4" /> Schedule class</Button>}
       fields={sessionFields(posts)}
-      initial={{ postId: posts[0]!.id, startsAt: toLocalInput(next), durationMin: 60, repeatWeeks: "1" }}
-      action={(v) => scheduleSessionsAction(withIso(v))}
+      initial={{ postId: posts[0]!.id, ...timetableDefaults() }}
+      action={async (v) => {
+        const tt = readTimetable(v);
+        if (!tt) return { ok: false, error: "Choose the first class date." };
+        if ("error" in tt) return { ok: false, error: tt.error };
+        return scheduleSessionsAction({ postId: v.postId, starts: tt.starts, durationMin: v.durationMin, meetingUrl: v.meetingUrl, notes: v.notes });
+      }}
       submitLabel="Schedule"
     />
   );
@@ -89,6 +94,7 @@ function SessionCard({ s, viewer, now }: { s: CalendarSession; viewer: "TEACHER"
                 initial={{ startsAt: toLocalInput(start), durationMin: s.durationMin, meetingUrl: s.meetingUrl ?? "", notes: s.notes ?? "" }}
                 action={(v) => updateSessionAction(s.id, withIso(v))}
               />
+              <StudentsButton postId={s.postId} />
               <ActionButton size="sm" variant="ghost" action={() => cancelSessionAction(s.id)} confirm="Cancel this session? Students who joined the class will be notified.">Cancel</ActionButton>
             </>
           )}

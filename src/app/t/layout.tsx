@@ -9,7 +9,7 @@ export default async function TeacherLayout({ children }: { children: React.Reac
   const sections: NavSection[] = [
     { items: [
       { href: "/t", label: "Dashboard", icon: "LayoutDashboard", exact: true },
-      { href: "/t/posts", label: "My classes", icon: "Megaphone" },
+      { href: "/t/posts", label: "My posts", icon: "Megaphone" },
       { href: "/t/calendar", label: "Calendar", icon: "CalendarDays" },
       { href: "/t/chats", label: "Student chats", icon: "MessagesSquare", badge: unread },
       { href: "/t/earnings", label: "Earnings & billing", icon: "Wallet" },

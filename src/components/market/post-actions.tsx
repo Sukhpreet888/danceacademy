@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { FormDialog, ActionButton, type Field } from "@/components/app/form";
 import { useAction } from "@/components/app/use-action";
 import { faqToText, readFaqs } from "@/lib/faq";
+import { readTimetable, timetableDefaults, timetableFields } from "./timetable";
 import { becomeTeacherAction, setBillingIntervalAction, joinPostAction, openChatAction, setPostStatusAction, upsertPostAction } from "@/server/actions/market";
 
 export function AskButton({ postId, signedIn, chatHref, variant = "outline" }: { postId: string; signedIn: boolean; chatHref?: string | null; variant?: "outline" | "default" }) {
@@ -42,11 +43,12 @@ const postFields: Field[] = [
   { name: "faqs", label: "Quick questions for students", type: "textarea", span: 2, placeholder: "Q: Do I need any experience?\nA: No, beginners are welcome.\n\nQ: What should I bring?\nA: Water, a towel and comfortable shoes.", help: "Students tap these in the chat and get your answer instantly. Start questions with Q: and answers with A:. Fee, timings and location questions are added automatically." },
   { name: "publish", label: "Publish now", type: "switch", placeholder: "Visible on the marketplace" },
 ];
+const timetableSection: Field[] = [{ name: "_tt", label: "Class timetable", type: "section" }, ...timetableFields({ optional: true })];
 
 export function PostEditor({ post, autoOpen }: { autoOpen?: boolean; post?: { id: string; title: string; subject: string | null; summary: string | null; body: string; schedule: string | null; mode: string | null; location: string | null; status: string; faqs?: unknown } }) {
   const initial = post
     ? { ...post, faqs: faqToText(readFaqs(post.faqs)), subject: post.subject ?? "", summary: post.summary ?? "", schedule: post.schedule ?? "", mode: post.mode ?? "", location: post.location ?? "", publish: post.status === "PUBLISHED" }
-    : { publish: true };
+    : { publish: true, ...timetableDefaults(), startDate: "" };
   const router = useRouter();
   const [open, setOpen] = useState(!!autoOpen);
   return (
@@ -57,9 +59,15 @@ export function PostEditor({ post, autoOpen }: { autoOpen?: boolean; post?: { id
       title={post ? "Edit class" : "New class post"}
       description="Every student who joins pays ₹100 (₹70 to you, ₹30 platform fee)."
       trigger={post ? <Button variant="ghost" size="sm"><Pencil className="size-3.5" /> Edit</Button> : <Button><Plus className="size-4" /> New class</Button>}
-      fields={post && post.status === "PUBLISHED" ? postFields.filter((f) => f.name !== "publish") : postFields}
+      fields={post ? (post.status === "PUBLISHED" ? postFields.filter((f) => f.name !== "publish") : postFields) : [...postFields, ...timetableSection]}
       initial={initial}
-      action={(v) => upsertPostAction(post?.id ?? null, v)}
+      action={async (v) => {
+        if (post) return upsertPostAction(post.id, v);
+        const tt = readTimetable(v);
+        if (tt && "error" in tt) return { ok: false, error: tt.error };
+        const input = { ...v, schedule: v.schedule || tt?.label || "", ...(tt ? { timetable: { starts: tt.starts, durationMin: v.durationMin } } : {}) };
+        return upsertPostAction(null, input);
+      }}
       submitLabel={post ? "Save" : "Create"}
     />
   );

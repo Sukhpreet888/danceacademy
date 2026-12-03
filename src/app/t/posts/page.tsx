@@ -3,10 +3,11 @@ import { Megaphone } from "lucide-react";
 import { getTeacherPage } from "@/server/marketplace/pages";
 import { EmptyState, PageHeader, Section, StatusBadge } from "@/components/app/page";
 import { CopyLink, PostEditor, PostStatusButtons } from "@/components/market/post-actions";
+import { StudentsButton } from "@/components/market/students";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
 import { fmtDate, formatMoney } from "@/lib/utils";
 
-export const metadata = { title: "My classes" };
+export const metadata = { title: "My posts" };
 
 export default async function PostsPage({ searchParams }: { searchParams: Promise<{ new?: string }> }) {
   const isNew = (await searchParams).new === "1";
@@ -17,7 +18,7 @@ export default async function PostsPage({ searchParams }: { searchParams: Promis
   }));
   return (
     <>
-      <PageHeader title="My classes" description="Each post is a class students can ask about and join." actions={<PostEditor autoOpen={isNew} />} />
+      <PageHeader title="My posts" description="Each post is a class students can ask about and join. Add a timetable and its sessions appear in the calendar." actions={<PostEditor autoOpen={isNew} />} />
       {posts.length === 0 ? <EmptyState title="No classes yet" description="Create your first class post." icon={<Megaphone />} action={<PostEditor />} /> : (
         <Section flush>
           <Table>
@@ -32,6 +33,7 @@ export default async function PostsPage({ searchParams }: { searchParams: Promis
                   <TD>{formatMoney(p.price)}</TD>
                   <TD><div className="flex flex-wrap justify-end gap-1">
                     {p.status === "PUBLISHED" && <><Link href={`/classes/${p.id}`} className="inline-flex h-8 items-center px-2 text-sm text-primary hover:underline">View</Link><CopyLink path={`/classes/${p.id}`} /></>}
+                    <StudentsButton postId={p.id} />
                     <PostEditor post={p} />
                     <PostStatusButtons id={p.id} status={p.status} />
                   </div></TD>
