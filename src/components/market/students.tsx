@@ -12,7 +12,7 @@ import { classRosterAction, enrollStudentAction, removeStudentAction } from "@/s
 type Roster = {
   title: string;
   students: { id: string; name: string; status: string; joinedAt: string }[];
-  candidates: { userId: string; name: string; from: string }[];
+  candidates: { userId: string; name: string; hint: string; from: string | null }[];
 };
 const TONE: Record<string, "amber" | "green" | "blue"> = { DUE: "amber", PAID: "green", WAIVED: "blue" };
 const LABEL: Record<string, string> = { DUE: "Fee due", PAID: "Paid", WAIVED: "Waived" };
@@ -25,8 +25,12 @@ export function StudentsButton({ postId, size = "sm", variant = "ghost" }: { pos
   const [email, setEmail] = useState("");
   const [picked, setPicked] = useState("");
   const [byEmail, setByEmail] = useState(false);
+  const [filter, setFilter] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+
+  const q = filter.trim().toLowerCase();
+  const shown = (roster?.candidates ?? []).filter((c) => !q || c.name.toLowerCase().includes(q)).slice(0, 500);
 
   const load = useCallback(async () => {
     const r = await classRosterAction(postId);
@@ -53,7 +57,7 @@ export function StudentsButton({ postId, size = "sm", variant = "ghost" }: { pos
   }
 
   return (
-    <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (o) { setByEmail(false); void load(); } else { setError(null); setEmail(""); setPicked(""); } }}>
+    <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (o) { setByEmail(false); setFilter(""); void load(); } else { setError(null); setEmail(""); setPicked(""); } }}>
       <DialogTrigger asChild><Button variant={variant} size={size}><Users className="size-3.5" /> Students</Button></DialogTrigger>
       <DialogContent>
         <DialogHeader>
@@ -62,13 +66,23 @@ export function StudentsButton({ postId, size = "sm", variant = "ghost" }: { pos
         </DialogHeader>
         <form onSubmit={add} className="flex flex-col gap-1.5">
           <label htmlFor={`enrol-${postId}`} className="text-sm font-medium">Add a student</label>
+          {!byEmail && roster && roster.candidates.length > 12 && (
+            <Input value={filter} onChange={(e) => { setFilter(e.target.value); setPicked(""); }} placeholder="Type to filter by name…" aria-label="Filter students" />
+          )}
           <div className="flex gap-2">
             {byEmail ? (
               <Input id={`enrol-${postId}`} type="email" value={email} onChange={(e) => { setEmail(e.target.value); setError(null); }} placeholder="Their Batchwise account email" autoComplete="off" />
             ) : (
               <NativeSelect id={`enrol-${postId}`} value={picked} onChange={(e) => { setPicked(e.target.value); setError(null); }} disabled={!roster}>
-                <option value="">{roster ? `Choose a student (${roster.candidates.length})` : "Loading students…"}</option>
-                {roster?.candidates.map((c) => <option key={c.userId} value={c.userId}>{c.name} — {c.from}</option>)}
+                <option value="">{roster ? `Choose a student (${shown.length}${filter ? ` of ${roster.candidates.length}` : ""})` : "Loading students…"}</option>
+                {shown.some((c) => c.from) && (
+                  <optgroup label="Your students">
+                    {shown.filter((c) => c.from).map((c) => <option key={c.userId} value={c.userId}>{c.name} · {c.hint} — {c.from}</option>)}
+                  </optgroup>
+                )}
+                <optgroup label={shown.some((c) => c.from) ? "Everyone else on Batchwise" : "Students on Batchwise"}>
+                  {shown.filter((c) => !c.from).map((c) => <option key={c.userId} value={c.userId}>{c.name} · {c.hint}</option>)}
+                </optgroup>
               </NativeSelect>
             )}
             <Button type="submit" loading={busy === "add"} disabled={byEmail ? !email.trim() : !picked}><UserPlus className="size-4" /> Add</Button>
@@ -77,7 +91,7 @@ export function StudentsButton({ postId, size = "sm", variant = "ghost" }: { pos
           <p className="text-xs text-muted-foreground">
             {byEmail
               ? <>New student? They need a free Batchwise account first (they can sign up from your class page).{roster && roster.candidates.length > 0 && <> <button type="button" className="text-primary hover:underline" onClick={() => { setByEmail(false); setError(null); }}>Choose from your students</button></>}</>
-              : <>Your students from your other classes and chats. Not listed? <button type="button" className="text-primary hover:underline" onClick={() => { setByEmail(true); setError(null); }}>Add by email</button></>}
+              : <>All students on Batchwise. Not listed? <button type="button" className="text-primary hover:underline" onClick={() => { setByEmail(true); setError(null); }}>Add by email</button></>}
           </p>
         </form>
         <div className="flex flex-col gap-1">

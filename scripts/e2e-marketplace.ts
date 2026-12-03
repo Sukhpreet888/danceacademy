@@ -262,9 +262,15 @@ async function main() {
     eq(roster.students.length, 1); eq(roster.students[0]!.status, "DUE", "usual fee recorded as due");
     await rejects(M.classRoster(actor(s2), p.id), /Teacher account required/, "students can't see the roster");
     const cands = roster.candidates.map((c) => c.userId);
-    ok(cands.includes(s1.id) && !cands.includes(s2.id), "dropdown: the teacher's other students, not ones already in the class");
-    eq(roster.candidates.find((c) => c.userId === s1.id)!.from, "Kathak for beginners", "shows which class they're from");
-    await rejects(M.enrollStudent(t, p.id, { userId: admin.id }), /not found/, "can't pick a stranger by id");
+    ok(cands.includes(s1.id) && !cands.includes(s2.id), "dropdown: students not already in the class");
+    eq(roster.candidates.find((c) => c.userId === s1.id)!.from, "Kathak for beginners", "own students marked with their class");
+    eq(roster.candidates[0]!.from !== null, true, "own students listed first");
+    ok(!cands.includes(teacher.user.id) && !cands.includes(admin.id), "no teachers or admins in the list");
+    const stranger = (await M.registerLearner({ name: "Zed Stranger", email: `zed-${k}@realschool.test`, password: "Password1" }, { ip: ip() })).user;
+    const z = (await M.classRoster(t, p.id)).candidates.find((c) => c.userId === stranger.id);
+    ok(!!z && z.from === null && z.hint === "ze•••@realschool.test", "every student on the platform is listed, email masked");
+    await rejects(M.enrollStudent(t, p.id, { userId: admin.id }), /not found/, "can't add a Super Admin");
+    await rejects(M.enrollStudent(t, p.id, { userId: teacher.user.id }), /not found/, "can't add a teacher");
     eq((await M.enrollStudent(t, p.id, { userId: s1.id })).name, "Sam Student", "added from the dropdown");
     eq((await M.classRoster(t, p.id)).candidates.some((c) => c.userId === s1.id), false, "no longer offered once added");
     await M.removeStudent(t, (await M.classRoster(t, p.id)).students.find((x) => x.name === "Sam Student")!.id);

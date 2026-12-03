@@ -458,16 +458,19 @@ export async function classRoster(actor: Actor, postId: string) {
     const post = await ownPost(tx, t.id, postId);
     const rows = await tx.postEnrollment.findMany({ where: { postId, status: { not: "REFUNDED" } }, orderBy: { createdAt: "asc" } });
     const inClass = new Set(rows.map((r) => r.studentUserId));
-    const known = await teacherStudents(tx, t.id);
-    const users = await tx.user.findMany({ where: { id: { in: [...new Set([...inClass, ...known.keys()])] } }, select: { id: true, name: true } });
-    const names = new Map(users.map((u) => [u.id, u.name]));
+    const [known, everyone, inRoster] = await Promise.all([
+      teacherStudents(tx, t.id),
+      platformStudents(tx, t.userId),
+      tx.user.findMany({ where: { id: { in: [...inClass] } }, select: { id: true, name: true } }),
+    ]);
+    const names = new Map([...everyone, ...inRoster].map((u) => [u.id, u.name]));
     return {
       title: post.title,
       students: rows.map((r) => ({ id: r.id, name: names.get(r.studentUserId) ?? "Student", status: r.status, joinedAt: r.createdAt.toISOString() })),
-      /** The teacher's other students, for the "add" dropdown. */
-      candidates: [...known.entries()].filter(([id]) => !inClass.has(id) && names.has(id))
-        .map(([id, from]) => ({ userId: id, name: names.get(id)!, from }))
-        .sort((a, b) => a.name.localeCompare(b.name)),
+      /** Every student on the platform not yet in this class, for the "add" dropdown (the teacher's own students first). */
+      candidates: everyone.filter((u) => !inClass.has(u.id))
+        .map((u) => ({ userId: u.id, name: u.name, hint: maskEmail(u.email), from: known.get(u.id) ?? null }))
+        .sort((a, b) => Number(!a.from) - Number(!b.from) || a.name.localeCompare(b.name)),
     };
   });
 }
@@ -482,6 +485,19 @@ async function teacherStudents(tx: Tx, teacherId: string) {
   for (const e of enrolments) if (!out.has(e.studentUserId)) out.set(e.studentUserId, e.post.title);
   for (const c of chats) if (!out.has(c.studentUserId)) out.set(c.studentUserId, `Asked about ${c.post.title}`);
   return out;
+}
+
+/** Student accounts on the platform: everyone except Super Admins, teachers and the asking teacher. */
+async function platformStudents(tx: Tx, teacherUserId: string) {
+  const teachers = await tx.teacherProfile.findMany({ select: { userId: true } });
+  const exclude = [teacherUserId, ...teachers.map((x) => x.userId)];
+  return tx.user.findMany({ where: { isSuperAdmin: false, id: { notIn: exclude } }, select: { id: true, name: true, email: true }, orderBy: { name: "asc" }, take: 5000 });
+}
+
+/** "ananya@example.com" → "an•••@example.com": enough to tell two people with the same name apart. */
+function maskEmail(email: string) {
+  const [user = "", domain = ""] = email.split("@");
+  return `${user.slice(0, 2)}•••@${domain}`;
 }
 
 const enrolSchema = z.union([
@@ -500,10 +516,9 @@ export async function enrollStudent(actor: Actor, postId: string, raw: unknown) 
     if (post.status === "ARCHIVED") throw badRequest("This class is archived.");
     let student: { id: string; name: string } | null;
     if ("userId" in input) {
-      // Only students the teacher already knows can be picked by id (no adding arbitrary accounts).
-      if (!(await teacherStudents(tx, t.id)).has(input.userId)) throw notFound("Student");
-      student = await tx.user.findUnique({ where: { id: input.userId }, select: { id: true, name: true } });
-      if (!student) throw notFound("Student");
+      // Any student account can be picked (not Super Admins or teachers).
+      student = await tx.user.findFirst({ where: { id: input.userId, isSuperAdmin: false }, select: { id: true, name: true } });
+      if (!student || (await tx.teacherProfile.findUnique({ where: { userId: student.id }, select: { id: true } }))) throw notFound("Student");
     } else student = await tx.user.findUnique({ where: { email: input.email }, select: { id: true, name: true } });
     if (!student) throw badRequest("No Batchwise account uses this email yet. Share your class link so they can sign up and join, then add them here.", { email: "No account with this email" });
     if (student.id === t.userId) throw badRequest("That's your own account.", { email: "Your own account" });
