@@ -101,7 +101,7 @@ export function TeacherQrForm({ initial, has }: { initial: { paymentQrUrl: strin
     <div className="flex flex-wrap gap-2">
       <FormDialog
         title="Your payment QR"
-        description="Students who join your classes see this QR, pay you directly and upload a screenshot for you to confirm."
+        description="Required. Students who join your classes see this QR, pay you directly and upload a screenshot for you to confirm."
         trigger={<Button variant={has ? "outline" : "default"}><QrCode className="size-4" /> {has ? "Change QR" : "Add your payment QR"}</Button>}
         initial={initial}
         fields={[
@@ -110,7 +110,6 @@ export function TeacherQrForm({ initial, has }: { initial: { paymentQrUrl: strin
         ]}
         action={setTeacherQrAction}
       />
-      {has && <ActionButton variant="ghost" action={() => setTeacherQrAction({ paymentQrUrl: "", paymentUpi: "" })} confirm="Remove your QR? Students will be asked to pay as agreed with you instead.">Remove</ActionButton>}
     </div>
   );
 }

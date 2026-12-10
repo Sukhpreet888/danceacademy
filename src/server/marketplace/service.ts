@@ -103,6 +103,12 @@ export async function requireTeacher(actor: Actor) {
   return t;
 }
 
+/** A payment QR is mandatory: no publishing classes or taking students without one. */
+export const QR_REQUIRED = "Add your payment QR first (Earnings & billing → Your payment QR). Students pay their class fee to it.";
+export function assertHasQr(t: { paymentQrUrl: string | null }) {
+  if (!t.paymentQrUrl) throw badRequest(QR_REQUIRED, { publish: "Add your payment QR first" });
+}
+
 export const teacherProfileSchema = z.object({
   displayName: z.string().trim().min(2).max(100),
   headline: z.string().trim().max(160).optional().or(z.literal("")),
@@ -209,6 +215,7 @@ export const postSchema = z.object({
 export async function upsertPost(actor: Actor, id: string | null, raw: unknown) {
   const t = await requireTeacher(actor);
   const i = postSchema.parse(raw);
+  if (i.publish) assertHasQr(t);
   const parsed = parseFaqText(i.faqs ?? "");
   if (parsed.error) throw badRequest(`Quick questions: ${parsed.error}`);
   const data = {
@@ -236,6 +243,7 @@ export async function upsertPost(actor: Actor, id: string | null, raw: unknown) 
 
 export async function setPostStatus(actor: Actor, id: string, status: "DRAFT" | "PUBLISHED" | "ARCHIVED") {
   const t = await requireTeacher(actor);
+  if (status === "PUBLISHED") assertHasQr(t);
   return withScope({ userId: actor.userId }, async (tx) => {
     const p = await tx.marketPost.findFirst({ where: { id, teacherId: t.id } });
     if (!p) throw notFound("Post");
@@ -433,6 +441,8 @@ export async function joinPost(actor: Actor, postId: string) {
     const post = await tx.marketPost.findFirst({ where: { id: postId, status: "PUBLISHED" } });
     if (!post) throw notFound("Class");
     if (post.teacherUserId === studentUserId) throw badRequest("You can't join your own class.");
+    const payee = await tx.teacherProfile.findUnique({ where: { id: post.teacherId }, select: { paymentQrUrl: true } });
+    if (!payee?.paymentQrUrl) throw badRequest("This teacher is still setting up payments. Ask them a question meanwhile, and try joining again soon.");
     const existing = await tx.postEnrollment.findUnique({ where: { postId_studentUserId: { postId, studentUserId } } });
     if (existing) return { enrollment: existing, created: false };
     const platformShare = Math.round((post.price * MARKET.platformShare) / MARKET.classPrice);
@@ -517,6 +527,7 @@ export async function enrollStudent(actor: Actor, postId: string, raw: unknown) 
   await rateLimit(`enrol:${actor.userId}`, 60, 3600);
   return asPlatform(async (tx) => {
     const post = await ownPost(tx, t.id, postId);
+    assertHasQr(t);
     if (post.status === "ARCHIVED") throw badRequest("This class is archived.");
     let student: { id: string; name: string } | null;
     if ("userId" in input) {

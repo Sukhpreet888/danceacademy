@@ -1,6 +1,6 @@
 /* Demo data for the teacher marketplace, created through the real service layer (and therefore RLS).
  * Used by prisma/seed.ts (local) and /api/admin/bootstrap (hosted, first run only). */
-import { prisma } from "../db";
+import { asPlatform, prisma } from "../db";
 import { hashPassword } from "../crypto";
 import type { Actor } from "../context";
 import * as M from "../marketplace/service";
@@ -48,6 +48,8 @@ export async function seedDemo(log: (m: string) => void = console.log) {
     priya: { userId: priya.user.id, name: priya.user.name, isSuperAdmin: false },
     rohan: { userId: rohan.user.id, name: rohan.user.name, isSuperAdmin: false },
   };
+  // Payment QR is mandatory to publish; demo teachers get a placeholder (not a real payment code).
+  await asPlatform((tx) => tx.teacherProfile.updateMany({ where: { id: { in: [priya.teacher.id, rohan.teacher.id] } }, data: { paymentQrUrl: "/pay/demo-qr.svg", paymentUpi: "demo@upi" } }));
   const posts: string[] = [];
   for (const [k, list] of Object.entries(POSTS)) for (const p of list) posts.push((await M.upsertPost(actors[k]!, null, { ...p, publish: true })).id);
 

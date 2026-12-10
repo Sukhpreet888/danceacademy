@@ -45,10 +45,10 @@ const postFields: Field[] = [
 ];
 const timetableSection: Field[] = [{ name: "_tt", label: "Class timetable", type: "section" }, ...timetableFields({ optional: true })];
 
-export function PostEditor({ post, autoOpen }: { autoOpen?: boolean; post?: { id: string; title: string; subject: string | null; summary: string | null; body: string; schedule: string | null; mode: string | null; location: string | null; status: string; faqs?: unknown } }) {
+export function PostEditor({ post, autoOpen, hasQr = true }: { autoOpen?: boolean; hasQr?: boolean; post?: { id: string; title: string; subject: string | null; summary: string | null; body: string; schedule: string | null; mode: string | null; location: string | null; status: string; faqs?: unknown } }) {
   const initial = post
     ? { ...post, faqs: faqToText(readFaqs(post.faqs)), subject: post.subject ?? "", summary: post.summary ?? "", schedule: post.schedule ?? "", mode: post.mode ?? "", location: post.location ?? "", publish: post.status === "PUBLISHED" }
-    : { publish: true, ...timetableDefaults(), startDate: "" };
+    : { publish: hasQr, ...timetableDefaults(), startDate: "" };
   const router = useRouter();
   const [open, setOpen] = useState(!!autoOpen);
   return (
@@ -59,7 +59,8 @@ export function PostEditor({ post, autoOpen }: { autoOpen?: boolean; post?: { id
       title={post ? "Edit class" : "New class post"}
       description="Every student who joins pays ₹100 (₹70 to you, ₹30 platform fee)."
       trigger={post ? <Button variant="ghost" size="sm"><Pencil className="size-3.5" /> Edit</Button> : <Button><Plus className="size-4" /> New class</Button>}
-      fields={post ? (post.status === "PUBLISHED" ? postFields.filter((f) => f.name !== "publish") : postFields) : [...postFields, ...timetableSection]}
+      fields={(post ? (post.status === "PUBLISHED" ? postFields.filter((f) => f.name !== "publish") : postFields) : [...postFields, ...timetableSection]).filter((f) => hasQr || f.name !== "publish")}
+      after={hasQr ? undefined : <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">This class is saved as a draft. <a href="/t/earnings" className="font-medium underline">Add your payment QR</a> to publish it — it&apos;s required so students can pay you.</p>}
       initial={initial}
       action={async (v) => {
         if (post) return upsertPostAction(post.id, v);

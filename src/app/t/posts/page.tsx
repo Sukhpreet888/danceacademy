@@ -18,8 +18,14 @@ export default async function PostsPage({ searchParams }: { searchParams: Promis
   }));
   return (
     <>
-      <PageHeader title="My posts" description="Each post is a class students can ask about and join. Add a timetable and its sessions appear in the calendar." actions={<PostEditor autoOpen={isNew} />} />
-      {posts.length === 0 ? <EmptyState title="No classes yet" description="Create your first class post." icon={<Megaphone />} action={<PostEditor />} /> : (
+      <PageHeader title="My posts" description="Each post is a class students can ask about and join. Add a timetable and its sessions appear in the calendar." actions={<PostEditor autoOpen={isNew} hasQr={!!teacher.paymentQrUrl} />} />
+      {!teacher.paymentQrUrl && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-200">
+          <span><b>Payment QR required.</b> Add your UPI QR to publish classes and take students.</span>
+          <Link href="/t/earnings" className="font-medium underline">Add payment QR →</Link>
+        </div>
+      )}
+      {posts.length === 0 ? <EmptyState title="No classes yet" description="Create your first class post." icon={<Megaphone />} action={<PostEditor hasQr={!!teacher.paymentQrUrl} />} /> : (
         <Section flush>
           <Table>
             <THead><TR><TH>Class</TH><TH>Status</TH><TH className="text-right">Chats</TH><TH className="text-right">Joined</TH><TH>Price</TH><TH /></TR></THead>
@@ -34,7 +40,7 @@ export default async function PostsPage({ searchParams }: { searchParams: Promis
                   <TD><div className="flex flex-wrap justify-end gap-1">
                     {p.status === "PUBLISHED" && <><Link href={`/classes/${p.id}`} className="inline-flex h-8 items-center px-2 text-sm text-primary hover:underline">View</Link><CopyLink path={`/classes/${p.id}`} /></>}
                     <StudentsButton postId={p.id} />
-                    <PostEditor post={p} />
+                    <PostEditor post={p} hasQr={!!teacher.paymentQrUrl} />
                     <PostStatusButtons id={p.id} status={p.status} />
                   </div></TD>
                 </TR>

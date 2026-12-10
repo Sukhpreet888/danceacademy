@@ -61,7 +61,8 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
             </ul>
             {own ? <p className="mt-4 rounded-md bg-muted px-3 py-2 text-sm">This is your class. <Link href="/t/posts" className="text-primary hover:underline">Manage it</Link></p> : (
               <div className="mt-5 flex flex-col gap-2">
-                <JoinButton postId={post.id} signedIn={!!auth} joined={!!live} priceLabel={price} payByQr={!!qr} />
+                {qr || live ? <JoinButton postId={post.id} signedIn={!!auth} joined={!!live} priceLabel={price} payByQr={!!qr} />
+                  : <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">Joining opens once the teacher finishes setting up payments. Ask a question meanwhile.</p>}
                 {live && joined.status === "DUE" && (qr ? (
                   <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
                     {joined.proofSubmittedAt ? "Payment sent — waiting for your teacher to confirm." : `Pay ${formatMoney(joined.price)} to ${post.teacher.displayName} by UPI and upload the screenshot.`}

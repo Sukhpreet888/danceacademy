@@ -63,6 +63,12 @@ async function main() {
     postId = p.id;
     eq(p.status, "DRAFT"); eq(p.price, 10000, "₹100 fixed");
     eq(await withScope({ userId: s1.id }, (tx) => tx.marketPost.count({ where: { id: postId } })), 0, "student can't see draft");
+    await rejects(M.setPostStatus(t, postId, "PUBLISHED"), /payment QR/, "QR is mandatory to publish");
+    await rejects(M.upsertPost(t, null, { title: "Another class", body: "x".repeat(40), publish: true }), /payment QR/, "QR is mandatory to publish a new class");
+    await rejects(M.joinPost(actor(s1), postId), /not found/i, "drafts can't be joined");
+    await rejects(PAY.setTeacherQr(t, { paymentQrUrl: "", paymentUpi: "" }), /required/, "QR can't be blank");
+    await PAY.setTeacherQr(t, { paymentQrUrl: "/api/files/img/2026/12/abcdef.png" });
+    teacher.teacher = await asPlatform((tx) => tx.teacherProfile.findUniqueOrThrow({ where: { id: teacher.teacher.id } }));
     await M.setPostStatus(t, postId, "PUBLISHED");
     eq(await withScope({ userId: s1.id }, (tx) => tx.marketPost.count({ where: { id: postId } })), 1, "visible once published");
     await rejects(M.upsertPost(actor(s1), null, { title: "Nope", body: "x".repeat(30) }), /Teacher account required/, "students can't post");
@@ -320,6 +326,7 @@ async function main() {
     eq(q.sub.interval, "YEARLY"); eq(q.sub.amount, 200000, "₹2,000"); eq(q.sub.chatQuota, 200);
     const months = Math.round((q.sub.periodEnd.getTime() - q.sub.periodStart.getTime()) / (30.4 * 86_400_000));
     eq(months, 12, "12-month period");
+    await PAY.setTeacherQr(actor(y.user), { paymentQrUrl: "/api/files/img/2026/12/abcdef.png" });
     const p = await M.upsertPost(actor(y.user), null, { title: "Yearly class", body: "A class for checking the yearly quota window.", publish: true });
     const c = await M.openChat(actor(s2), p.id);
     eq((await M.quotaFor(y.teacher.id)).used, 1, "chat counted this month");
@@ -491,7 +498,6 @@ async function main() {
     const t = actor(teacher.user);
     const s4 = (await M.registerLearner({ name: "Pia Payer", email: `pia-${k}@realschool.test`, password: "Password1" }, { ip: ip() })).user;
     const { enrollment } = await M.joinPost(actor(s4), postId);
-    await rejects(PAY.submitFeeProof(actor(s4), enrollment.id, { proofUrl: await proofFor(s4.id) }), /hasn't added a payment QR/, "needs the teacher's QR");
     await rejects(PAY.setTeacherQr(t, { paymentQrUrl: "javascript:alert(1)" }), /QR/, "bad QR url");
     await rejects(PAY.setTeacherQr(t, { paymentQrUrl: "/api/files/img/2026/12/abcdef.png", paymentUpi: "not a upi" }), /UPI/, "bad UPI id");
     await PAY.setTeacherQr(t, { paymentQrUrl: "/api/files/img/2026/12/abcdef.png", paymentUpi: "teacher@okbank" });
@@ -517,7 +523,22 @@ async function main() {
     eq(bal1.collectedDirect - bal0.collectedDirect, 10000, "₹100 paid to the teacher");
     eq(bal1.earned, bal0.earned, "not counted as platform-collected");
     eq(bal0.balance - bal1.balance, 3000, "₹30 platform share deducted from the balance");
-    await PAY.setTeacherQr(t, { paymentQrUrl: "", paymentUpi: "" });
+    await rejects(PAY.setTeacherQr(t, { paymentQrUrl: "", paymentUpi: "" }), /required/, "QR can't be removed");
+  });
+
+  await step("Teachers without a QR can't publish or take students; existing classes can't be joined until they add one", async () => {
+    const t3 = await M.registerTeacher({ name: `NoQr ${k}`, email: `noqr-${k}@realschool.test`, password: "Password1" }, { ip: ip() });
+    const a3 = actor(t3.user);
+    const draft = await M.upsertPost(a3, null, { title: "Tabla for kids", body: "Weekly tabla basics for children aged 8 to 12, small group." });
+    eq(draft.status, "DRAFT", "drafts are fine without a QR");
+    await rejects(M.setPostStatus(a3, draft.id, "PUBLISHED"), /payment QR/, "can't publish");
+    await rejects(M.enrollStudent(a3, draft.id, { userId: s2.id }), /payment QR/, "can't add students");
+    // A class published before the rule (no QR on file) can't be joined.
+    await asPlatform((tx) => tx.marketPost.update({ where: { id: draft.id }, data: { status: "PUBLISHED", publishedAt: new Date() } }));
+    await rejects(M.joinPost(actor(s2), draft.id), /setting up payments/, "students can't join until the teacher adds a QR");
+    await PAY.setTeacherQr(a3, { paymentQrUrl: "/api/files/img/2026/12/abcdef.png" });
+    const j = await M.joinPost(actor(s2), draft.id);
+    ok(j.created, "joinable once the QR is added");
   });
 
   await step("Suspending a teacher hides their posts", async () => {

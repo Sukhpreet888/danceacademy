@@ -145,10 +145,10 @@ export const teacherQrSchema = z.object({ paymentQrUrl: qrUrl.optional().or(z.li
 export async function setTeacherQr(actor: Actor, raw: unknown) {
   const t = await requireTeacher(actor);
   const i = teacherQrSchema.parse(raw);
-  if (!i.paymentQrUrl && i.paymentUpi) throw badRequest("Upload your QR image too.", { paymentQrUrl: "Upload your QR" });
+  if (!i.paymentQrUrl) throw badRequest("A payment QR is required — students pay their class fee to it. Upload your UPI QR.", { paymentQrUrl: "Upload your QR" });
   return withScope({ userId: actor.userId }, async (tx) => {
     await tx.teacherProfile.update({ where: { id: t.id }, data: { paymentQrUrl: i.paymentQrUrl || null, paymentUpi: i.paymentUpi || null } });
-    await audit(tx, actor, { action: "teacher.payment_qr", entityType: "teacher", entityId: t.id, summary: i.paymentQrUrl ? `${t.displayName} set a payment QR for class fees` : `${t.displayName} removed their payment QR` });
+    await audit(tx, actor, { action: "teacher.payment_qr", entityType: "teacher", entityId: t.id, summary: `${t.displayName} set a payment QR for class fees` });
   });
 }
 

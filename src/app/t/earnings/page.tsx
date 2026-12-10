@@ -34,7 +34,7 @@ export default async function EarningsPage() {
       </div>
       <Section title="Your payment QR for class fees" className="mt-6" description={teacher.paymentQrUrl
         ? `Students who join your classes see this QR, pay you ${formatMoney(MARKET.classPrice)} directly and upload a screenshot. Confirm it under My posts → Students. You keep the full fee; the ${formatMoney(MARKET.platformShare)} platform share is deducted from your balance.`
-        : "Add your UPI QR so students can pay you directly when they join a class. Without it, students pay as you agree and the platform marks fees paid."}>
+        : "Required: add your UPI QR. You can't publish classes or take students until you do — students pay their class fee straight to it."}>
         <div className="flex flex-wrap items-start gap-6">
           {teacher.paymentQrUrl && <div className="w-64"><PayQr to={{ qrUrl: teacher.paymentQrUrl, upiId: teacher.paymentUpi ?? "", payee: teacher.displayName }} amountLabel={formatMoney(MARKET.classPrice)} caption="What students see" /></div>}
           <TeacherQrForm has={!!teacher.paymentQrUrl} initial={{ paymentQrUrl: teacher.paymentQrUrl ?? "", paymentUpi: teacher.paymentUpi ?? "" }} />
