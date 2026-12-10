@@ -10,7 +10,7 @@ import type { ActionResult } from "@/server/web/action";
 import { useAction } from "./use-action";
 import { ImageUpload } from "./image-upload";
 
-export type FieldType = "note" | "text" | "email" | "tel" | "url" | "number" | "money" | "textarea" | "select" | "date" | "time" | "datetime" | "switch" | "multi" | "days" | "image" | "password" | "color" | "section";
+export type FieldType = "proof" | "note" | "text" | "email" | "tel" | "url" | "number" | "money" | "textarea" | "select" | "date" | "time" | "datetime" | "switch" | "multi" | "days" | "image" | "password" | "color" | "section";
 
 export interface Field {
   name: string;
@@ -85,6 +85,8 @@ export function FieldInput({ field, value, onChange, error }: { field: Field; va
       }
       case "image":
         return <ImageUpload value={(value as string) ?? ""} onChange={onChange} />;
+      case "proof":
+        return <ImageUpload private label="Upload screenshot" value={(value as string) ?? ""} onChange={onChange} />;
       case "money":
         return (
           <div className="relative">
@@ -128,7 +130,7 @@ export function FormFields({ fields, values, setValues, errors }: { fields: Fiel
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       {fields.filter((f) => !f.when || f.when(values)).map((f) => (
-        <FieldInput key={f.name} field={{ ...f, span: f.span ?? (["textarea", "multi", "image", "section", "note"].includes(f.type ?? "") ? 2 : 1) }} value={values[f.name]} error={errors[f.name]} onChange={(v) => setValues({ ...values, [f.name]: v })} />
+        <FieldInput key={f.name} field={{ ...f, span: f.span ?? (["textarea", "multi", "image", "proof", "section", "note"].includes(f.type ?? "") ? 2 : 1) }} value={values[f.name]} error={errors[f.name]} onChange={(v) => setValues({ ...values, [f.name]: v })} />
       ))}
     </div>
   );

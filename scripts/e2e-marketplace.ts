@@ -9,6 +9,8 @@ import * as AF from "../src/server/affiliates/service";
 import * as SE from "../src/server/marketplace/sessions";
 import { occurrences } from "../src/lib/schedule";
 import * as RQ from "../src/server/marketplace/requests";
+import * as PAY from "../src/server/marketplace/payments";
+import { randomBytes } from "node:crypto";
 
 let passed = 0, failed = 0;
 async function step(name: string, fn: () => Promise<void>) {
@@ -441,6 +443,81 @@ async function main() {
     await rejects(RQ.respondToRequest(t, r.id, { postId, message: "Still interested?" }), /not found/, "can't reply to closed");
     await RQ.setRequestStatus(actor(s1), r.id, "OPEN");
     eq((await RQ.openRequests(t)).some((x) => x.id === r.id), true, "reopened");
+  });
+
+  await step("QR payments: teacher pays the platform QR, uploads a screenshot, Super Admin approves; affiliate earns 20%", async () => {
+    const proof = async (userId: string) => {
+      const key = `proof/2026/12/${randomBytes(12).toString("hex")}.png`;
+      await prisma.storedFile.create({ data: { key, contentType: "image/png", size: 4, data: new Uint8Array([1, 2, 3, 4]), uploadedById: userId } });
+      return `/api/files/${key}`;
+    };
+    await asPlatform((tx) => tx.affiliate.update({ where: { id: aff.id }, data: { status: "APPROVED" } }));
+    const t2 = await M.registerTeacher({ name: `QR Teacher ${k}`, email: `qr-${k}@realschool.test`, password: "Password1" }, { ip: ip(), ref: aff.code });
+    const ta = actor(t2.user);
+    const before = (await asPlatform((tx) => AF.affiliateBalance(tx, aff.id))).earned;
+    eq((await PAY.platformPayTo()).upiId.length > 0, true, "platform UPI configured");
+
+    await rejects(PAY.submitSubscriptionProof(ta, { plan: "YEARLY", proofUrl: "https://evil.test/x.png" }), /screenshot/i, "only our uploaded screenshots");
+    await rejects(PAY.submitSubscriptionProof(ta, { plan: "YEARLY", proofUrl: await proof(s1.id) }), /your own/, "someone else's upload");
+    const r = await PAY.submitSubscriptionProof(ta, { plan: "YEARLY", proofUrl: await proof(t2.user.id), proofRef: "123456789012" });
+    eq(r.amount, 200000, "switched to the yearly price");
+    let sub = (await M.quotaFor(t2.teacher.id)).sub;
+    eq(sub.status, "DUE", "not active until approved"); ok(sub.proofSubmittedAt, "awaiting approval"); eq(sub.interval, "YEARLY");
+
+    await rejects(PAY.reviewSubscriptionProof(ta, sub.id, true), /Super Admin/, "teacher can't approve");
+    await rejects(PAY.reviewSubscriptionProof(actor(admin, true), sub.id, false, ""), /why/, "rejecting needs a reason");
+    await PAY.reviewSubscriptionProof(actor(admin, true), sub.id, false, "Amount didn't match");
+    sub = (await M.quotaFor(t2.teacher.id)).sub;
+    eq(sub.status, "DUE"); eq(sub.proofSubmittedAt, null); eq(sub.reviewNote, "Amount didn't match");
+    await rejects(PAY.reviewSubscriptionProof(actor(admin, true), sub.id, true), /no payment waiting/, "nothing to approve");
+
+    await PAY.submitSubscriptionProof(ta, { plan: "YEARLY", proofUrl: await proof(t2.user.id) });
+    const ok1 = await PAY.reviewSubscriptionProof(actor(admin, true), sub.id, true);
+    eq(ok1.commission, 40000, "affiliate earns 20% of ₹2,000");
+    sub = (await M.quotaFor(t2.teacher.id)).sub;
+    eq(sub.status, "PAID", "active after approval"); eq(sub.reviewNote, null);
+    eq((await asPlatform((tx) => AF.affiliateBalance(tx, aff.id))).earned - before, 40000, "commission recorded");
+    await rejects(PAY.submitSubscriptionProof(ta, { plan: "YEARLY", proofUrl: await proof(t2.user.id) }), /already paid/, "no double payment");
+    const v = await PAY.subscriptionPayView(t2.teacher.id);
+    eq(v.due, null); ok(v.paidUntil, "paid until shown");
+  });
+
+  await step("Teacher's own QR: student pays the teacher, uploads a screenshot, teacher confirms; platform share is netted", async () => {
+    const proofFor = async (userId: string) => {
+      const key = `proof/2026/12/${randomBytes(12).toString("hex")}.png`;
+      await prisma.storedFile.create({ data: { key, contentType: "image/png", size: 4, data: new Uint8Array([1, 2, 3, 4]), uploadedById: userId } });
+      return `/api/files/${key}`;
+    };
+    const t = actor(teacher.user);
+    const s4 = (await M.registerLearner({ name: "Pia Payer", email: `pia-${k}@realschool.test`, password: "Password1" }, { ip: ip() })).user;
+    const { enrollment } = await M.joinPost(actor(s4), postId);
+    await rejects(PAY.submitFeeProof(actor(s4), enrollment.id, { proofUrl: await proofFor(s4.id) }), /hasn't added a payment QR/, "needs the teacher's QR");
+    await rejects(PAY.setTeacherQr(t, { paymentQrUrl: "javascript:alert(1)" }), /QR/, "bad QR url");
+    await rejects(PAY.setTeacherQr(t, { paymentQrUrl: "/api/files/img/2026/12/abcdef.png", paymentUpi: "not a upi" }), /UPI/, "bad UPI id");
+    await PAY.setTeacherQr(t, { paymentQrUrl: "/api/files/img/2026/12/abcdef.png", paymentUpi: "teacher@okbank" });
+
+    const bal0 = await asPlatform((tx) => M.teacherBalance(tx, teacher.teacher.id));
+    await rejects(PAY.submitFeeProof(actor(s2), enrollment.id, { proofUrl: await proofFor(s2.id) }), /not found/, "only the student who joined");
+    await PAY.submitFeeProof(actor(s4), enrollment.id, { proofUrl: await proofFor(s4.id), proofRef: "998877" });
+    const roster = await M.classRoster(t, postId);
+    const row = roster.students.find((x) => x.id === enrollment.id)!;
+    ok(row.proofUrl, "teacher sees the screenshot"); eq(roster.hasQr, true);
+
+    await PAY.confirmFeePayment(t, enrollment.id, false);
+    eq((await asPlatform((tx) => tx.postEnrollment.findUniqueOrThrow({ where: { id: enrollment.id } }))).proofSubmittedAt, null, "sent back");
+    await rejects(PAY.confirmFeePayment(t, enrollment.id, false), /no screenshot/, "nothing to reject");
+    await PAY.submitFeeProof(actor(s4), enrollment.id, { proofUrl: await proofFor(s4.id) });
+    await rejects(PAY.confirmFeePayment(actor(s4), enrollment.id, true), /Teacher account/, "students can't confirm");
+    await PAY.confirmFeePayment(t, enrollment.id, true);
+    const e = await asPlatform((tx) => tx.postEnrollment.findUniqueOrThrow({ where: { id: enrollment.id } }));
+    eq(e.status, "PAID"); eq(e.paidVia, "TEACHER");
+    await rejects(PAY.submitFeeProof(actor(s4), enrollment.id, { proofUrl: await proofFor(s4.id) }), /already settled/, "paid fees are closed");
+
+    const bal1 = await asPlatform((tx) => M.teacherBalance(tx, teacher.teacher.id));
+    eq(bal1.collectedDirect - bal0.collectedDirect, 10000, "₹100 paid to the teacher");
+    eq(bal1.earned, bal0.earned, "not counted as platform-collected");
+    eq(bal0.balance - bal1.balance, 3000, "₹30 platform share deducted from the balance");
+    await PAY.setTeacherQr(t, { paymentQrUrl: "", paymentUpi: "" });
   });
 
   await step("Suspending a teacher hides their posts", async () => {

@@ -66,8 +66,13 @@ export default async function AffiliatePage() {
         <Section title="Teachers you referred" flush>
           {teachers.length === 0 ? <EmptyState title="No referrals yet" description="Share your link with teachers you know." /> : (
             <Table>
-              <THead><TR><TH>Teacher</TH><TH>Plan</TH><TH>Joined</TH></TR></THead>
-              <TBody>{teachers.map((t) => <TR key={t.id}><TD>{t.displayName}</TD><TD>{PLANS[t.billingInterval].label}</TD><TD>{t.referredAt ? fmtDate(t.referredAt) : "—"}</TD></TR>)}</TBody>
+              <THead><TR><TH>Teacher</TH><TH>Plan</TH><TH>Joined</TH><TH>Subscription</TH></TR></THead>
+              <TBody>{teachers.map((t) => {
+                const s = t.subscriptions[0];
+                const now = new Date();
+                const label = !s ? "Not paid yet" : s.status === "DUE" ? "Payment awaiting approval" : s.periodEnd > now ? `Active until ${fmtDate(s.periodEnd)}` : "Expired — renewal due";
+                return <TR key={t.id}><TD>{t.displayName}</TD><TD>{PLANS[t.billingInterval].label}</TD><TD>{t.referredAt ? fmtDate(t.referredAt) : "—"}</TD><TD className="text-xs">{label}</TD></TR>;
+              })}</TBody>
             </Table>
           )}
         </Section>

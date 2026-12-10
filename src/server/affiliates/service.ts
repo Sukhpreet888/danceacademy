@@ -163,7 +163,7 @@ export async function affiliateDashboard(userId: string) {
     const a = await tx.affiliate.findUnique({ where: { userId } });
     if (!a) return null;
     const [teachers, commissions, payouts, balance] = await Promise.all([
-      tx.teacherProfile.findMany({ where: { affiliateId: a.id }, orderBy: { referredAt: "desc" }, select: { id: true, displayName: true, referredAt: true, billingInterval: true } }),
+      tx.teacherProfile.findMany({ where: { affiliateId: a.id }, orderBy: { referredAt: "desc" }, select: { id: true, displayName: true, referredAt: true, billingInterval: true, subscriptions: { where: { OR: [{ status: { in: ["PAID", "WAIVED"] } }, { proofSubmittedAt: { not: null } }] }, orderBy: { periodEnd: "desc" }, take: 1, select: { status: true, periodEnd: true, proofSubmittedAt: true } } } }),
       tx.affiliateCommission.findMany({ where: { affiliateId: a.id }, orderBy: { createdAt: "desc" }, take: 100, include: { subscription: { select: { periodStart: true, periodEnd: true, interval: true, teacher: { select: { displayName: true } } } } } }),
       tx.affiliatePayout.findMany({ where: { affiliateId: a.id }, orderBy: { paidAt: "desc" }, take: 100 }),
       affiliateBalance(tx, a.id),

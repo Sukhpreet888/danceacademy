@@ -264,6 +264,10 @@ model TeacherProfile {
   /// Affiliate who referred this teacher (earns 20% of every subscription they pay for).
   affiliateId String?       @db.Uuid
   referredAt  DateTime?
+  /// UPI QR image students scan to pay this teacher's class fees directly.
+  paymentQrUrl String?
+  /// UPI ID / payee note shown under the QR.
+  paymentUpi   String?
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
 
@@ -289,6 +293,12 @@ model TeacherSubscription {
   paidAt        DateTime?
   markedById    String?      @db.Uuid
   note          String?
+  /// Teacher's payment screenshot (paid to the platform QR), waiting for Super Admin approval.
+  proofUrl         String?
+  proofRef         String?
+  proofSubmittedAt DateTime?
+  /// Why the last screenshot was rejected (cleared on approval / a new upload).
+  reviewNote       String?
   createdAt     DateTime     @default(now())
 
   teacher     TeacherProfile       @relation(fields: [teacherId], references: [id], onDelete: Cascade)
@@ -342,6 +352,12 @@ model PostEnrollment {
   status        ChargeStatus @default(DUE)
   paidAt        DateTime?
   markedById    String?      @db.Uuid
+  /// PLATFORM (collected by Batchwise) or TEACHER (student paid the teacher's own QR).
+  paidVia       String?
+  /// Student's payment screenshot for the teacher's QR, waiting for the teacher to confirm.
+  proofUrl         String?
+  proofRef         String?
+  proofSubmittedAt DateTime?
   createdAt     DateTime     @default(now())
 
   post MarketPost @relation(fields: [postId], references: [id], onDelete: Restrict)

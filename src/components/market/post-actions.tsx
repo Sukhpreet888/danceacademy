@@ -21,12 +21,12 @@ export function AskButton({ postId, signedIn, chatHref, variant = "outline" }: {
   );
 }
 
-export function JoinButton({ postId, signedIn, joined, priceLabel }: { postId: string; signedIn: boolean; joined: boolean; priceLabel: string }) {
+export function JoinButton({ postId, signedIn, joined, priceLabel, payByQr }: { postId: string; signedIn: boolean; joined: boolean; priceLabel: string; payByQr?: boolean }) {
   const router = useRouter();
   if (joined) return <Button disabled variant="secondary">Joined ✓</Button>;
   if (!signedIn) return <Button onClick={() => router.push(`/signup/student?next=/classes/${postId}`)}>Join class — {priceLabel}</Button>;
   return (
-    <ActionButton variant="default" size="default" action={() => joinPostAction(postId)} confirm={`Joining adds a ${priceLabel} class fee to your account. Pay it the way your teacher tells you; the platform marks it paid.`}>
+    <ActionButton variant="default" size="default" action={() => joinPostAction(postId)} confirm={payByQr ? `Joining adds a ${priceLabel} class fee. Next you'll pay the teacher by scanning their UPI QR and upload the payment screenshot.` : `Joining adds a ${priceLabel} class fee to your account. Pay it the way your teacher tells you; the platform marks it paid.`}>
       Join class — {priceLabel}
     </ActionButton>
   );

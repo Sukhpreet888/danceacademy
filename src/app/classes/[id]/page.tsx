@@ -8,6 +8,8 @@ import { AskButton, JoinButton } from "@/components/market/post-actions";
 import { Badge } from "@/components/ui/badge";
 import { formatMoney, humanize } from "@/lib/utils";
 import { readFaqs } from "@/lib/faq";
+import { upiLink } from "@/server/marketplace/payments";
+import { PayFeeButton } from "@/components/market/payments";
 
 export const dynamic = "force-dynamic";
 
@@ -19,9 +21,11 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
   const own = auth?.user.id === post.teacherUserId;
   const [chat, joined] = auth && !own ? await asPlatform((tx) => Promise.all([
     tx.postChat.findUnique({ where: { postId_studentUserId: { postId: id, studentUserId: auth.user.id } }, select: { id: true } }),
-    tx.postEnrollment.findUnique({ where: { postId_studentUserId: { postId: id, studentUserId: auth.user.id } }, select: { id: true } }),
+    tx.postEnrollment.findUnique({ where: { postId_studentUserId: { postId: id, studentUserId: auth.user.id } }, select: { id: true, status: true, price: true, proofSubmittedAt: true } }),
   ])) : [null, null];
   const price = formatMoney(post.price);
+  const qr = post.teacher.paymentQrUrl ? { qrUrl: post.teacher.paymentQrUrl, upiId: post.teacher.paymentUpi ?? "", payee: post.teacher.displayName } : null;
+  const live = joined && joined.status !== "REFUNDED";
   return (
     <div className="min-h-screen bg-background">
       <PublicHeader />
@@ -57,7 +61,14 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
             </ul>
             {own ? <p className="mt-4 rounded-md bg-muted px-3 py-2 text-sm">This is your class. <Link href="/t/posts" className="text-primary hover:underline">Manage it</Link></p> : (
               <div className="mt-5 flex flex-col gap-2">
-                <JoinButton postId={post.id} signedIn={!!auth} joined={!!joined} priceLabel={price} />
+                <JoinButton postId={post.id} signedIn={!!auth} joined={!!live} priceLabel={price} payByQr={!!qr} />
+                {live && joined.status === "DUE" && (qr ? (
+                  <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+                    {joined.proofSubmittedAt ? "Payment sent — waiting for your teacher to confirm." : `Pay ${formatMoney(joined.price)} to ${post.teacher.displayName} by UPI and upload the screenshot.`}
+                    <div className="mt-2"><PayFeeButton enrollmentId={joined.id} to={qr} amountLabel={formatMoney(joined.price)} upiHref={upiLink(qr, joined.price, post.title)} classTitle={post.title} submitted={!!joined.proofSubmittedAt} /></div>
+                  </div>
+                ) : <p className="text-xs text-muted-foreground">{formatMoney(joined.price)} due — pay your teacher as agreed.</p>)}
+                {live && joined.status === "PAID" && <p className="text-xs text-emerald-700 dark:text-emerald-300">Fee paid ✓</p>}
                 <AskButton postId={post.id} signedIn={!!auth} chatHref={chat ? `/learn/chats/${chat.id}` : null} />
               </div>
             )}

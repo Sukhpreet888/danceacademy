@@ -6,7 +6,10 @@ import { ActionButton } from "@/components/app/form";
 import { runJobsNowAction } from "@/server/actions/admin";
 import { Badge } from "@/components/ui/badge";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
-import { fmtDateTime } from "@/lib/utils";
+import { fmtDateTime, formatMoney } from "@/lib/utils";
+import { PLANS } from "@/lib/marketplace";
+import { platformPayTo } from "@/server/marketplace/payments";
+import { PayQr, PlatformQrForm } from "@/components/market/payments";
 
 export const metadata = { title: "Platform settings" };
 
@@ -16,6 +19,7 @@ export default async function SettingsPage() {
     tx.jobRun.findMany({ orderBy: { startedAt: "desc" }, take: 15 }),
     tx.notification.groupBy({ by: ["status", "channel"], _count: true }),
   ]));
+  const payTo = await platformPayTo();
   const v = (setting?.value ?? { supportEmail: "support@batchwise.app", allowSelfRegistration: true, defaultTrialDays: 30, maintenanceBanner: "" }) as Record<string, unknown>;
   return (
     <>
@@ -23,6 +27,9 @@ export default async function SettingsPage() {
       <div className="grid gap-6 lg:grid-cols-2">
         <Section title="General" actions={<PlatformSettingsForm initial={v} />}>
           <KV items={[["Support email", String(v.supportEmail ?? "—")], ["Self-registration", v.allowSelfRegistration ? "Allowed" : "Disabled"], ["Trial length", `${v.defaultTrialDays ?? 30} days`], ["Maintenance banner", String(v.maintenanceBanner || "—")]]} />
+        </Section>
+        <Section title="Subscription payment QR" description="Teachers scan this to pay their subscription, then upload a screenshot for approval (Marketplace → Payment approvals)." actions={<PlatformQrForm initial={payTo} />}>
+          <div className="max-w-64"><PayQr to={payTo} amountLabel={`${formatMoney(PLANS.MONTHLY.price)} / ${formatMoney(PLANS.YEARLY.price)}`} /></div>
         </Section>
         <Section title="Email delivery" description="Configured with server environment variables (EMAIL_PROVIDER, SMTP_*, EMAIL_FROM)." actions={<TestEmailForm />}>
           <KV items={[

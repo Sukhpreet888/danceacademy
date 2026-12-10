@@ -7,11 +7,14 @@ import { Button } from "@/components/ui/button";
 import { Input, NativeSelect } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { formatMoney } from "@/lib/utils";
+import { ConfirmFeeButtons } from "./payments";
 import { classRosterAction, enrollStudentAction, removeStudentAction } from "@/server/actions/market";
 
 type Roster = {
   title: string;
-  students: { id: string; name: string; status: string; joinedAt: string }[];
+  hasQr: boolean;
+  students: { id: string; name: string; status: string; joinedAt: string; price: number; paidVia: string | null; proofUrl: string | null }[];
   candidates: { userId: string; name: string; hint: string; from: string | null }[];
 };
 const TONE: Record<string, "amber" | "green" | "blue"> = { DUE: "amber", PAID: "green", WAIVED: "blue" };
@@ -98,17 +101,20 @@ export function StudentsButton({ postId, size = "sm", variant = "ghost" }: { pos
           <div className="text-sm font-medium">{roster ? `${roster.students.length} student${roster.students.length === 1 ? "" : "s"}` : "Loading…"}</div>
           {roster && roster.students.length === 0 && <p className="rounded-lg border border-dashed px-3 py-4 text-center text-sm text-muted-foreground">No students yet.</p>}
           <ul className="divide-y rounded-lg border">
-            {roster?.students.map((s) => (
-              <li key={s.id} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
-                <span className="truncate">{s.name}</span>
-                <span className="flex items-center gap-1">
-                  <Badge tone={TONE[s.status] ?? "gray"}>{LABEL[s.status] ?? s.status}</Badge>
-                  {s.status === "DUE" && (
-                    <Button variant="ghost" size="icon" className="size-7" aria-label={`Remove ${s.name}`} loading={busy === s.id} onClick={() => void remove(s.id, s.name)}>
-                      <Trash2 className="size-3.5" />
-                    </Button>
-                  )}
-                </span>
+            {roster && roster.students.map((s) => (
+              <li key={s.id} className="flex flex-col gap-1.5 px-3 py-2 text-sm">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="truncate">{s.name}</span>
+                  <span className="flex items-center gap-1">
+                    <Badge tone={s.proofUrl ? "blue" : TONE[s.status] ?? "gray"}>{s.proofUrl ? "Screenshot sent" : s.status === "PAID" && s.paidVia === "TEACHER" ? "Paid to you" : LABEL[s.status] ?? s.status}</Badge>
+                    {s.status === "DUE" && (
+                      <Button variant="ghost" size="icon" className="size-7" aria-label={`Remove ${s.name}`} loading={busy === s.id} onClick={() => void remove(s.id, s.name)}>
+                        <Trash2 className="size-3.5" />
+                      </Button>
+                    )}
+                  </span>
+                </div>
+                {s.status === "DUE" && (roster.hasQr || s.proofUrl) && <ConfirmFeeButtons id={s.id} name={s.name} amountLabel={formatMoney(s.price)} proofUrl={s.proofUrl} onDone={() => { void load(); router.refresh(); }} />}
               </li>
             ))}
           </ul>

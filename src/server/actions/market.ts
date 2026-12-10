@@ -4,6 +4,7 @@ import { actionAuth, getRequestMeta } from "../web/session";
 import * as M from "../marketplace/service";
 import * as S from "../marketplace/sessions";
 import * as R from "../marketplace/requests";
+import * as P from "../marketplace/payments";
 import * as authSvc from "../services/auth";
 import { setSessionCookie } from "./auth";
 import { cookies } from "next/headers";
@@ -146,4 +147,24 @@ export async function recordPayoutAction(teacherId: string, input: In) {
 }
 export async function setTeacherStatusAction(teacherId: string, status: "ACTIVE" | "SUSPENDED") {
   return run(async () => { const a = await actionAuth(); await M.setTeacherStatus(a.actor, teacherId, status); }, status === "SUSPENDED" ? "Teacher suspended" : "Teacher reactivated");
+}
+
+// ───────── QR payments ─────────
+export async function submitSubscriptionProofAction(input: In) {
+  return run(async () => { const a = await actionAuth(); return P.submitSubscriptionProof(a.actor, input); }, "Sent for approval. Your subscription activates once the Batchwise team approves the payment.");
+}
+export async function reviewSubscriptionProofAction(id: string, approve: boolean, input?: In) {
+  return run(async () => { const a = await actionAuth(); return P.reviewSubscriptionProof(a.actor, id, approve, typeof input?.note === "string" ? input.note : undefined); }, approve ? "Approved — subscription is active" : "Rejected — the teacher has been told why");
+}
+export async function setPlatformPayToAction(input: In) {
+  return run(async () => { const a = await actionAuth(); await P.setPlatformPayTo(a.actor, input); }, "Payment QR saved");
+}
+export async function setTeacherQrAction(input: In) {
+  return run(async () => { const a = await actionAuth(); await P.setTeacherQr(a.actor, input); }, "Payment QR saved");
+}
+export async function submitFeeProofAction(enrollmentId: string, input: In) {
+  return run(async () => { const a = await actionAuth(); await P.submitFeeProof(a.actor, enrollmentId, input); }, "Sent to your teacher to confirm");
+}
+export async function confirmFeePaymentAction(enrollmentId: string, ok: boolean) {
+  return run(async () => { const a = await actionAuth(); await P.confirmFeePayment(a.actor, enrollmentId, ok); }, ok ? "Payment confirmed" : "Sent back to the student");
 }

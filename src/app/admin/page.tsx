@@ -7,16 +7,20 @@ import { aiConfigured } from "@/server/marketplace/ai";
 import { EmptyState, PageHeader, Section, StatCard, StatusBadge, TabLinks } from "@/components/app/page";
 import { ChargeMenu, SubscriptionMenu, TeacherMenu } from "@/components/market/admin-actions";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
-import { fmtDate, formatMoney } from "@/lib/utils";
+import { fmtDate, fmtDateTime, formatMoney } from "@/lib/utils";
+import { ReviewProofButtons } from "@/components/market/payments";
+import { Badge } from "@/components/ui/badge";
+import { MARKET, PLANS } from "@/lib/marketplace";
 
 export const metadata = { title: "Marketplace" };
 
-type Tab = "teachers" | "fees" | "subscriptions" | "payouts";
+type Tab = "approvals" | "teachers" | "fees" | "subscriptions" | "payouts";
 
 export default async function MarketplaceAdmin({ searchParams }: { searchParams: Promise<{ tab?: string; status?: string }> }) {
   await requireSuperAdmin();
   const sp = await searchParams;
-  const tab = (["teachers", "fees", "subscriptions", "payouts"].includes(sp.tab ?? "") ? sp.tab : "teachers") as Tab;
+  const pendingCount = await asPlatform((tx) => tx.teacherSubscription.count({ where: { status: "DUE", proofSubmittedAt: { not: null } } }));
+  const tab = (["approvals", "teachers", "fees", "subscriptions", "payouts"].includes(sp.tab ?? "") ? sp.tab : pendingCount ? "approvals" : "teachers") as Tab;
   const status = ["DUE", "PAID", "WAIVED", "REFUNDED"].includes(sp.status ?? "") ? sp.status as "DUE" | "PAID" | "WAIVED" | "REFUNDED" : undefined;
 
   const data = await asPlatform(async (tx) => {
@@ -24,7 +28,7 @@ export default async function MarketplaceAdmin({ searchParams }: { searchParams:
       tx.postEnrollment.groupBy({ by: ["status"], _sum: { price: true, platformShare: true, teacherShare: true }, _count: true }),
       tx.teacherSubscription.groupBy({ by: ["status"], _sum: { amount: true }, _count: true }),
       tx.teacherPayout.aggregate({ _sum: { amount: true } }),
-      tx.teacherProfile.findMany({ orderBy: { createdAt: "desc" }, include: { _count: { select: { posts: true } } } }),
+      tx.teacherProfile.findMany({ orderBy: { createdAt: "desc" }, include: { _count: { select: { posts: true } }, affiliate: { select: { code: true, status: true, user: { select: { name: true } } } } } }),
     ]);
     const now = new Date();
     const rows = [];
@@ -44,7 +48,7 @@ export default async function MarketplaceAdmin({ searchParams }: { searchParams:
 
   return (
     <>
-      <PageHeader title="Teacher marketplace" description="Teacher subscriptions (₹200/month or ₹2,000/year · 200 AI chats a month) and class fees (₹100 per student: ₹30 platform, ₹70 teacher). Payments are tracked here and marked paid manually." />
+      <PageHeader title="Teacher marketplace" description="Teacher subscriptions (₹200/month or ₹2,000/year · 200 AI chats a month) and class fees (₹100 per student: ₹30 platform, ₹70 teacher). Teachers pay subscriptions to your UPI QR and upload a screenshot for you to approve; students can pay teachers' own QRs directly." />
       {!aiConfigured() && (
         <div className="mb-4 rounded-lg border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
           Chats run on <b>quick questions</b>: students tap a question and get the teacher&apos;s prepared answer instantly; anything they type goes to the teacher. Optional: add <code>ANTHROPIC_API_KEY</code> in Vercel to also have AI answer typed questions.
@@ -54,10 +58,11 @@ export default async function MarketplaceAdmin({ searchParams }: { searchParams:
         <StatCard label="Platform revenue (collected)" value={formatMoney(subPaid + platformFromFees)} hint={`${formatMoney(subPaid)} subscriptions + ${formatMoney(platformFromFees)} class-fee share`} tone="green" />
         <StatCard label="Outstanding to platform" value={formatMoney(subDue + (fee("DUE")?._sum.platformShare ?? 0))} hint={`${formatMoney(subDue)} subscriptions + ${formatMoney(fee("DUE")?._sum.platformShare ?? 0)} fee share`} tone="amber" />
         <StatCard label="Class fees collected" value={formatMoney(paidFees?._sum.price ?? 0)} hint={`${paidFees?._count ?? 0} paid · ${fee("DUE")?._count ?? 0} due (${formatMoney(fee("DUE")?._sum.price ?? 0)})`} />
-        <StatCard label="Owed to teachers" value={formatMoney(teacherEarned - data.paidOut)} hint={`${formatMoney(teacherEarned)} earned (70%) − ${formatMoney(data.paidOut)} paid out`} tone="blue" />
+        <StatCard label="Owed to teachers (net)" value={formatMoney(data.rows.reduce((a, r) => a + r.bal.balance, 0))} hint={`${formatMoney(teacherEarned)} fees earned (70%) − ${formatMoney(data.paidOut)} paid out − ${formatMoney(data.rows.reduce((a, r) => a + r.bal.platformFeeOwed, 0))} platform share of fees paid to teachers' QRs`} tone="blue" />
       </div>
       <div className="mt-6">
         <TabLinks base="/admin" current={tab} tabs={[
+          { key: "approvals", label: "Payment approvals", count: pendingCount },
           { key: "teachers", label: "Teachers", count: data.rows.length },
           { key: "fees", label: "Class fees" },
           { key: "subscriptions", label: "Subscriptions" },
@@ -65,6 +70,7 @@ export default async function MarketplaceAdmin({ searchParams }: { searchParams:
         ]} />
       </div>
       <div className="mt-4">
+        {tab === "approvals" && <Approvals />}
         {tab === "teachers" && <Teachers rows={data.rows} />}
         {tab === "fees" && <Fees status={status} />}
         {tab === "subscriptions" && <Subscriptions />}
@@ -74,7 +80,7 @@ export default async function MarketplaceAdmin({ searchParams }: { searchParams:
   );
 }
 
-function Teachers({ rows }: { rows: { t: { id: string; displayName: string; slug: string; status: string; createdAt: Date; _count: { posts: number } }; sub: { status: string; periodEnd: Date; chatQuota: number }; used: number; active: boolean; bal: { earned: number; paidOut: number; balance: number; pending: number } }[] }) {
+function Teachers({ rows }: { rows: { t: { id: string; displayName: string; slug: string; status: string; createdAt: Date; _count: { posts: number }; affiliate: { code: string; status: string; user: { name: string } } | null }; sub: { status: string; periodEnd: Date; chatQuota: number }; used: number; active: boolean; bal: { earned: number; paidOut: number; balance: number; pending: number; collectedDirect: number; platformFeeOwed: number } }[] }) {
   if (!rows.length) return <EmptyState title="No teachers yet" description="Teachers sign up at /signup/teacher." />;
   return (
     <Section flush>
@@ -82,11 +88,11 @@ function Teachers({ rows }: { rows: { t: { id: string; displayName: string; slug
         <THead><TR><TH>Teacher</TH><TH>Status</TH><TH>This month</TH><TH>AI chats</TH><TH className="text-right">Earned (70%)</TH><TH className="text-right">Paid out</TH><TH className="text-right">Balance</TH><TH /></TR></THead>
         <TBody>{rows.map(({ t, sub, used, active, bal }) => (
           <TR key={t.id}>
-            <TD><div className="font-medium">{t.displayName}</div><div className="text-xs text-muted-foreground">{t._count.posts} posts · joined {fmtDate(t.createdAt)}</div></TD>
+            <TD><div className="font-medium">{t.displayName}</div><div className="text-xs text-muted-foreground">{t._count.posts} posts · joined {fmtDate(t.createdAt)}</div>{t.affiliate && <div className="text-[11px] text-violet-700 dark:text-violet-300">Referred by {t.affiliate.user.name} ({t.affiliate.code}){t.affiliate.status !== "APPROVED" && ` · affiliate ${t.affiliate.status.toLowerCase()}`}</div>}</TD>
             <TD><StatusBadge status={t.status} /></TD>
             <TD><StatusBadge status={sub.status} />{!active && <div className="text-[11px] text-red-600">AI paused</div>}<div className="text-[11px] text-muted-foreground">until {fmtDate(sub.periodEnd)}</div></TD>
             <TD>{used} / {sub.chatQuota}</TD>
-            <TD className="text-right">{formatMoney(bal.earned)}{bal.pending > 0 && <div className="text-[11px] text-muted-foreground">+{formatMoney(bal.pending)} pending</div>}</TD>
+            <TD className="text-right">{formatMoney(bal.earned)}{bal.collectedDirect > 0 && <div className="text-[11px] text-muted-foreground">+{formatMoney(bal.collectedDirect)} paid to their QR</div>}{bal.pending > 0 && <div className="text-[11px] text-muted-foreground">+{formatMoney(bal.pending)} pending</div>}</TD>
             <TD className="text-right">{formatMoney(bal.paidOut)}</TD>
             <TD className="text-right font-semibold">{formatMoney(bal.balance)}</TD>
             <TD><TeacherMenu id={t.id} name={t.displayName} status={t.status} balanceRupees={bal.balance / 100} /></TD>
@@ -110,7 +116,7 @@ async function Fees({ status }: { status?: "DUE" | "PAID" | "WAIVED" | "REFUNDED
               <TD>{fmtDate(r.createdAt)}</TD><TD>{names.get(r.studentUserId) ?? "—"}</TD>
               <TD><div className="max-w-[240px] truncate">{r.post.title}</div><div className="text-xs text-muted-foreground">{r.post.teacher.displayName}</div></TD>
               <TD className="text-right">{formatMoney(r.price)}</TD><TD className="text-right">{formatMoney(r.platformShare)}</TD><TD className="text-right">{formatMoney(r.teacherShare)}</TD>
-              <TD><StatusBadge status={r.status} />{r.paidAt && <div className="text-[11px] text-muted-foreground">{fmtDate(r.paidAt)}</div>}</TD>
+              <TD><StatusBadge status={r.status} />{r.paidAt && <div className="text-[11px] text-muted-foreground">{fmtDate(r.paidAt)}{r.paidVia === "TEACHER" ? " · to teacher's QR" : ""}</div>}{r.status === "DUE" && r.proofSubmittedAt && <div className="text-[11px] text-blue-700">Screenshot sent to teacher</div>}</TD>
               <TD><ChargeMenu id={r.id} status={r.status} /></TD>
             </TR>
           ))}</TBody>
@@ -120,16 +126,52 @@ async function Fees({ status }: { status?: "DUE" | "PAID" | "WAIVED" | "REFUNDED
   );
 }
 
+async function Approvals() {
+  const rows = await asPlatform((tx) => tx.teacherSubscription.findMany({
+    where: { status: "DUE", proofSubmittedAt: { not: null } },
+    include: { teacher: { select: { displayName: true, affiliate: { select: { code: true, status: true, user: { select: { name: true } } } } } } },
+    orderBy: { proofSubmittedAt: "asc" }, take: 200,
+  }));
+  return (
+    <Section flush title="Subscription payments to approve" description="Teachers paid the Batchwise QR and uploaded a screenshot. Check the money arrived in your UPI app, then approve to activate their subscription. Approving also credits the referring affiliate's 20%.">
+      {rows.length === 0 ? <EmptyState title="Nothing to approve" description="New payment screenshots from teachers show up here." /> : (
+        <Table>
+          <THead><TR><TH>Teacher</TH><TH>Plan · period</TH><TH className="text-right">Amount</TH><TH>Screenshot</TH><TH>Referred by</TH><TH /></TR></THead>
+          <TBody>{rows.map((s) => {
+            const a = s.teacher.affiliate;
+            return (
+              <TR key={s.id}>
+                <TD><div className="font-medium">{s.teacher.displayName}</div><div className="text-xs text-muted-foreground">Sent {fmtDateTime(s.proofSubmittedAt!)}</div></TD>
+                <TD>{PLANS[s.interval].label}<div className="text-xs text-muted-foreground">{fmtDate(s.periodStart)} – {fmtDate(s.periodEnd)}</div></TD>
+                <TD className="text-right font-semibold">{formatMoney(s.amount)}</TD>
+                <TD>
+                  {s.proofUrl && <a href={s.proofUrl} target="_blank" rel="noreferrer" className="block w-fit">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={s.proofUrl} alt="Payment screenshot" className="h-20 w-14 rounded border object-cover hover:opacity-80" />
+                  </a>}
+                  {s.proofRef && <div className="mt-1 font-mono text-[11px] text-muted-foreground">Ref {s.proofRef}</div>}
+                </TD>
+                <TD>{a ? <div><div className="text-sm">{a.user.name}</div><div className="text-[11px] text-muted-foreground">{a.code} · {a.status === "APPROVED" ? `earns ${formatMoney(Math.round(s.amount * MARKET.affiliateRateBps / 10_000))}` : `affiliate ${a.status.toLowerCase()} — no commission`}</div></div> : <span className="text-xs text-muted-foreground">—</span>}</TD>
+                <TD><ReviewProofButtons id={s.id} teacher={s.teacher.displayName} amountLabel={formatMoney(s.amount)} /></TD>
+              </TR>
+            );
+          })}</TBody>
+        </Table>
+      )}
+    </Section>
+  );
+}
+
 async function Subscriptions() {
-  const rows = await asPlatform((tx) => tx.teacherSubscription.findMany({ include: { teacher: { select: { displayName: true } } }, orderBy: { periodStart: "desc" }, take: 300 }));
+  const rows = await asPlatform((tx) => tx.teacherSubscription.findMany({ include: { teacher: { select: { displayName: true, affiliate: { select: { code: true } } } }, commission: { select: { amount: true } } }, orderBy: { periodStart: "desc" }, take: 300 }));
   return (
     <Section flush title="Subscriptions">
       {rows.length === 0 ? <EmptyState title="No subscriptions" /> : (
         <Table>
           <THead><TR><TH>Teacher</TH><TH>Period</TH><TH>Plan</TH><TH className="text-right">Amount</TH><TH>Chats / month</TH><TH>Status</TH><TH /></TR></THead>
           <TBody>{rows.map((s) => (
-            <TR key={s.id}><TD>{s.teacher.displayName}</TD><TD>{fmtDate(s.periodStart)} – {fmtDate(s.periodEnd)}</TD><TD>{s.interval === "YEARLY" ? "Yearly" : "Monthly"}</TD><TD className="text-right">{formatMoney(s.amount)}</TD><TD>{s.chatQuota}</TD>
-              <TD><StatusBadge status={s.status} />{s.paidAt && <div className="text-[11px] text-muted-foreground">{fmtDate(s.paidAt)}</div>}</TD><TD><SubscriptionMenu id={s.id} status={s.status} /></TD></TR>
+            <TR key={s.id}><TD>{s.teacher.displayName}{s.teacher.affiliate && <div className="text-[11px] text-violet-700 dark:text-violet-300">via {s.teacher.affiliate.code}{s.commission ? ` · ${formatMoney(s.commission.amount)} commission` : ""}</div>}</TD><TD>{fmtDate(s.periodStart)} – {fmtDate(s.periodEnd)}</TD><TD>{s.interval === "YEARLY" ? "Yearly" : "Monthly"}</TD><TD className="text-right">{formatMoney(s.amount)}</TD><TD>{s.chatQuota}</TD>
+              <TD><StatusBadge status={s.status} />{s.status === "DUE" && s.proofSubmittedAt && <Badge tone="blue" className="ml-1">Screenshot</Badge>}{s.paidAt && <div className="text-[11px] text-muted-foreground">{fmtDate(s.paidAt)}</div>}</TD><TD><SubscriptionMenu id={s.id} status={s.status} /></TD></TR>
           ))}</TBody>
         </Table>
       )}

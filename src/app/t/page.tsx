@@ -11,19 +11,35 @@ export const metadata = { title: "Teacher dashboard" };
 export default async function TeacherHome() {
   const { teacher, db } = await getTeacherPage();
   const { quota, balance } = await teacherOverview(teacher.id);
-  const [posts, students, chats] = await db((tx) => Promise.all([
+  const [posts, students, chats, toConfirm] = await db((tx) => Promise.all([
     tx.marketPost.count({ where: { teacherId: teacher.id, status: "PUBLISHED" } }),
     tx.postEnrollment.count({ where: { teacherId: teacher.id, status: { in: ["DUE", "PAID"] } } }),
     tx.postChat.findMany({ where: { teacherId: teacher.id }, include: { post: { select: { title: true } } }, orderBy: { lastMessageAt: "desc" }, take: 6 }),
+    tx.postEnrollment.count({ where: { teacherId: teacher.id, status: "DUE", proofSubmittedAt: { not: null } } }),
   ]));
   const names = await userNames(chats.map((c) => c.studentUserId));
   const sub = quota.sub;
   return (
     <>
       <PageHeader title={`Welcome, ${teacher.displayName.split(" ")[0]}`} description="Post classes, answer students and track what you've earned." actions={<PostEditor />} />
-      {!quota.active && (
-        <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
-          Your {formatMoney(sub.amount)} {sub.interval === "YEARLY" ? "yearly" : "monthly"} subscription is unpaid and the grace period has ended, so new chats are teacher-only (no assistant). Pay the platform to switch the assistant back on.
+      {sub.status === "DUE" && (
+        <div className={`mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm ${sub.proofSubmittedAt ? "border-blue-300 bg-blue-50 text-blue-900 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-200" : "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200"}`}>
+          <span>{sub.proofSubmittedAt
+            ? "Your subscription payment is waiting for approval by the Batchwise team."
+            : `Start your ${formatMoney(sub.amount)} ${sub.interval === "YEARLY" ? "yearly" : "monthly"} subscription: pay by UPI QR and upload the screenshot.${!quota.active ? " Until then, new chats are teacher-only." : ""}`}</span>
+          {!sub.proofSubmittedAt && <Link href="/t/earnings" className="font-medium underline">Pay now →</Link>}
+        </div>
+      )}
+      {toConfirm > 0 && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-blue-300 bg-blue-50 px-4 py-3 text-sm text-blue-900 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-200">
+          <span>{toConfirm} student payment{toConfirm === 1 ? "" : "s"} to confirm — students paid your QR and uploaded a screenshot.</span>
+          <Link href="/t/posts" className="font-medium underline">Open My posts → Students</Link>
+        </div>
+      )}
+      {!teacher.paymentQrUrl && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/40 px-4 py-3 text-sm">
+          <span>Add your UPI QR so students can pay you directly when they join a class.</span>
+          <Link href="/t/earnings" className="font-medium text-primary hover:underline">Add payment QR →</Link>
         </div>
       )}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">

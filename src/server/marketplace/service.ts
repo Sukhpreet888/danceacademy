@@ -125,7 +125,7 @@ export function addMonths(d: Date, n = 1) {
   x.setUTCMonth(x.getUTCMonth() + n);
   return x;
 }
-const periodEnd = (start: Date, interval: BillingInterval) => addMonths(start, interval === "YEARLY" ? 12 : 1);
+export const periodEnd = (start: Date, interval: BillingInterval) => addMonths(start, interval === "YEARLY" ? 12 : 1);
 
 /** Start of the current monthly quota window inside a period (a yearly plan gets a fresh 200 chats each month). */
 export function quotaWindowStart(sub: TeacherSubscription, now = new Date()) {
@@ -466,7 +466,11 @@ export async function classRoster(actor: Actor, postId: string) {
     const names = new Map([...everyone, ...inRoster].map((u) => [u.id, u.name]));
     return {
       title: post.title,
-      students: rows.map((r) => ({ id: r.id, name: names.get(r.studentUserId) ?? "Student", status: r.status, joinedAt: r.createdAt.toISOString() })),
+      hasQr: !!t.paymentQrUrl,
+      students: rows.map((r) => ({
+        id: r.id, name: names.get(r.studentUserId) ?? "Student", status: r.status, joinedAt: r.createdAt.toISOString(), price: r.price, paidVia: r.paidVia,
+        proofUrl: r.status === "DUE" && r.proofSubmittedAt ? r.proofUrl : null,
+      })),
       /** Every student on the platform not yet in this class, for the "add" dropdown (the teacher's own students first). */
       candidates: everyone.filter((u) => !inClass.has(u.id))
         .map((u) => ({ userId: u.id, name: u.name, hint: maskEmail(u.email), from: known.get(u.id) ?? null }))
@@ -554,7 +558,7 @@ export async function removeStudent(actor: Actor, enrollmentId: string) {
 }
 
 // ───────────────────────── Super Admin ledger ─────────────────────────
-function assertSuper(actor: Actor) {
+export function assertSuper(actor: Actor) {
   if (!actor.isSuperAdmin) throw forbidden("Super Admin access required");
 }
 
@@ -563,7 +567,7 @@ export async function setEnrollmentStatus(actor: Actor, id: string, status: "DUE
   return asPlatform(async (tx) => {
     const e = await tx.postEnrollment.findUnique({ where: { id }, include: { post: true } });
     if (!e) throw notFound("Charge");
-    await tx.postEnrollment.update({ where: { id }, data: { status, paidAt: status === "PAID" ? new Date() : status === "DUE" ? null : e.paidAt, markedById: actor.userId } });
+    await tx.postEnrollment.update({ where: { id }, data: { status, paidAt: status === "PAID" ? new Date() : status === "DUE" ? null : e.paidAt, markedById: actor.userId, paidVia: status === "PAID" ? "PLATFORM" : status === "DUE" ? null : e.paidVia, ...(status !== "DUE" ? { proofSubmittedAt: null } : {}) } });
     await audit(tx, actor, { action: "market.charge.status", entityType: "post_enrollment", entityId: id, summary: `Class fee for "${e.post.title}": ${e.status} → ${status}`, before: { status: e.status }, after: { status } });
   });
 }
@@ -573,21 +577,28 @@ export async function setSubscriptionStatus(actor: Actor, id: string, status: "D
   return asPlatform(async (tx) => {
     const s = await tx.teacherSubscription.findUnique({ where: { id }, include: { teacher: true } });
     if (!s) throw notFound("Subscription");
-    await tx.teacherSubscription.update({ where: { id }, data: { status, paidAt: status === "PAID" ? new Date() : null, markedById: actor.userId } });
+    await tx.teacherSubscription.update({ where: { id }, data: { status, paidAt: status === "PAID" ? new Date() : null, markedById: actor.userId, ...(status !== "DUE" ? { proofSubmittedAt: null } : {}) } });
     await syncAffiliateCommission(tx, id);
     await audit(tx, actor, { action: "market.subscription.status", entityType: "teacher_subscription", entityId: id, summary: `${s.teacher.displayName} subscription: ${s.status} → ${status}`, before: { status: s.status }, after: { status } });
   });
 }
 
-/** Earnings come only from PAID class fees; balance = teacher share earned − payouts made. */
+/**
+ * Earnings from class fees.
+ * - Collected by the platform (paidVia PLATFORM or unset): the teacher's 70% is owed to them.
+ * - Paid straight to the teacher's QR (paidVia TEACHER): the teacher already has the full fee and owes
+ *   the platform its 30%, which is deducted from the balance.
+ * balance = platform-collected teacher share − platform share owed on direct payments − payouts.
+ */
 export async function teacherBalance(tx: Tx, teacherId: string) {
-  const [earned, paidOut, pending] = await Promise.all([
-    tx.postEnrollment.aggregate({ _sum: { teacherShare: true }, where: { teacherId, status: "PAID" } }),
+  const [viaPlatform, direct, paidOut, pending] = await Promise.all([
+    tx.postEnrollment.aggregate({ _sum: { teacherShare: true }, where: { teacherId, status: "PAID", OR: [{ paidVia: null }, { paidVia: { not: "TEACHER" } }] } }),
+    tx.postEnrollment.aggregate({ _sum: { price: true, platformShare: true }, where: { teacherId, status: "PAID", paidVia: "TEACHER" } }),
     tx.teacherPayout.aggregate({ _sum: { amount: true }, where: { teacherId } }),
     tx.postEnrollment.aggregate({ _sum: { teacherShare: true }, where: { teacherId, status: "DUE" } }),
   ]);
-  const e = earned._sum.teacherShare ?? 0, p = paidOut._sum.amount ?? 0;
-  return { earned: e, paidOut: p, balance: e - p, pending: pending._sum.teacherShare ?? 0 };
+  const e = viaPlatform._sum.teacherShare ?? 0, p = paidOut._sum.amount ?? 0, owed = direct._sum.platformShare ?? 0;
+  return { earned: e, paidOut: p, balance: e - owed - p, pending: pending._sum.teacherShare ?? 0, collectedDirect: direct._sum.price ?? 0, platformFeeOwed: owed };
 }
 
 export const payoutSchema = z.object({

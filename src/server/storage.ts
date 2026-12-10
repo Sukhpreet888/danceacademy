@@ -38,13 +38,27 @@ class DatabaseStorage implements StorageAdapter {
   }
 }
 
+/**
+ * Private files (payment screenshots). Always kept in Postgres (never a public bucket or bare disk) so the
+ * uploader is recorded, and served only to permitted viewers by /api/files.
+ */
+export async function putPrivate(key: string, data: Buffer, contentType: string, uploadedById: string) {
+  const { prisma } = await import("./db");
+  await prisma.storedFile.create({ data: { key, contentType, size: data.length, data: new Uint8Array(data), uploadedById } });
+  return `/api/files/${key}`;
+}
+
+/** "/api/files/proof/2026/12/<24 hex>.jpg" — the only form a payment screenshot URL may take. */
+export const PROOF_URL = /^\/api\/files\/proof\/\d{4}\/\d{2}\/[a-f0-9]{24}\.(png|jpg|webp|gif)$/;
+
 export const storage: StorageAdapter =
   process.env.STORAGE_PROVIDER === "supabase" ? new SupabaseStorage()
   : process.env.STORAGE_PROVIDER === "database" ? new DatabaseStorage()
   : new LocalStorage();
 
 export async function readStored(key: string): Promise<{ data: Buffer; contentType: string } | null> {
-  if (process.env.STORAGE_PROVIDER === "database") {
+  const inDb = process.env.STORAGE_PROVIDER === "database" || key.startsWith("proof/");
+  if (inDb) {
     const { prisma } = await import("./db");
     const f = await prisma.storedFile.findUnique({ where: { key } });
     return f ? { data: Buffer.from(f.data), contentType: f.contentType } : null;
