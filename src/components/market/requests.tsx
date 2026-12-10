@@ -29,7 +29,7 @@ export function RequestEditor({ request, autoOpen }: { request?: Req; autoOpen?:
       wide open={open}
       onOpenChange={(o) => { setOpen(o); if (!o && autoOpen) router.replace("/learn/requests", { scroll: false }); }}
       title={request ? "Edit requirement" : "Post a requirement"}
-      description={request ? undefined : "Describe the teacher or class you need. Teachers on Batchwise see it and reply with a class that fits."}
+      description={request ? undefined : "Describe the teacher or class you need. Teachers on Nexora Tutors see it and reply with a class that fits."}
       trigger={request ? <Button variant="ghost" size="sm"><Pencil className="size-3.5" /> Edit</Button> : <Button><Plus className="size-4" /> Post a requirement</Button>}
       fields={requestFields}
       initial={initialOf(request)}

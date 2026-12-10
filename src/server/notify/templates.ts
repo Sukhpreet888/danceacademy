@@ -17,7 +17,7 @@ export const DEFAULT_TEMPLATES: Record<string, TemplateDef> = {
   "auth.password_reset": {
     name: "Password reset",
     category: "ESSENTIAL",
-    subject: "Reset your Batchwise password",
+    subject: "Reset your Nexora Tutors password",
     body: "Hi {{name}}, use this link to reset your password: {{link}}\n\nThe link expires in 60 minutes. If you didn't request this, you can ignore this email.",
     vars: ["name", "link"],
   },

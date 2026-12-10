@@ -18,7 +18,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   ];
   const [inbox, switcher] = await Promise.all([inboxFor(auth.user.id, "Asia/Kolkata"), switcherFor(auth.user.id, "admin", true)]);
   return (
-    <AppShell brand="Batchwise" brandSub="Super Admin" sections={sections} switcher={switcher} user={{ name: auth.user.name, email: auth.user.email, avatarUrl: auth.user.avatarUrl }} inbox={inbox}>
+    <AppShell brand="Nexora Tutors" brandSub="Super Admin" sections={sections} switcher={switcher} user={{ name: auth.user.name, email: auth.user.email, avatarUrl: auth.user.avatarUrl }} inbox={inbox}>
       {children}
     </AppShell>
   );

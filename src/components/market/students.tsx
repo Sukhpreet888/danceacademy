@@ -74,7 +74,7 @@ export function StudentsButton({ postId, size = "sm", variant = "ghost" }: { pos
           )}
           <div className="flex gap-2">
             {byEmail ? (
-              <Input id={`enrol-${postId}`} type="email" value={email} onChange={(e) => { setEmail(e.target.value); setError(null); }} placeholder="Their Batchwise account email" autoComplete="off" />
+              <Input id={`enrol-${postId}`} type="email" value={email} onChange={(e) => { setEmail(e.target.value); setError(null); }} placeholder="Their Nexora Tutors account email" autoComplete="off" />
             ) : (
               <NativeSelect id={`enrol-${postId}`} value={picked} onChange={(e) => { setPicked(e.target.value); setError(null); }} disabled={!roster}>
                 <option value="">{roster ? `Choose a student (${shown.length}${filter ? ` of ${roster.candidates.length}` : ""})` : "Loading students…"}</option>
@@ -83,7 +83,7 @@ export function StudentsButton({ postId, size = "sm", variant = "ghost" }: { pos
                     {shown.filter((c) => c.from).map((c) => <option key={c.userId} value={c.userId}>{c.name} · {c.hint} — {c.from}</option>)}
                   </optgroup>
                 )}
-                <optgroup label={shown.some((c) => c.from) ? "Everyone else on Batchwise" : "Students on Batchwise"}>
+                <optgroup label={shown.some((c) => c.from) ? "Everyone else on Nexora Tutors" : "Students on Nexora Tutors"}>
                   {shown.filter((c) => !c.from).map((c) => <option key={c.userId} value={c.userId}>{c.name} · {c.hint}</option>)}
                 </optgroup>
               </NativeSelect>
@@ -93,8 +93,8 @@ export function StudentsButton({ postId, size = "sm", variant = "ghost" }: { pos
           {error && <p className="text-xs text-red-600">{error}</p>}
           <p className="text-xs text-muted-foreground">
             {byEmail
-              ? <>New student? They need a free Batchwise account first (they can sign up from your class page).{roster && roster.candidates.length > 0 && <> <button type="button" className="text-primary hover:underline" onClick={() => { setByEmail(false); setError(null); }}>Choose from your students</button></>}</>
-              : <>All students on Batchwise. Not listed? <button type="button" className="text-primary hover:underline" onClick={() => { setByEmail(true); setError(null); }}>Add by email</button></>}
+              ? <>New student? They need a free Nexora Tutors account first (they can sign up from your class page).{roster && roster.candidates.length > 0 && <> <button type="button" className="text-primary hover:underline" onClick={() => { setByEmail(false); setError(null); }}>Choose from your students</button></>}</>
+              : <>All students on Nexora Tutors. Not listed? <button type="button" className="text-primary hover:underline" onClick={() => { setByEmail(true); setError(null); }}>Add by email</button></>}
           </p>
         </form>
         <div className="flex flex-col gap-1">

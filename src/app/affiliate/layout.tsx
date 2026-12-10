@@ -10,7 +10,7 @@ export default async function AffiliateLayout({ children }: { children: React.Re
   ];
   const [inbox, switcher] = await Promise.all([inboxFor(auth.user.id, "Asia/Kolkata"), switcherFor(auth.user.id, "affiliate", auth.user.isSuperAdmin)]);
   return (
-    <AppShell brand="Batchwise" brandSub="Affiliate" sections={sections} switcher={switcher} user={{ name: auth.user.name, email: auth.user.email, avatarUrl: auth.user.avatarUrl }} inbox={inbox}>
+    <AppShell brand="Nexora Tutors" brandSub="Affiliate" sections={sections} switcher={switcher} user={{ name: auth.user.name, email: auth.user.email, avatarUrl: auth.user.avatarUrl }} inbox={inbox}>
       {children}
     </AppShell>
   );

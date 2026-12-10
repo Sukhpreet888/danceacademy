@@ -20,7 +20,7 @@ export default async function AffiliatesPage() {
     <div className="min-h-screen bg-muted/30">
       <PublicHeader />
       <div className="mx-auto max-w-4xl px-6 py-14">
-        <h1 className="text-center text-3xl font-semibold sm:text-4xl">Earn by bringing teachers to Batchwise</h1>
+        <h1 className="text-center text-3xl font-semibold sm:text-4xl">Earn by bringing teachers to Nexora Tutors</h1>
         <p className="mx-auto mt-3 max-w-2xl text-center text-muted-foreground">Know tutors, coaches or studios? Refer them and earn {rate}% of every subscription they buy, with no time limit.</p>
         <div className="mt-8 flex justify-center gap-3">
           <Button asChild size="lg"><Link href={auth ? "/affiliate" : `/signup/student?next=${encodeURIComponent("/affiliate")}`}>{auth ? "Apply now" : "Create an account to apply"}</Link></Button>

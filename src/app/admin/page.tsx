@@ -133,7 +133,7 @@ async function Approvals() {
     orderBy: { proofSubmittedAt: "asc" }, take: 200,
   }));
   return (
-    <Section flush title="Subscription payments to approve" description="Teachers paid the Batchwise QR and uploaded a screenshot. Check the money arrived in your UPI app, then approve to activate their subscription. Approving also credits the referring affiliate's 20%.">
+    <Section flush title="Subscription payments to approve" description="Teachers paid the Nexora Tutors QR and uploaded a screenshot. Check the money arrived in your UPI app, then approve to activate their subscription. Approving also credits the referring affiliate's 20%.">
       {rows.length === 0 ? <EmptyState title="Nothing to approve" description="New payment screenshots from teachers show up here." /> : (
         <Table>
           <THead><TR><TH>Teacher</TH><TH>Plan · period</TH><TH className="text-right">Amount</TH><TH>Screenshot</TH><TH>Referred by</TH><TH /></TR></THead>

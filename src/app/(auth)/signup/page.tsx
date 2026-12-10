@@ -13,7 +13,7 @@ export default function Page() {
   return (
     <>
       <h1 className="text-2xl font-semibold">Create your account</h1>
-      <p className="mb-6 mt-1 text-sm text-muted-foreground">Choose how you&apos;ll use Batchwise.</p>
+      <p className="mb-6 mt-1 text-sm text-muted-foreground">Choose how you&apos;ll use Nexora Tutors.</p>
       <div className="flex flex-col gap-3">
         {options.map((o) => (
           <Link key={o.href} href={o.href} className="flex gap-3 rounded-xl border p-4 transition-colors hover:border-primary/50 hover:bg-accent">

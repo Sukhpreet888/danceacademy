@@ -1,4 +1,4 @@
-# Batchwise
+# Nexora Tutors
 
 A marketplace for independent teachers, their students and affiliates.
 

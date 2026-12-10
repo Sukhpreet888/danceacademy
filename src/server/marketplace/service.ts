@@ -535,7 +535,7 @@ export async function enrollStudent(actor: Actor, postId: string, raw: unknown) 
       student = await tx.user.findFirst({ where: { id: input.userId, isSuperAdmin: false }, select: { id: true, name: true } });
       if (!student || (await tx.teacherProfile.findUnique({ where: { userId: student.id }, select: { id: true } }))) throw notFound("Student");
     } else student = await tx.user.findUnique({ where: { email: input.email }, select: { id: true, name: true } });
-    if (!student) throw badRequest("No Batchwise account uses this email yet. Share your class link so they can sign up and join, then add them here.", { email: "No account with this email" });
+    if (!student) throw badRequest("No Nexora Tutors account uses this email yet. Share your class link so they can sign up and join, then add them here.", { email: "No account with this email" });
     if (student.id === t.userId) throw badRequest("That's your own account.", { email: "Your own account" });
     const existing = await tx.postEnrollment.findUnique({ where: { postId_studentUserId: { postId, studentUserId: student.id } } });
     if (existing && existing.status !== "REFUNDED") throw badRequest(`${student.name} is already in this class.`, { email: "Already in this class" });

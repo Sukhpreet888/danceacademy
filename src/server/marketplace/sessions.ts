@@ -22,7 +22,7 @@ export const SESSION_RULES = {
 } as const;
 
 const ROOM_HOST = "https://meet.jit.si";
-export const roomUrl = (s: Pick<ClassSession, "roomCode">) => `${ROOM_HOST}/Batchwise-${s.roomCode}`;
+export const roomUrl = (s: Pick<ClassSession, "roomCode">) => `${ROOM_HOST}/NexoraTutors-${s.roomCode}`;
 
 const urlField = z.string().trim().max(500).optional().or(z.literal(""))
   .refine((v) => !v || /^https:\/\/[^\s]+$/i.test(v), "Paste a full https:// meeting link (Zoom, Google Meet…)");

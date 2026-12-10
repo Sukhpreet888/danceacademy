@@ -28,9 +28,9 @@ export default async function EarningsPage() {
       <SubscriptionPay pay={pay} />
       <div className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-4">
         <StatCard label="Paid to you directly" value={formatMoney(balance.collectedDirect)} hint="Students who paid your QR" tone="green" />
-        <StatCard label="Earned via Batchwise" value={formatMoney(balance.earned)} hint={`Your 70% of fees the platform collected · ${formatMoney(balance.paidOut)} paid out`} />
+        <StatCard label="Earned via Nexora Tutors" value={formatMoney(balance.earned)} hint={`Your 70% of fees the platform collected · ${formatMoney(balance.paidOut)} paid out`} />
         <StatCard label="Pending (unpaid fees)" value={formatMoney(balance.pending)} tone="amber" />
-        <StatCard label={balance.balance < 0 ? "You owe Batchwise" : "Balance owed to you"} value={formatMoney(Math.abs(balance.balance))} hint={balance.platformFeeOwed ? `after ${formatMoney(balance.platformFeeOwed)} platform fee on direct payments` : undefined} tone={balance.balance < 0 ? "amber" : "blue"} />
+        <StatCard label={balance.balance < 0 ? "You owe Nexora Tutors" : "Balance owed to you"} value={formatMoney(Math.abs(balance.balance))} hint={balance.platformFeeOwed ? `after ${formatMoney(balance.platformFeeOwed)} platform fee on direct payments` : undefined} tone={balance.balance < 0 ? "amber" : "blue"} />
       </div>
       <Section title="Your payment QR for class fees" className="mt-6" description={teacher.paymentQrUrl
         ? `Students who join your classes see this QR, pay you ${formatMoney(MARKET.classPrice)} directly and upload a screenshot. Confirm it under My posts → Students. You keep the full fee; the ${formatMoney(MARKET.platformShare)} platform share is deducted from your balance.`
@@ -44,7 +44,7 @@ export default async function EarningsPage() {
         ? `You're on the ${PLANS[sub.interval].label.toLowerCase()} plan. Current period ${fmtDate(sub.periodStart)} – ${fmtDate(sub.periodEnd)} (${sub.status === "PAID" ? "paid" : sub.status === "WAIVED" ? "waived" : "payment due"}).`
         : `This period is on the ${PLANS[sub.interval].label.toLowerCase()} plan (already paid). You switch to ${PLANS[teacher.billingInterval].label.toLowerCase()} from ${fmtDate(sub.periodEnd)}.`}>
         <PlanCards current={teacher.billingInterval} action={(k) => <ChoosePlanButton interval={k} current={teacher.billingInterval === k} />} />
-        <p className="mt-3 text-xs text-muted-foreground">Switching while the current period is unpaid changes it straight away; otherwise the new plan starts at your next renewal. Pay by UPI QR and upload the screenshot; the Batchwise team approves it.</p>
+        <p className="mt-3 text-xs text-muted-foreground">Switching while the current period is unpaid changes it straight away; otherwise the new plan starts at your next renewal. Pay by UPI QR and upload the screenshot; the Nexora Tutors team approves it.</p>
       </Section>
       <Section title="Class fees" className="mt-6" flush>
         {charges.length === 0 ? <EmptyState title="No students have joined yet" /> : (
@@ -52,7 +52,7 @@ export default async function EarningsPage() {
             <THead><TR><TH>Date</TH><TH>Student</TH><TH>Class</TH><TH className="text-right">Fee</TH><TH className="text-right">Platform 30%</TH><TH className="text-right">You 70%</TH><TH>Status</TH></TR></THead>
             <TBody>{charges.map((c) => (
               <TR key={c.id}><TD>{fmtDate(c.createdAt)}</TD><TD>{names.get(c.studentUserId) ?? "Student"}</TD><TD className="max-w-[220px] truncate">{c.post.title}</TD>
-                <TD className="text-right">{formatMoney(c.price)}</TD><TD className="text-right text-muted-foreground">{formatMoney(c.platformShare)}</TD><TD className="text-right font-medium">{formatMoney(c.teacherShare)}</TD><TD><StatusBadge status={c.status} />{c.status === "PAID" && <div className="text-[11px] text-muted-foreground">{c.paidVia === "TEACHER" ? "Paid to you" : "Via Batchwise"}</div>}{c.status === "DUE" && c.proofSubmittedAt && <div className="text-[11px] text-amber-700">Screenshot to check</div>}</TD></TR>
+                <TD className="text-right">{formatMoney(c.price)}</TD><TD className="text-right text-muted-foreground">{formatMoney(c.platformShare)}</TD><TD className="text-right font-medium">{formatMoney(c.teacherShare)}</TD><TD><StatusBadge status={c.status} />{c.status === "PAID" && <div className="text-[11px] text-muted-foreground">{c.paidVia === "TEACHER" ? "Paid to you" : "Via Nexora Tutors"}</div>}{c.status === "DUE" && c.proofSubmittedAt && <div className="text-[11px] text-amber-700">Screenshot to check</div>}</TD></TR>
             ))}</TBody>
           </Table>
         )}
@@ -92,7 +92,7 @@ function SubscriptionPay({ pay }: { pay: PayView }) {
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-300 bg-blue-50 px-5 py-4 text-blue-900 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-200">
       <div>
         <div className="font-semibold">Payment sent for approval</div>
-        <div className="text-sm">You uploaded a {formatMoney(due.amount)} payment on {fmtDate(awaiting.at)}{awaiting.ref ? ` (ref ${awaiting.ref})` : ""}. Your subscription activates as soon as the Batchwise team approves it.</div>
+        <div className="text-sm">You uploaded a {formatMoney(due.amount)} payment on {fmtDate(awaiting.at)}{awaiting.ref ? ` (ref ${awaiting.ref})` : ""}. Your subscription activates as soon as the Nexora Tutors team approves it.</div>
         {awaiting.proofUrl && <a href={awaiting.proofUrl} target="_blank" rel="noreferrer" className="text-xs underline">View your screenshot</a>}
       </div>
       <div className="flex items-center gap-2"><Badge tone="blue" dot>Awaiting approval</Badge>{btn("Re-upload", "outline")}</div>
@@ -103,7 +103,7 @@ function SubscriptionPay({ pay }: { pay: PayView }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="font-semibold">{due.renewal ? "Renew your subscription" : "Start your subscription"}</div>
-          <div className="text-sm">{formatMoney(due.amount)} for {fmtDate(due.periodStart)} – {fmtDate(due.periodEnd)} ({PLANS[due.interval].label.toLowerCase()}). Scan the Batchwise QR with any UPI app, then upload the payment screenshot for approval.</div>
+          <div className="text-sm">{formatMoney(due.amount)} for {fmtDate(due.periodStart)} – {fmtDate(due.periodEnd)} ({PLANS[due.interval].label.toLowerCase()}). Scan the Nexora Tutors QR with any UPI app, then upload the payment screenshot for approval.</div>
         </div>
         {btn(due.renewal ? "Renew subscription" : "Start subscription")}
       </div>

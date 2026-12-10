@@ -25,7 +25,7 @@ export default async function AffiliatePage() {
             Your last application wasn&apos;t approved{d.affiliate.reviewNote ? `: ${d.affiliate.reviewNote}` : "."} You can update it and apply again.
           </div>
         )}
-        <Section title="Your application" description="The Batchwise team reviews every application, usually within a few days.">
+        <Section title="Your application" description="The Nexora Tutors team reviews every application, usually within a few days.">
           <AffiliateApplyForm submitLabel={d ? "Apply again" : "Apply"} initial={{ pitch: d?.affiliate.pitch ?? "", website: d?.affiliate.website ?? "", payoutDetails: d?.affiliate.payoutDetails ?? "" }} />
         </Section>
       </>

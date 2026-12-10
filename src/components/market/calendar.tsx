@@ -32,7 +32,7 @@ function sessionFields(posts?: { id: string; title: string }[]): Field[] {
     ...(posts
       ? [{ name: "postId", label: "Class", type: "select" as const, required: true, span: 2 as const, options: posts.map((p) => ({ value: p.id, label: p.title })) }, ...timetableFields()]
       : [{ name: "startsAt", label: "Starts", type: "datetime" as const, required: true }, { name: "durationMin", label: "Length (minutes)", type: "number" as const, required: true, min: 15, max: 480, step: 15 }]),
-    { name: "meetingUrl", label: "Your own meeting link (optional)", type: "url", span: 2, placeholder: "https://zoom.us/j/… or https://meet.google.com/…", help: "Leave empty to use the built-in Batchwise video room — nothing to install, works in the browser." },
+    { name: "meetingUrl", label: "Your own meeting link (optional)", type: "url", span: 2, placeholder: "https://zoom.us/j/… or https://meet.google.com/…", help: "Leave empty to use the built-in Nexora Tutors video room — nothing to install, works in the browser." },
     { name: "notes", label: "Note for students (optional)", type: "textarea", span: 2, placeholder: "Topic, what to keep ready…" },
   ];
 }

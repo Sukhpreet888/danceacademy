@@ -25,7 +25,7 @@ export default async function TeacherHome() {
       {sub.status === "DUE" && (
         <div className={`mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm ${sub.proofSubmittedAt ? "border-blue-300 bg-blue-50 text-blue-900 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-200" : "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200"}`}>
           <span>{sub.proofSubmittedAt
-            ? "Your subscription payment is waiting for approval by the Batchwise team."
+            ? "Your subscription payment is waiting for approval by the Nexora Tutors team."
             : `Start your ${formatMoney(sub.amount)} ${sub.interval === "YEARLY" ? "yearly" : "monthly"} subscription: pay by UPI QR and upload the screenshot.${!quota.active ? " Until then, new chats are teacher-only." : ""}`}</span>
           {!sub.proofSubmittedAt && <Link href="/t/earnings" className="font-medium underline">Pay now →</Link>}
         </div>

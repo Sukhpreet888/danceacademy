@@ -72,7 +72,7 @@ export function AppShell({
       </div>
       {nav}
       <div className="border-t p-3 text-[11px] text-muted-foreground">
-        <span className="font-semibold text-foreground/80">Batchwise</span> · v1.0
+        <span className="font-semibold text-foreground/80">Nexora Tutors</span> · v1.0
       </div>
     </div>
   );
@@ -110,7 +110,8 @@ function Switcher({ brand, brandSub, logoUrl, items }: { brand: string; brandSub
         // eslint-disable-next-line @next/next/no-img-element
         <img src={logoUrl} alt="" className="size-7 rounded-md object-cover" />
       ) : (
-        <span className="flex size-7 items-center justify-center rounded-md bg-gradient-to-br from-indigo-500 to-violet-600 text-xs font-bold text-white">{brand[0]}</span>
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src="/logo.png" alt="" width={28} height={28} className="size-7 shrink-0 rounded-md" />
       )}
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-sm font-semibold leading-tight">{brand}</span>

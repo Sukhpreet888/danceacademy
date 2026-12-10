@@ -19,9 +19,11 @@ export default function Home() {
     <div className="min-h-screen bg-background">
       <PublicHeader />
       <section className="mx-auto max-w-6xl px-6 pb-16 pt-16 text-center sm:pt-24">
-        <div className="mx-auto mb-5 inline-flex items-center gap-2 rounded-full border bg-muted/50 px-3 py-1 text-xs font-medium text-muted-foreground">For independent teachers, tutors &amp; coaches</div>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/logo-512.png" alt="Nexora Tutors" width={96} height={96} className="mx-auto mb-5 size-24 rounded-3xl shadow-lg" />
+        <div className="mx-auto mb-5 inline-flex items-center gap-2 rounded-full border bg-muted/50 px-3 py-1 text-xs font-medium text-muted-foreground">Nexora Tutors · Where Tutors Meet Learners.</div>
         <h1 className="mx-auto max-w-3xl text-4xl font-semibold tracking-tight sm:text-6xl">Post your class. Let students ask anything. Get paid.</h1>
-        <p className="mx-auto mt-5 max-w-2xl text-lg text-muted-foreground">Batchwise gives every teacher a class page, an AI assistant that answers student questions, and a simple way to earn from every student who joins.</p>
+        <p className="mx-auto mt-5 max-w-2xl text-lg text-muted-foreground">Nexora Tutors gives every teacher a class page, an AI assistant that answers student questions, and a simple way to earn from every student who joins.</p>
         <div className="mt-8 flex flex-wrap justify-center gap-3">
           <Button asChild size="lg"><Link href="/signup/teacher">Start teaching <ArrowRight /></Link></Button>
           <Button asChild size="lg" variant="outline"><Link href="/classes">Find a class</Link></Button>
@@ -42,7 +44,7 @@ export default function Home() {
         <PlanCards action={(k) => <Button asChild className="w-full" variant={k === "YEARLY" ? "default" : "outline"}><Link href={`/signup/teacher?plan=${k}`}>Choose {k === "YEARLY" ? "yearly" : "monthly"}</Link></Button>} />
       </section>
       <footer className="border-t py-8 text-center text-xs text-muted-foreground">
-        © {new Date().getFullYear()} Batchwise · <Link href="/pricing" className="hover:underline">Pricing</Link> · <Link href="/affiliates" className="hover:underline">Affiliate programme</Link>
+        © {new Date().getFullYear()} Nexora Tutors · <Link href="/pricing" className="hover:underline">Pricing</Link> · <Link href="/affiliates" className="hover:underline">Affiliate programme</Link>
       </footer>
     </div>
   );

@@ -36,7 +36,7 @@ const fakeAssistant = async (input: AssistantInput) => {
 setAssistantForTests(fakeAssistant);
 
 async function main() {
-  console.log("\nBatchwise — teacher marketplace\n");
+  console.log("\nNexora Tutors — teacher marketplace\n");
   const k = Date.now().toString(36);
   const ip = () => `10.9.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`;
   const admin = await prisma.user.findFirstOrThrow({ where: { isSuperAdmin: true } });
@@ -223,7 +223,7 @@ async function main() {
     ok(!early.ok && early.reason === "early", "too early for the student");
     await asPlatform((tx) => tx.classSession.update({ where: { id }, data: { startsAt: new Date(Date.now() + 10 * 60_000) } }));
     const go = await SE.joinSession({ ...actor(s1), name: "Sam Student" }, id);
-    ok(go.ok && go.url.startsWith("https://meet.jit.si/Batchwise-") && go.url.includes("Sam%20Student"), "student joins the built-in room 10 min early");
+    ok(go.ok && go.url.startsWith("https://meet.jit.si/NexoraTutors-") && go.url.includes("Sam%20Student"), "student joins the built-in room 10 min early");
     const tj = await SE.joinSession({ ...actor(teacher.user), name: "Tara" }, id);
     ok(tj.ok && tj.url.split("#")[0] === (go.ok && go.url.split("#")[0]), "teacher joins the same room");
 
@@ -260,7 +260,7 @@ async function main() {
     const range = [new Date(), new Date(Date.now() + 40 * 86_400_000)] as const;
     eq((await SE.calendarFor(actor(s2), "STUDENT", ...range)).filter((x) => x.postId === p.id).length, 0, "not in the class yet");
     await rejects(M.enrollStudent(actor(s1), p.id, { email: "x@example.com" }), /Teacher account required/, "students can't enrol others");
-    await rejects(M.enrollStudent(t, p.id, { email: `nobody-${k}@example.com` }), /No Batchwise account/, "unknown email");
+    await rejects(M.enrollStudent(t, p.id, { email: `nobody-${k}@example.com` }), /No Nexora Tutors account/, "unknown email");
     await rejects(M.enrollStudent(t, p.id, { email: teacher.user.email }), /own account/, "not yourself");
     const s2email = (await asPlatform((tx) => tx.user.findUniqueOrThrow({ where: { id: s2.id } }))).email;
     eq((await M.enrollStudent(t, p.id, { email: s2email.toUpperCase() })).name, "Nia Student", "added by email (any case)");

@@ -42,7 +42,7 @@ export function StartSubscriptionButton({ to, plan, plans, upiHrefs, label = "St
   return (
     <FormDialog
       title="Start your subscription"
-      description="1. Pay with any UPI app using the QR below.  2. Upload the payment screenshot.  The Batchwise team approves it and your subscription activates."
+      description="1. Pay with any UPI app using the QR below.  2. Upload the payment screenshot.  The Nexora Tutors team approves it and your subscription activates."
       trigger={<Button variant={variant}><QrCode className="size-4" /> {label}</Button>}
       initial={{ plan }}
       onValuesChange={(next) => { setChosen(String(next.plan ?? plan)); }}

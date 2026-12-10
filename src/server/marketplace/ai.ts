@@ -9,7 +9,7 @@ export interface AssistantInput {
 export interface AssistantReply { text: string; inputTokens?: number; outputTokens?: number; refused?: boolean }
 export type Assistant = (input: AssistantInput) => Promise<AssistantReply>;
 
-const RULES = `You are the class assistant for a teacher on Batchwise, a platform where independent teachers post classes and students ask questions before and after joining.
+const RULES = `You are the class assistant for a teacher on Nexora Tutors, a platform where independent teachers post classes and students ask questions before and after joining.
 
 Answer the student's questions about the class described below. Use the class details and your general knowledge of the subject. Be warm, clear and brief: usually 2-5 sentences, plain text, no markdown headings.
 

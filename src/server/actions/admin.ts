@@ -36,7 +36,7 @@ export async function sendTestEmailAction(input: { to: string }) {
     const { getAdapter } = await import("../notify/adapters");
     const adapter = getAdapter("EMAIL");
     try {
-      const r = await adapter.send({ channel: "EMAIL", to, subject: "Batchwise test email", body: `This is a test email from Batchwise, sent by ${a.user.name}.\n\nIf you received it, email delivery is working.` });
+      const r = await adapter.send({ channel: "EMAIL", to, subject: "Nexora Tutors test email", body: `This is a test email from Nexora Tutors, sent by ${a.user.name}.\n\nIf you received it, email delivery is working.` });
       return { provider: r.provider, delivered: r.provider !== "log" };
     } catch (e) {
       throw new AppError(`Sending failed: ${String((e as Error).message).slice(0, 300)}`, "BAD_REQUEST");

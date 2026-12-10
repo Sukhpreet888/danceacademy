@@ -14,7 +14,7 @@ export default async function LearnLayout({ children }: { children: React.ReactN
   ] }];
   const [inbox, switcher] = await Promise.all([inboxFor(auth.user.id, "Asia/Kolkata"), switcherFor(auth.user.id, "learn", auth.user.isSuperAdmin)]);
   return (
-    <AppShell brand="Batchwise" brandSub="Student" sections={sections} switcher={switcher} user={{ name: auth.user.name, email: auth.user.email, avatarUrl: auth.user.avatarUrl }} inbox={inbox}>
+    <AppShell brand="Nexora Tutors" brandSub="Student" sections={sections} switcher={switcher} user={{ name: auth.user.name, email: auth.user.email, avatarUrl: auth.user.avatarUrl }} inbox={inbox}>
       {children}
     </AppShell>
   );

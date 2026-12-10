@@ -8,8 +8,9 @@ export async function PublicHeader() {
     <header className="border-b">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
         <Link href="/" className="flex items-center gap-2 font-semibold">
-          <span className="flex size-7 items-center justify-center rounded-md bg-gradient-to-br from-indigo-500 to-violet-600 text-xs font-bold text-white">B</span>
-          Batchwise
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo.png" alt="" width={28} height={28} className="size-7 rounded-md" />
+          Nexora Tutors
         </Link>
         <nav className="flex items-center gap-2">
           <Link href="/classes" className="text-sm text-muted-foreground hover:text-foreground">Classes</Link>

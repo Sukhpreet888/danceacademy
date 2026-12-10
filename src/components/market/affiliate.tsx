@@ -6,7 +6,7 @@ import { applyAffiliateAction, recordAffiliatePayoutAction, setAffiliateStatusAc
 const fields: Field[] = [
   { name: "pitch", label: "How will you find teachers?", type: "textarea", required: true, span: 2, placeholder: "I run a WhatsApp group of 300 music teachers in Pune…" },
   { name: "website", label: "Website or social profile (optional)", span: 2, placeholder: "https://instagram.com/…" },
-  { name: "payoutDetails", label: "Payout details", required: true, span: 2, placeholder: "UPI ID, or bank account + IFSC", help: "Only the Batchwise team sees this. Used to pay your commission." },
+  { name: "payoutDetails", label: "Payout details", required: true, span: 2, placeholder: "UPI ID, or bank account + IFSC", help: "Only the Nexora Tutors team sees this. Used to pay your commission." },
 ];
 
 export function AffiliateApplyForm({ initial, submitLabel }: { initial: Record<string, string>; submitLabel: string }) {

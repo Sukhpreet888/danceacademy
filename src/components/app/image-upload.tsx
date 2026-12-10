@@ -35,7 +35,7 @@ export function ImageUpload({ value, onChange, private: priv, label = "Upload im
           <Button type="button" variant="outline" size="sm" loading={busy} onClick={() => ref.current?.click()}>{value ? "Change" : label}</Button>
           {value && <Button type="button" variant="ghost" size="sm" onClick={() => onChange("")}><X /> Remove</Button>}
         </div>
-        {priv ? <p className="text-xs text-muted-foreground">PNG or JPG, under 2 MB. Only you, the person you paid and the Batchwise team can see it.</p>
+        {priv ? <p className="text-xs text-muted-foreground">PNG or JPG, under 2 MB. Only you, the person you paid and the Nexora Tutors team can see it.</p>
           : <Input placeholder="…or paste an image URL" value={value} onChange={(e) => onChange(e.target.value)} className="h-8 text-xs" />}
       </div>
       <input ref={ref} type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />

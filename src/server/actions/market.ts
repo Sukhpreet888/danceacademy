@@ -151,7 +151,7 @@ export async function setTeacherStatusAction(teacherId: string, status: "ACTIVE"
 
 // ───────── QR payments ─────────
 export async function submitSubscriptionProofAction(input: In) {
-  return run(async () => { const a = await actionAuth(); return P.submitSubscriptionProof(a.actor, input); }, "Sent for approval. Your subscription activates once the Batchwise team approves the payment.");
+  return run(async () => { const a = await actionAuth(); return P.submitSubscriptionProof(a.actor, input); }, "Sent for approval. Your subscription activates once the Nexora Tutors team approves the payment.");
 }
 export async function reviewSubscriptionProofAction(id: string, approve: boolean, input?: In) {
   return run(async () => { const a = await actionAuth(); return P.reviewSubscriptionProof(a.actor, id, approve, typeof input?.note === "string" ? input.note : undefined); }, approve ? "Approved — subscription is active" : "Rejected — the teacher has been told why");

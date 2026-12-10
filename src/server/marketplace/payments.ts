@@ -47,7 +47,7 @@ export async function setPlatformPayTo(actor: Actor, raw: unknown) {
 /** "upi://pay?…" link that opens a UPI app on phones with the amount filled in. */
 export function upiLink(to: { upiId: string; payee: string }, amountPaise: number, note: string) {
   if (!to.upiId) return null;
-  const q = new URLSearchParams({ pa: to.upiId, pn: to.payee || "Batchwise", am: (amountPaise / 100).toFixed(2), cu: "INR", tn: note.slice(0, 50) });
+  const q = new URLSearchParams({ pa: to.upiId, pn: to.payee || "Nexora Tutors", am: (amountPaise / 100).toFixed(2), cu: "INR", tn: note.slice(0, 50) });
   return `upi://pay?${q.toString()}`;
 }
 
@@ -205,7 +205,7 @@ export async function subscriptionPayView(teacherId: string) {
   const to = await platformPayTo();
   const r = await asPlatform((tx) => periodToPay(tx, teacherId));
   const plans = (Object.keys(PLANS) as BillingInterval[]).map((k) => ({ value: k, label: PLANS[k].label, amountLabel: formatMoney(PLANS[k].price) }));
-  const upiHrefs = Object.fromEntries((Object.keys(PLANS) as BillingInterval[]).map((k) => [k, upiLink(to, PLANS[k].price, `Batchwise ${PLANS[k].label} plan`)]));
+  const upiHrefs = Object.fromEntries((Object.keys(PLANS) as BillingInterval[]).map((k) => [k, upiLink(to, PLANS[k].price, `Nexora Tutors ${PLANS[k].label} plan`)]));
   const sub = r.sub;
   return {
     to, plans, upiHrefs, plan: r.teacher.billingInterval,
