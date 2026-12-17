@@ -248,7 +248,7 @@ export async function joinPost(actor: Actor, postId: string) {
     if (!post) throw notFound("Class");
     if (post.teacherUserId === studentUserId) throw badRequest("You can't join your own class.");
     const payee = await tx.teacherProfile.findUnique({ where: { id: post.teacherId }, select: { paymentQrUrl: true } });
-    if (!payee?.paymentQrUrl) throw badRequest("This teacher is still setting up payments. Ask them a question meanwhile, and try joining again soon.");
+    if (!payee?.paymentQrUrl) throw badRequest("This teacher is still setting up payments. Please try joining again soon.");
     const existing = await tx.postEnrollment.findUnique({ where: { postId_studentUserId: { postId, studentUserId } } });
     if (existing) return { enrollment: existing, created: false };
     const platformShare = Math.round((post.price * MARKET.platformShare) / MARKET.classPrice);

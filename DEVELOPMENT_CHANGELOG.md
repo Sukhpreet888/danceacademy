@@ -8,6 +8,7 @@ Newest first. Record every significant change: date, what changed, why (the user
 - **Why:** user's redesign request (remove chat and related features; plan approved 17 Dec).
 - **Verified locally:** `test:market` 20/20 (the 7 chat/requirement checks removed with the features; subscription checks rewritten without chat quota); typecheck and build pass; browser check of home, classes, class page, pricing, sign-up, teacher dashboard, My posts, student home and admin tabs (no chat/AI wording; old chat and requirement URLs return 404).
 - **Not removed:** the `@anthropic-ai/sdk` package (now unused; can be removed later).
+- **Follow-up (same day):** after going live, found two leftover "ask a question" phrases shown when a teacher has no QR (class page and join error); reworded and pushed.
 
 ## 2026-12-17 — D1: students a teacher adds join free
 - **Change:** when a teacher adds a student (dropdown or email), the enrolment is recorded as WAIVED (no ₹100 fee, so no ₹30/₹70 split), marked by the teacher. The teacher can remove students they added free; students the Super Admin waived or who paid still can't be removed by the teacher. Students who join by themselves still owe ₹100. The student's notification says there's no fee; the class page shows "No fee for you ✓"; "My classes" shows "Free"; the roster badge says "Added free". The teacher QR is still required to add students (unchanged rule). No database change (uses the existing WAIVED status and `markedById`).
