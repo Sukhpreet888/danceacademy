@@ -5,6 +5,7 @@ export const MARKET = {
   yearlyPrice: 200000, // ₹2,000 per year (teacher, yearly plan: 2 months free)
   chatQuota: 200, // legacy: stored on subscription rows (chat feature removed 2026-12-17)
   classPrice: 10000, // ₹100 per student per class
+  demoFee: 9900, // ₹99 per subject request, for its 3 demo classes (paid to the platform QR, approved by the Super Admin)
   // Since 17 Dec 2026 the teacher keeps the whole class fee (was ₹30 platform / ₹70 teacher; old charge rows keep their split).
   platformShare: 0,
   teacherShare: 10000,

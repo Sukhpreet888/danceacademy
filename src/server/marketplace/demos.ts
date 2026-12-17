@@ -1,15 +1,19 @@
 import { z } from "zod";
 import { createHash, randomBytes } from "node:crypto";
-import type { TeacherProfile } from "@prisma/client";
+import type { StudentPreference, TeacherProfile } from "@prisma/client";
 import { asPlatform, withScope, type Tx } from "../db";
 import { audit } from "../audit";
-import { AppError, badRequest, notFound } from "../errors";
+import { AppError, badRequest, conflict, notFound } from "../errors";
+import { rateLimit } from "../rate-limit";
+import { feeProofSchema, ownProof } from "./payments";
+import { MARKET } from "@/lib/marketplace";
+import { formatMoney } from "@/lib/utils";
 import { notify } from "../notify/enqueue";
 import type { Actor } from "../context";
-import { currentSubscription, subscriptionActive } from "./service";
+import { assertSuper, currentSubscription, subscriptionActive } from "./service";
 import { subjectList } from "./tutoring";
 import { SESSION_RULES } from "./sessions";
-import { BOARDS, DEMOS, SLOT_HOURS, STUDENT_JOIN_EARLY_MIN, demoWhen, istSlot, nextSlotStart, slotName } from "@/lib/tutoring";
+import { BOARDS, DEMOS, SLOT_HOURS, STUDENT_JOIN_EARLY_MIN, demoWhen, nextSlotStart, slotName } from "@/lib/tutoring";
 
 const ROOM_HOST = "https://meet.jit.si";
 export const demoRoomUrl = (d: { roomCode: string }) => `${ROOM_HOST}/NexoraTutors-demo-${d.roomCode}`;
@@ -22,6 +26,8 @@ function needUser(actor: Actor) {
 // ───────────────────────── Student's subject, board and time ─────────────────────────
 
 export const preferenceSchema = z.object({
+  /** Set to change an existing subject request's class, board or time; left out to add a new subject. */
+  id: z.string().uuid().optional().or(z.literal("")),
   subject: z.string().trim().min(1, "Choose a subject").max(60),
   board: z.string().trim().min(1, "Choose a board"),
   grade: z.coerce.number({ invalid_type_error: "Choose your class" }).int().min(1, "Choose your class").max(12, "Choose your class"),
@@ -29,14 +35,27 @@ export const preferenceSchema = z.object({
   startHour: z.coerce.number().int(),
 });
 
-export async function studentPreference(userId: string) {
-  return asPlatform((tx) => tx.studentPreference.findUnique({ where: { userId } }));
+type Pref = StudentPreference;
+
+/** All of a student's subject requests, oldest first. */
+export async function studentRequests(userId: string) {
+  return asPlatform((tx) => tx.studentPreference.findMany({ where: { userId }, orderBy: { createdAt: "asc" } }));
 }
 
+/** One subject request (by id), or the student's first one. */
+export async function studentPreference(userId: string, id?: string | null) {
+  const list = await studentRequests(userId);
+  return (id ? list.find((r) => r.id === id) : undefined) ?? list[0] ?? null;
+}
+
+/** The ₹99 for this subject's demos is paid (or waived), so demos can be booked. */
+export const demoFeePaid = (p: Pick<Pref, "feeStatus">) => p.feeStatus === "PAID" || p.feeStatus === "WAIVED";
+
 /**
- * Saves the student's subject, class, board and weekly slot.
- * The subject can be changed until a teacher is chosen (not while a demo is booked); each subject has its own 3 demos.
- * Once a subject's 3 demos are done, its class, board and time are fixed (the chosen teacher's classes are at that time).
+ * Adds a subject request (subject, class, board, weekly slot) or changes an existing one's class, board or time.
+ * The subject of a request can't be changed: a new subject is a new request with its own ₹99, 3 demos and teacher.
+ * A request's class, board and time are fixed once its 3 demos are done or its teacher is chosen.
+ * Each subject needs its own weekly time (the classes would clash otherwise).
  */
 export async function setStudentPreference(actor: Actor, raw: unknown) {
   const userId = needUser(actor);
@@ -47,29 +66,79 @@ export async function setStudentPreference(actor: Actor, raw: unknown) {
   if (!(BOARDS as readonly string[]).includes(i.board)) throw badRequest("Choose a board from the list.", { board: "Choose a board" });
   if (!(SLOT_HOURS as readonly number[]).includes(i.startHour)) throw badRequest("Choose a time between 6 am and 10 pm.", { startHour: "Choose a time" });
   return asPlatform(async (tx) => {
-    const existing = await tx.studentPreference.findUnique({ where: { userId } });
-    const chosen = await tx.studentTeacher.findUnique({ where: { studentUserId: userId }, select: { subject: true } });
-    const booked = await tx.demoBooking.findMany({ where: { studentUserId: userId, status: "BOOKED" }, select: { subject: true, board: true, grade: true, startsAt: true }, orderBy: { startsAt: "asc" } });
-    if (existing && existing.subject !== subject) {
-      if (chosen) throw badRequest(`You've chosen your ${chosen.subject} teacher, so your subject can't be changed now.`, { subject: "Can't be changed" });
-      if (booked.some((d) => !demoDone(d))) throw badRequest("You have a demo class booked. Cancel it first (before it starts), then change your subject.", { subject: "Cancel your booked demo first" });
-    }
-    if (chosen && (existing?.board !== i.board || existing?.weekday !== i.weekday || existing?.startHour !== i.startHour || (existing?.grade !== null && existing?.grade !== i.grade))) {
-      throw badRequest("You've chosen your teacher, so your class, board and time can't be changed now.");
-    }
-    // A subject whose 3 demos are done keeps the class, board and time of those demos.
-    const done = booked.filter((d) => d.subject === subject && demoDone(d));
-    if (!chosen && done.length >= DEMOS.perStudent) {
-      const last = done[done.length - 1];
-      const slot = istSlot(last.startsAt);
-      if (last.board !== i.board || slot.weekday !== i.weekday || slot.startHour !== i.startHour || (last.grade !== null && last.grade !== i.grade)) {
-        throw badRequest(`Your ${subject} demos are done, so keep ${last.grade ? `Class ${last.grade}, ` : ""}${last.board}, ${slotName(slot.weekday, slot.startHour)} for ${subject}.`);
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"requests:" + userId}))`;
+    const all = await tx.studentPreference.findMany({ where: { userId } });
+    const existing = i.id ? all.find((r) => r.id === i.id) : undefined;
+    if (i.id && !existing) throw notFound("Subject");
+    if (existing && existing.subject !== subject) throw badRequest(`The subject can't be changed. To learn ${subject}, add it as a new subject.`, { subject: "Can't be changed" });
+    if (!existing && all.some((r) => r.subject === subject)) throw badRequest(`You've already added ${subject}.`, { subject: "Already added" });
+    const clash = all.find((r) => r.id !== existing?.id && r.weekday === i.weekday && r.startHour === i.startHour);
+    if (clash) throw badRequest(`${clash.subject} is already at ${slotName(i.weekday, i.startHour)}. Choose another day or time.`, { startHour: "Already taken by another subject" });
+    if (existing) {
+      const chosen = await tx.studentTeacher.findFirst({ where: { studentUserId: userId, subject } });
+      const done = (await tx.demoBooking.findMany({ where: { studentUserId: userId, subject, status: "BOOKED" }, select: { startsAt: true } })).filter((d) => demoDone(d)).length;
+      const changed = existing.board !== i.board || existing.weekday !== i.weekday || existing.startHour !== i.startHour || (existing.grade !== null && existing.grade !== i.grade);
+      if ((chosen || done >= DEMOS.perStudent) && changed) {
+        throw badRequest(chosen ? "You've chosen your teacher for this subject, so its class, board and time can't be changed now." : "Your demos for this subject are done, so its class, board and time can't be changed now.");
       }
     }
-    const data = { subject, board: i.board, grade: i.grade, weekday: i.weekday, startHour: i.startHour };
-    const pref = await tx.studentPreference.upsert({ where: { userId }, create: { userId, ...data }, update: data });
-    await audit(tx, actor, { action: existing ? "student.preference.update" : "student.preference.set", entityType: "user", entityId: userId, summary: `${subject} · Class ${i.grade} · ${i.board} · ${slotName(i.weekday, i.startHour)}` });
+    const data = { board: i.board, grade: i.grade, weekday: i.weekday, startHour: i.startHour };
+    const pref = existing
+      ? await tx.studentPreference.update({ where: { id: existing.id }, data })
+      : await tx.studentPreference.create({ data: { userId, subject, ...data, feeAmount: MARKET.demoFee, feeStatus: "DUE" } });
+    await audit(tx, actor, { action: existing ? "student.preference.update" : "student.preference.add", entityType: "student_preference", entityId: pref.id, summary: `${subject} · Class ${i.grade} · ${i.board} · ${slotName(i.weekday, i.startHour)}` });
     return pref;
+  });
+}
+
+// ───────────────────────── ₹99 demo payment per subject ─────────────────────────
+
+/** Student uploads the screenshot of the ₹99 paid to the platform QR for one subject's demos. */
+export async function submitDemoFeeProof(actor: Actor, id: string, raw: unknown) {
+  const userId = needUser(actor);
+  const i = feeProofSchema.parse(raw);
+  await rateLimit(`demofee:${userId}`, 10, 86_400);
+  return asPlatform(async (tx) => {
+    const p = await tx.studentPreference.findFirst({ where: { id, userId } });
+    if (!p) throw notFound("Subject");
+    if (demoFeePaid(p)) throw conflict(`The demo classes for ${p.subject} are already paid.`);
+    await ownProof(tx, i.proofUrl, userId);
+    await tx.studentPreference.update({ where: { id }, data: { feeProofUrl: i.proofUrl, feeProofRef: i.proofRef || null, feeProofSubmittedAt: new Date(), feeReviewNote: null } });
+    const student = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { name: true } });
+    const admins = await tx.user.findMany({ where: { isSuperAdmin: true, status: "ACTIVE" }, select: { id: true, name: true } });
+    if (admins.length) await notify(tx, {
+      templateKey: "message", channels: ["IN_APP"], dedupeKey: `demofee:${id}:${Date.now()}`,
+      vars: { title: `Demo payment to approve — ${student.name}`, message: `${student.name} uploaded a ${formatMoney(p.feeAmount)} payment screenshot for ${p.subject} demo classes. Review it in Marketplace → Payment approvals.` },
+      recipients: admins.map((a) => ({ type: "USER" as const, key: a.id, name: a.name, userId: a.id })),
+      related: { type: "student_preference", id },
+    });
+    await audit(tx, actor, { action: "demofee.proof", entityType: "student_preference", entityId: id, summary: `${student.name} sent a ${formatMoney(p.feeAmount)} payment for ${p.subject} demos` });
+  });
+}
+
+/** Super Admin approves (demos can be booked) or rejects (with a reason) a student's ₹99 screenshot. */
+export async function reviewDemoFee(actor: Actor, id: string, approve: boolean, note?: string) {
+  assertSuper(actor);
+  const reason = (note ?? "").trim().slice(0, 300);
+  if (!approve && !reason) throw badRequest("Say why it was rejected so the student can fix it.", { note: "Required" });
+  return asPlatform(async (tx) => {
+    const p = await tx.studentPreference.findUnique({ where: { id }, include: { user: { select: { name: true } } } });
+    if (!p) throw notFound("Subject");
+    if (!p.feeProofSubmittedAt) throw conflict("There's no payment waiting for approval here.");
+    if (approve) {
+      await tx.studentPreference.update({ where: { id }, data: { feeStatus: "PAID", feePaidAt: new Date(), feeReviewedById: actor.userId, feeProofSubmittedAt: null, feeReviewNote: null } });
+    } else {
+      await tx.studentPreference.update({ where: { id }, data: { feeProofSubmittedAt: null, feeReviewNote: reason, feeReviewedById: actor.userId } });
+    }
+    await notify(tx, {
+      templateKey: "message", dedupeKey: `demofee-${approve ? "ok" : "no"}:${id}:${Date.now()}`,
+      vars: approve
+        ? { title: `You can book your ${p.subject} demo classes`, message: `Your ${formatMoney(p.feeAmount)} payment is approved. Book your ${DEMOS.perStudent} ${p.subject} demo classes on your home page.` }
+        : { title: "Demo payment not approved", message: `Your ${p.subject} demo payment screenshot couldn't be approved: ${reason}. Please upload it again on your home page.` },
+      recipients: [{ type: "USER", key: p.userId, name: p.user.name, userId: p.userId }],
+      related: { type: "student_preference", id },
+    });
+    await audit(tx, actor, { action: approve ? "demofee.approve" : "demofee.reject", entityType: "student_preference", entityId: id, summary: approve ? `Approved ${p.user.name}'s ${formatMoney(p.feeAmount)} for ${p.subject} demos` : `Rejected ${p.user.name}'s ${p.subject} demo payment: ${reason}` });
   });
 }
 
@@ -116,8 +185,8 @@ async function nextOpenStart(tx: Tx, t: TeacherProfile, pref: { weekday: number;
 export type DemoState = "none" | "upcoming" | "done";
 
 /** Up to 5 matching teachers for the student, each with their next free demo time and whether a demo with them is booked or done. */
-export async function matchingTeachers(userId: string, now = new Date()) {
-  const pref = await studentPreference(userId);
+export async function matchingTeachers(userId: string, requestId?: string | null, now = new Date()) {
+  const pref = await studentPreference(userId, requestId);
   if (!pref) return { pref: null, teachers: [] };
   return asPlatform(async (tx) => {
     const eligible = dailyShuffle(await eligibleTeachers(tx, pref, userId, now), userId, now);
@@ -150,8 +219,8 @@ export async function matchingTeachers(userId: string, now = new Date()) {
 export const demoDone = (d: { startsAt: Date }, now = new Date()) => d.startsAt.getTime() + DEMOS.durationMin * 60_000 <= now.getTime();
 
 /** The student's demos: done ones count against the 3; upcoming ones are held. */
-export async function demoSummary(userId: string, now = new Date()) {
-  const pref = await studentPreference(userId);
+export async function demoSummary(userId: string, requestId?: string | null, now = new Date()) {
+  const pref = await studentPreference(userId, requestId);
   const rows = await withScope({ userId }, (tx) => tx.demoBooking.findMany({
     where: { studentUserId: userId, status: "BOOKED", ...(pref ? { subject: pref.subject } : {}) }, orderBy: { startsAt: "asc" },
     include: { teacher: { select: { displayName: true, slug: true } } },
@@ -164,15 +233,15 @@ export async function demoSummary(userId: string, now = new Date()) {
 /** Books a demo with one of the student's matching teachers at the teacher's next free time in the student's slot. */
 export async function bookDemo(actor: Actor, raw: unknown, now = new Date()) {
   const userId = needUser(actor);
-  const { teacherId } = z.object({ teacherId: z.string().uuid() }).parse(raw);
-  const pref = await studentPreference(userId);
+  const { teacherId, requestId } = z.object({ teacherId: z.string().uuid(), requestId: z.string().uuid().optional() }).parse(raw);
+  const pref = await studentPreference(userId, requestId);
   if (!pref) throw badRequest("Choose your subject, class, board and time first.");
   if (pref.grade === null) throw badRequest("Choose your class first.");
+  if (!demoFeePaid(pref)) throw badRequest(pref.feeProofSubmittedAt ? `Your ${formatMoney(pref.feeAmount)} payment for ${pref.subject} demos is waiting for approval.` : `Pay ${formatMoney(pref.feeAmount)} for your ${pref.subject} demo classes first.`);
   return asPlatform(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"demo-student:" + userId}))`;
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"demo-teacher:" + teacherId}))`;
     const all = await tx.demoBooking.findMany({ where: { studentUserId: userId, status: "BOOKED" } });
-    if (all.some((m) => m.subject !== pref.subject && !demoDone(m, now))) throw badRequest("You have a demo booked for another subject. Cancel it first.");
     const mine = all.filter((m) => m.subject === pref.subject);
     if (mine.length >= DEMOS.perStudent) {
       throw badRequest(mine.every((m) => demoDone(m, now)) ? `You've used all 3 demo classes for ${pref.subject}.` : "You already have 3 demos booked. You can cancel one before it starts to book another.");
@@ -193,7 +262,7 @@ export async function bookDemo(actor: Actor, raw: unknown, now = new Date()) {
     const teacherUser = await tx.user.findUniqueOrThrow({ where: { id: teacher.userId }, select: { id: true, name: true, email: true } });
     await notify(tx, {
       templateKey: "message", dedupeKey: `demo-booked:${booking.id}`,
-      vars: { title: `New demo class: ${pref.subject}`, message: `${student.name} (Class ${pref.grade}, ${pref.board}) booked a free demo with you on ${demoWhen(open.startsAt)} (IST). It's on your dashboard, with the video room link.` },
+      vars: { title: `New demo class: ${pref.subject}`, message: `${student.name} (Class ${pref.grade}, ${pref.board}) booked a demo with you on ${demoWhen(open.startsAt)} (IST). It's on your dashboard, with the video room link.` },
       recipients: [{ type: "USER", key: teacherUser.id, name: teacherUser.name, email: teacherUser.email, userId: teacherUser.id }],
       related: { type: "demo", id: booking.id },
     });

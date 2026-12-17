@@ -161,18 +161,24 @@ export async function confirmFeePaymentAction(enrollmentId: string, ok: boolean)
 
 // Student: subject / board / time, and demo classes
 export async function setStudentPreferenceAction(input: In) {
-  return run(async () => { const a = await actionAuth(); await DM.setStudentPreference(a.actor, input); }, "Saved");
+  return run(async () => { const a = await actionAuth(); const p = await DM.setStudentPreference(a.actor, input); return { id: p.id }; }, "Saved");
 }
-export async function bookDemoAction(teacherId: string) {
-  return run(async () => { const a = await actionAuth(); await DM.bookDemo(a.actor, { teacherId }); }, "Demo booked");
+export async function bookDemoAction(teacherId: string, requestId?: string) {
+  return run(async () => { const a = await actionAuth(); await DM.bookDemo(a.actor, { teacherId, requestId }); }, "Demo booked");
+}
+export async function submitDemoFeeProofAction(id: string, input: In) {
+  return run(async () => { const a = await actionAuth(); await DM.submitDemoFeeProof(a.actor, id, input); }, "Sent — we'll approve it soon");
+}
+export async function reviewDemoFeeAction(id: string, approve: boolean, input?: In) {
+  return run(async () => { const a = await actionAuth(); await DM.reviewDemoFee(a.actor, id, approve, typeof input?.note === "string" ? input.note : undefined); }, approve ? "Approved — the student can book demos" : "Rejected — the student has been told why");
 }
 export async function cancelDemoAction(id: string) {
   return run(async () => { const a = await actionAuth(); await DM.cancelDemo(a.actor, id); }, "Demo cancelled");
 }
 
 // Student's chosen teacher and weekly classes
-export async function chooseTeacherAction(teacherId: string) {
-  return run(async () => { const a = await actionAuth(); await MT.chooseTeacher(a.actor, { teacherId }); }, "Teacher chosen");
+export async function chooseTeacherAction(teacherId: string, requestId?: string) {
+  return run(async () => { const a = await actionAuth(); await MT.chooseTeacher(a.actor, { teacherId, requestId }); }, "Teacher chosen");
 }
 export async function submitClassProofAction(classId: string, input: In) {
   return run(async () => { const a = await actionAuth(); await MT.submitClassProof(a.actor, classId, input); }, "Sent to your teacher");

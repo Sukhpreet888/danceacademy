@@ -67,9 +67,12 @@ export type TeacherChoice = { id: string; slug: string; displayName: string; hea
  * What the student sees after their demos: their chosen teacher (if any), or — once all 3 demos are done —
  * the teachers they had demos with, to choose from.
  */
-export async function myTeacher(userId: string, now = new Date()) {
+export async function myTeacher(userId: string, requestId?: string | null, now = new Date()) {
   return asPlatform(async (tx) => {
-    const link = await tx.studentTeacher.findUnique({ where: { studentUserId: userId }, include: { teacher: { select: { displayName: true, slug: true, headline: true, paymentQrUrl: true, paymentUpi: true } } } });
+    const reqs = await tx.studentPreference.findMany({ where: { userId }, orderBy: { createdAt: "asc" } });
+    const pref = (requestId ? reqs.find((r) => r.id === requestId) : undefined) ?? reqs[0] ?? null;
+    if (!pref) return { link: null, upcoming: [], past: [], choices: [] as TeacherChoice[] };
+    const link = await tx.studentTeacher.findFirst({ where: { studentUserId: userId, subject: pref.subject }, include: { teacher: { select: { displayName: true, slug: true, headline: true, paymentQrUrl: true, paymentUpi: true } } } });
     if (link) {
       await ensureClasses(tx, link, now);
       const classes = await tx.tutorClass.findMany({ where: { linkId: link.id }, orderBy: { startsAt: "asc" } });
@@ -80,10 +83,9 @@ export async function myTeacher(userId: string, now = new Date()) {
         choices: [] as TeacherChoice[],
       };
     }
-    const pref = await tx.studentPreference.findUnique({ where: { userId } });
-    const demos = pref ? await tx.demoBooking.findMany({ where: { studentUserId: userId, status: "BOOKED", subject: pref.subject }, include: { teacher: true }, orderBy: { startsAt: "asc" } }) : [];
+    const demos = await tx.demoBooking.findMany({ where: { studentUserId: userId, status: "BOOKED", subject: pref.subject }, include: { teacher: true }, orderBy: { startsAt: "asc" } });
     const done = demos.filter((d) => demoDone(d, now));
-    if (done.length < DEMOS.perStudent || !pref) return { link: null, upcoming: [], past: [], choices: [] as TeacherChoice[] };
+    if (done.length < DEMOS.perStudent) return { link: null, upcoming: [], past: [], choices: [] as TeacherChoice[] };
     const choices: TeacherChoice[] = [];
     for (const d of done) {
       const t = d.teacher;
@@ -99,12 +101,13 @@ export async function myTeacher(userId: string, now = new Date()) {
 /** After all 3 demos, the student chooses one of those teachers for good. Classes are weekly at the student's slot. */
 export async function chooseTeacher(actor: Actor, raw: unknown, now = new Date()) {
   const userId = needUser(actor);
-  const { teacherId } = z.object({ teacherId: z.string().uuid() }).parse(raw);
+  const { teacherId, requestId } = z.object({ teacherId: z.string().uuid(), requestId: z.string().uuid().optional() }).parse(raw);
   return asPlatform(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"choose:" + userId}))`;
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"batch:" + teacherId}))`;
-    if (await tx.studentTeacher.findUnique({ where: { studentUserId: userId } })) throw conflict("You've already chosen your teacher. The choice is final.");
-    const pref = await tx.studentPreference.findUnique({ where: { userId } });
+    const reqs = await tx.studentPreference.findMany({ where: { userId }, orderBy: { createdAt: "asc" } });
+    const pref = (requestId ? reqs.find((r) => r.id === requestId) : undefined) ?? reqs[0] ?? null;
+    if (pref && await tx.studentTeacher.findFirst({ where: { studentUserId: userId, subject: pref.subject } })) throw conflict(`You've already chosen your ${pref.subject} teacher. The choice is final.`);
     const demos = pref ? await tx.demoBooking.findMany({ where: { studentUserId: userId, status: "BOOKED", subject: pref.subject } }) : [];
     const done = demos.filter((d) => demoDone(d, now));
     if (!pref || done.length < DEMOS.perStudent) throw badRequest("You can choose your teacher once all 3 demo classes are done.");

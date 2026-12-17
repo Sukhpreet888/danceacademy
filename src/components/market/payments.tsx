@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { FormDialog, ActionButton } from "@/components/app/form";
 import {
-  confirmFeePaymentAction, reviewSubscriptionProofAction, setPlatformPayToAction, setTeacherQrAction,
+  confirmFeePaymentAction, reviewDemoFeeAction, reviewSubscriptionProofAction, submitDemoFeeProofAction, setPlatformPayToAction, setTeacherQrAction,
   submitFeeProofAction, submitClassProofAction, confirmClassPaymentAction, submitSubscriptionProofAction,
 } from "@/server/actions/market";
 
@@ -75,6 +75,44 @@ export function ReviewProofButtons({ id, teacher, amountLabel }: { id: string; t
         submitLabel="Reject payment"
       />
     </div>
+  );
+}
+
+// ───────── Super Admin: approve / reject a student's ₹99 demo payment ─────────
+export function ReviewDemoFeeButtons({ id, student, subject, amountLabel }: { id: string; student: string; subject: string; amountLabel: string }) {
+  return (
+    <div className="flex justify-end gap-1.5">
+      <ActionButton variant="default" action={() => reviewDemoFeeAction(id, true)} confirm={`Approve ${student}'s ${amountLabel} for ${subject} demos? They can then book their 3 demo classes.`}>
+        <Check className="size-4" /> Approve
+      </ActionButton>
+      <FormDialog
+        title={`Reject ${student}'s payment`}
+        description="The student is told why and can upload a new screenshot."
+        trigger={<Button variant="outline" size="sm">Reject</Button>}
+        fields={[{ name: "note", label: "Reason", type: "textarea", required: true, placeholder: "e.g. No payment found / amount was not ₹99 / screenshot unreadable" }]}
+        action={(v) => reviewDemoFeeAction(id, false, v)}
+        submitLabel="Reject payment"
+      />
+    </div>
+  );
+}
+
+// ───────── Student: pay ₹99 for a subject's demo classes ─────────
+export function PayDemoFeeButton({ id, subject, to, amountLabel, upiHref, submitted }: { id: string; subject: string; to: PayToView; amountLabel: string; upiHref: string | null; submitted: boolean }) {
+  return (
+    <FormDialog
+      title={`Pay ${amountLabel} for ${subject} demo classes`}
+      description="1. Pay with any UPI app using the QR below.  2. Upload the payment screenshot.  The Nexora Tutors team approves it, then you can book your 3 demo classes."
+      trigger={<Button variant={submitted ? "outline" : "default"}>{submitted ? <><Upload className="size-4" /> Upload again</> : <><QrCode className="size-4" /> Pay {amountLabel}</>}</Button>}
+      fields={[
+        { name: "proofUrl", label: "Payment screenshot", type: "proof", required: true },
+        { name: "proofRef", label: "UPI reference / UTR (optional)", span: 2, placeholder: "12-digit number from your UPI app" },
+      ]}
+      action={(v) => submitDemoFeeProofAction(id, v)}
+      submitLabel="Submit for approval"
+    >
+      <PayQr to={to} amountLabel={amountLabel} upiHref={upiHref} caption={`${amountLabel} covers your 3 demo classes for ${subject}.`} />
+    </FormDialog>
   );
 }
 

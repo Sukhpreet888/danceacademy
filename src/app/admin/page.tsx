@@ -7,7 +7,7 @@ import { EmptyState, PageHeader, Section, StatCard, StatusBadge, TabLinks } from
 import { ChargeMenu, SubscriptionMenu, TeacherMenu } from "@/components/market/admin-actions";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
 import { fmtDate, fmtDateTime, formatMoney } from "@/lib/utils";
-import { ReviewProofButtons } from "@/components/market/payments";
+import { ReviewDemoFeeButtons, ReviewProofButtons } from "@/components/market/payments";
 import { Badge } from "@/components/ui/badge";
 import { MARKET, PLANS } from "@/lib/marketplace";
 import { formatPhone, slotName } from "@/lib/tutoring";
@@ -20,7 +20,7 @@ type Tab = "approvals" | "teachers" | "students" | "fees" | "subscriptions" | "p
 export default async function MarketplaceAdmin({ searchParams }: { searchParams: Promise<{ tab?: string; status?: string }> }) {
   await requireSuperAdmin();
   const sp = await searchParams;
-  const pendingCount = await asPlatform((tx) => tx.teacherSubscription.count({ where: { status: "DUE", proofSubmittedAt: { not: null } } }));
+  const pendingCount = await asPlatform(async (tx) => (await tx.teacherSubscription.count({ where: { status: "DUE", proofSubmittedAt: { not: null } } })) + (await tx.studentPreference.count({ where: { feeStatus: "DUE", feeProofSubmittedAt: { not: null } } })));
   const tab = (["approvals", "teachers", "students", "fees", "subscriptions", "payouts"].includes(sp.tab ?? "") ? sp.tab : pendingCount ? "approvals" : "teachers") as Tab;
   const status = ["DUE", "PAID", "WAIVED", "REFUNDED"].includes(sp.status ?? "") ? sp.status as "DUE" | "PAID" | "WAIVED" | "REFUNDED" : undefined;
 
@@ -123,6 +123,42 @@ async function Fees({ status }: { status?: "DUE" | "PAID" | "WAIVED" | "REFUNDED
 }
 
 async function Approvals() {
+  return <><DemoFeeApprovals /><SubscriptionApprovals /></>;
+}
+
+/** Students' ₹99 payments for a subject's demo classes, waiting for approval. */
+async function DemoFeeApprovals() {
+  const rows = await asPlatform((tx) => tx.studentPreference.findMany({
+    where: { feeStatus: "DUE", feeProofSubmittedAt: { not: null } },
+    include: { user: { select: { name: true, email: true } } },
+    orderBy: { feeProofSubmittedAt: "asc" }, take: 200,
+  }));
+  if (rows.length === 0) return null;
+  return (
+    <Section flush title="Demo payments to approve" description="Students paid the Nexora Tutors QR for a subject's 3 demo classes and uploaded a screenshot. Check the money arrived in your UPI app, then approve so they can book demos." className="mb-6">
+      <Table>
+        <THead><TR><TH>Student</TH><TH>Subject</TH><TH className="text-right">Amount</TH><TH>Screenshot</TH><TH /></TR></THead>
+        <TBody>{rows.map((p) => (
+          <TR key={p.id} data-testid="demo-fee-row">
+            <TD><div className="font-medium">{p.user.name}</div><div className="text-xs text-muted-foreground">{p.user.email} · sent {fmtDateTime(p.feeProofSubmittedAt!)}</div></TD>
+            <TD>{p.subject}<div className="text-xs text-muted-foreground">{p.grade ? `Class ${p.grade} · ` : ""}{p.board} · {slotName(p.weekday, p.startHour)}</div></TD>
+            <TD className="text-right font-semibold">{formatMoney(p.feeAmount)}</TD>
+            <TD>
+              {p.feeProofUrl && <a href={p.feeProofUrl} target="_blank" rel="noreferrer" className="block w-fit">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={p.feeProofUrl} alt="Payment screenshot" className="h-20 w-14 rounded border object-cover hover:opacity-80" />
+              </a>}
+              {p.feeProofRef && <div className="mt-1 font-mono text-[11px] text-muted-foreground">Ref {p.feeProofRef}</div>}
+            </TD>
+            <TD><ReviewDemoFeeButtons id={p.id} student={p.user.name} subject={p.subject} amountLabel={formatMoney(p.feeAmount)} /></TD>
+          </TR>
+        ))}</TBody>
+      </Table>
+    </Section>
+  );
+}
+
+async function SubscriptionApprovals() {
   const rows = await asPlatform((tx) => tx.teacherSubscription.findMany({
     where: { status: "DUE", proofSubmittedAt: { not: null } },
     include: { teacher: { select: { displayName: true, affiliate: { select: { code: true, status: true, user: { select: { name: true } } } } } } },
@@ -164,7 +200,7 @@ async function Students() {
     const teacherIds = (await tx.teacherProfile.findMany({ select: { userId: true } })).map((t) => t.userId);
     return tx.user.findMany({
       where: { isSuperAdmin: false, id: { notIn: teacherIds } },
-      select: { id: true, name: true, email: true, phone: true, parentPhone: true, emailVerifiedAt: true, status: true, createdAt: true, preference: true, demos: { where: { status: "BOOKED" }, select: { startsAt: true } }, myTeacher: { select: { teacher: { select: { displayName: true } } } } },
+      select: { id: true, name: true, email: true, phone: true, parentPhone: true, emailVerifiedAt: true, status: true, createdAt: true, preferences: { orderBy: { createdAt: "asc" } }, demos: { where: { status: "BOOKED" }, select: { startsAt: true, subject: true } }, myTeachers: { select: { subject: true, teacher: { select: { displayName: true } } } } },
       orderBy: { createdAt: "desc" }, take: 500,
     });
   });
@@ -178,7 +214,9 @@ async function Students() {
               <TD><div className="font-medium">{u.name}</div><div className="text-[11px] text-muted-foreground">{u.email}</div></TD>
               <TD className="whitespace-nowrap">{formatPhone(u.phone) || <span className="text-muted-foreground">—</span>}</TD>
               <TD className="whitespace-nowrap">{formatPhone(u.parentPhone) || <span className="text-muted-foreground">—</span>}</TD>
-              <TD>{u.preference ? <div><div className="text-sm">{u.preference.subject}{u.preference.grade ? ` · Class ${u.preference.grade}` : ""} · {u.preference.board}</div><div className="text-[11px] text-muted-foreground">{slotName(u.preference.weekday, u.preference.startHour)}</div>{u.myTeacher && <div className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">Teacher: {u.myTeacher.teacher.displayName}</div>}</div> : <span className="text-xs text-muted-foreground">Not chosen</span>}</TD>
+              <TD>{u.preferences.length ? <div className="flex flex-col gap-1.5">{u.preferences.map((p) => { const mt = u.myTeachers.find((m) => m.subject === p.subject); return (
+                <div key={p.id}><div className="text-sm">{p.subject}{p.grade ? ` · Class ${p.grade}` : ""} · {p.board} <StatusBadge status={p.feeStatus} /></div><div className="text-[11px] text-muted-foreground">{slotName(p.weekday, p.startHour)}</div>{mt && <div className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">Teacher: {mt.teacher.displayName}</div>}</div>
+              ); })}</div> : <span className="text-xs text-muted-foreground">Not chosen</span>}</TD>
               <TD className="whitespace-nowrap text-sm">{(() => { const done = u.demos.filter((d) => demoDone(d)).length; const booked = u.demos.length - done; return u.demos.length ? `${done} done${booked ? ` · ${booked} booked` : ""}` : <span className="text-xs text-muted-foreground">—</span>; })()}</TD>
               <TD>{u.emailVerifiedAt ? <Badge tone="green">Confirmed</Badge> : <span className="text-xs text-muted-foreground">Not confirmed</span>}{u.status !== "ACTIVE" && <Badge tone="red" className="ml-1">Disabled</Badge>}</TD>
               <TD className="whitespace-nowrap">{fmtDate(u.createdAt)}</TD>

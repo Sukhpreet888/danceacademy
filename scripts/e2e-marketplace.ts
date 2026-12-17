@@ -521,12 +521,38 @@ async function main() {
     await rejects(DM.setStudentPreference(me, { subject: "Physics", board: "Oxford", grade: 8, weekday: 1, startHour: 17 }), /board/, "board from the list");
     await rejects(DM.setStudentPreference(me, { subject: "Astrology", board: "CBSE", grade: 8, weekday: 1, startHour: 17 }), /subject from the list/, "subject from the list");
     await rejects(DM.setStudentPreference(me, { subject: "Physics", board: "CBSE", grade: 8, weekday: 1, startHour: 23 }), /6 am and 10 pm/, "time range");
-    await DM.setStudentPreference(me, { subject: "physics", board: "CBSE", grade: 8, weekday: 1, startHour: 17 });
-    eq((await DM.setStudentPreference(me, { subject: "Maths", board: "CBSE", grade: 8, weekday: 1, startHour: 17 })).subject, "Maths", "subject can change before any demo");
-    await DM.setStudentPreference(me, { subject: "Physics", board: "CBSE", grade: 8, weekday: 1, startHour: 17 });
-    eq((await DM.setStudentPreference(me, { subject: "Physics", board: "ICSE", grade: 9, weekday: 3, startHour: 17 })).board, "ICSE", "board and time can change");
-    await DM.setStudentPreference(me, { subject: "Physics", board: "CBSE", grade: 8, weekday: 1, startHour: 17 });
-    await rejects(withScope({ userId: stu.id }, (tx) => tx.studentPreference.update({ where: { userId: stu.id }, data: { subject: "Maths" } })), /not found|row-level security/, "direct writes blocked (RLS)");
+    const phys = await DM.setStudentPreference(me, { subject: "physics", board: "CBSE", grade: 8, weekday: 1, startHour: 17 });
+    eq(phys.subject, "Physics"); eq(phys.feeStatus, "DUE", "new subject starts unpaid"); eq(phys.feeAmount, 9900, "₹99 for its demos");
+    await rejects(DM.setStudentPreference(me, { id: phys.id, subject: "Maths", board: "CBSE", grade: 8, weekday: 1, startHour: 17 }), /can't be changed/, "subject of a request is fixed");
+    await rejects(DM.setStudentPreference(me, { subject: "Physics", board: "CBSE", grade: 8, weekday: 2, startHour: 17 }), /already added Physics/, "same subject twice");
+    await rejects(DM.setStudentPreference(me, { subject: "Maths", board: "CBSE", grade: 8, weekday: 1, startHour: 17 }), /Physics is already at/, "each subject needs its own time");
+    const maths = await DM.setStudentPreference(me, { subject: "Maths", board: "CBSE", grade: 8, weekday: 2, startHour: 17 });
+    eq((await DM.studentRequests(stu.id)).map((r) => r.subject).join(), "Physics,Maths", "a new subject is a new request");
+    eq((await DM.setStudentPreference(me, { id: phys.id, subject: "Physics", board: "ICSE", grade: 9, weekday: 3, startHour: 17 })).board, "ICSE", "board and time can change");
+    await DM.setStudentPreference(me, { id: phys.id, subject: "Physics", board: "CBSE", grade: 8, weekday: 1, startHour: 17 });
+    await rejects(withScope({ userId: stu.id }, (tx) => tx.studentPreference.update({ where: { id: phys.id }, data: { subject: "Maths" } })), /not found|row-level security/, "direct writes blocked (RLS)");
+
+    // ₹99 per subject, paid to the platform QR; Super Admin approves before demos can be booked.
+    await rejects(DM.bookDemo(me, { teacherId: tA.teacher.id, requestId: phys.id }), /Pay ₹99/, "demos need the ₹99 first");
+    const shot = async (userId: string) => {
+      const key = `proof/2026/12/${randomBytes(12).toString("hex")}.png`;
+      await prisma.storedFile.create({ data: { key, contentType: "image/png", size: 4, data: new Uint8Array([1, 2, 3, 4]), uploadedById: userId } });
+      return `/api/files/${key}`;
+    };
+    await rejects(DM.submitDemoFeeProof(me, phys.id, { proofUrl: await shot(stu2.id) }), /your own screenshot/i, "own screenshot only");
+    await rejects(DM.submitDemoFeeProof(actor(stu2), phys.id, { proofUrl: await shot(stu2.id) }), /not found/, "other students can't pay for it");
+    await DM.submitDemoFeeProof(me, phys.id, { proofUrl: await shot(stu.id), proofRef: "123456789012" });
+    ok(await asPlatform((tx) => tx.notification.count({ where: { recipientUserId: admin.id, subject: { contains: "Demo payment to approve" } } })) > 0, "admin told");
+    await rejects(DM.bookDemo(me, { teacherId: tA.teacher.id, requestId: phys.id }), /waiting for approval/, "still waiting");
+    await rejects(DM.reviewDemoFee(me, phys.id, true), /Super Admin/, "student can't approve");
+    await rejects(DM.reviewDemoFee(actor(admin, true), phys.id, false, ""), /why/, "rejecting needs a reason");
+    await DM.reviewDemoFee(actor(admin, true), phys.id, false, "No payment found");
+    eq((await DM.studentPreference(stu.id, phys.id))?.feeReviewNote, "No payment found", "reason shown to the student");
+    await DM.submitDemoFeeProof(me, phys.id, { proofUrl: await shot(stu.id) });
+    await DM.reviewDemoFee(actor(admin, true), phys.id, true);
+    eq((await DM.studentPreference(stu.id, phys.id))?.feeStatus, "PAID", "approved");
+    await rejects(DM.submitDemoFeeProof(me, phys.id, { proofUrl: await shot(stu.id) }), /already paid/, "can't pay twice");
+    eq((await DM.studentPreference(stu.id, maths.id))?.feeStatus, "DUE", "each subject is paid separately");
 
     const m1 = await DM.matchingTeachers(stu.id);
     const ours = new Set([tA, tB, tC, tD, tE, tF].map((t) => t.teacher.id));
@@ -538,12 +564,12 @@ async function main() {
     ok(m1.teachers.every((t) => t.nextStart?.getTime() === first.getTime()), "next demo time is the student's slot");
 
     // Booking: each demo lands in a different week; batch size is respected.
-    await DM.setStudentPreference(actor(stu2), { subject: "Physics", board: "CBSE", grade: 8, weekday: 1, startHour: 17 });
+    const p2 = await DM.setStudentPreference(actor(stu2), { subject: "Physics", board: "CBSE", grade: 8, weekday: 1, startHour: 17 });
+    await asPlatform((tx) => tx.studentPreference.update({ where: { id: p2.id }, data: { feeStatus: "PAID" } }));
     await DM.bookDemo(actor(stu2), { teacherId: tB.teacher.id }); // fills Bela's 1 place this week
     const b1 = await DM.bookDemo(me, { teacherId: tA.teacher.id });
     eq(b1.startsAt.getTime(), first.getTime(), "first demo this week");
     await rejects(DM.bookDemo(me, { teacherId: tA.teacher.id }), /already have a demo with this teacher/, "one demo per teacher");
-    await rejects(DM.setStudentPreference(me, { subject: "Maths", board: "CBSE", grade: 8, weekday: 1, startHour: 17 }), /Cancel it first/, "no subject change while a demo is booked");
     await rejects(DM.bookDemo(me, { teacherId: wrongBoard.teacher.id }), /isn't available/, "non-matching teacher");
     const b2 = await DM.bookDemo(me, { teacherId: tB.teacher.id });
     eq(b2.startsAt.getTime(), first.getTime() + 7 * 86_400_000, "Bela full this week + no clash → next week");
@@ -600,10 +626,10 @@ async function main() {
 
     // Counted automatically after each demo's hour: 3 → 2 → 1 → none.
     const at = (weeks: number, extraMin: number) => new Date(first.getTime() + weeks * 7 * 86_400_000 + extraMin * 60_000);
-    eq((await DM.demoSummary(stu.id, at(0, 30))).left, 3, "during the first demo");
-    eq((await DM.demoSummary(stu.id, at(0, 61))).left, 2, "2 left after the first");
-    eq((await DM.demoSummary(stu.id, at(1, 61))).left, 1, "1 left after the second");
-    sum = await DM.demoSummary(stu.id, at(2, 61));
+    eq((await DM.demoSummary(stu.id, phys.id, at(0, 30))).left, 3, "during the first demo");
+    eq((await DM.demoSummary(stu.id, phys.id, at(0, 61))).left, 2, "2 left after the first");
+    eq((await DM.demoSummary(stu.id, phys.id, at(1, 61))).left, 1, "1 left after the second");
+    sum = await DM.demoSummary(stu.id, phys.id, at(2, 61));
     eq(sum.left, 0, "none left after the third"); eq(sum.done.length, 3); eq(b5.startsAt.getTime(), at(2, 0).getTime());
     await rejects(DM.bookDemo(me, { teacherId: tF.teacher.id }, at(2, 61)), /used all 3/, "no more demos");
     await rejects(DM.cancelDemo(me, b5.id, at(2, 5)), /already started/, "can't cancel once started");
@@ -637,16 +663,27 @@ async function main() {
     } }));
     const nia = await mkS("Nina"), omar = await mkS("Omar"), pooja = await mkS("Pooja"), ravi = await mkS("Ravi");
 
-    // Changing subject: each subject has its own 3 demos; a finished subject keeps its class, board and time.
+    // Several subjects: each request has its own 3 demos, its own teacher and its own weekly time.
     await pastDemo(ravi, tA, 3); await pastDemo(ravi, tB, 2); await pastDemo(ravi, tC, 1);
-    eq((await MT.myTeacher(ravi.id)).choices.length, 3, "3 Biology demos done");
-    await DM.setStudentPreference(actor(ravi), { subject: "Physics", board: "ICSE", grade: 8, weekday: 4, startHour: 16 });
-    eq((await DM.demoSummary(ravi.id)).left, 3, "new subject, 3 new demos");
-    eq((await MT.myTeacher(ravi.id)).choices.length, 0, "no teacher choice for the new subject yet");
-    await rejects(DM.setStudentPreference(actor(ravi), { subject: "Biology", board: "ICSE", grade: 8, weekday: 4, startHour: 16 }), /demos are done, so keep/, "back to Biology only at its demo slot");
-    await DM.setStudentPreference(actor(ravi), { subject: "Biology", board: "CBSE", grade: 8, weekday: 2, startHour: 18 });
-    eq((await DM.demoSummary(ravi.id)).left, 0, "Biology demos still counted");
-    eq((await MT.myTeacher(ravi.id)).choices.length, 3, "and the choice is back");
+    const bio = (await DM.studentPreference(ravi.id))!;
+    eq((await MT.myTeacher(ravi.id, bio.id)).choices.length, 3, "3 Biology demos done");
+    const rphys = await DM.setStudentPreference(actor(ravi), { subject: "Physics", board: "ICSE", grade: 8, weekday: 4, startHour: 16 });
+    await asPlatform((tx) => tx.studentPreference.update({ where: { id: rphys.id }, data: { feeStatus: "PAID" } }));
+    eq((await DM.demoSummary(ravi.id, rphys.id)).left, 3, "new subject, 3 new demos");
+    eq((await DM.demoSummary(ravi.id, bio.id)).left, 0, "Biology demos still counted");
+    eq((await MT.myTeacher(ravi.id, rphys.id)).choices.length, 0, "no teacher choice for the new subject yet");
+    await rejects(DM.setStudentPreference(actor(ravi), { id: bio.id, subject: "Biology", board: "ICSE", grade: 8, weekday: 4, startHour: 15 }), /demos for this subject are done/, "finished subject keeps its time");
+    const bioLink = await MT.chooseTeacher(actor(ravi), { teacherId: tC.teacher.id, requestId: bio.id });
+    eq(bioLink.subject, "Biology");
+    await rejects(MT.chooseTeacher(actor(ravi), { teacherId: tX.teacher.id, requestId: rphys.id }), /all 3 demo classes/, "Physics teacher only after its own 3 demos");
+    for (const [t, w] of [[tA, 3], [tB, 2], [tX, 1]] as const) await asPlatform((tx) => tx.demoBooking.create({ data: {
+      studentUserId: ravi.id, teacherId: t.teacher.id, teacherUserId: t.user.id, subject: "Physics", board: "ICSE",
+      startsAt: new Date(nextSlotStart(4, 16, new Date(), 0).getTime() - w * 7 * 86_400_000), roomCode: randomBytes(9).toString("base64url"),
+    } }));
+    await MT.chooseTeacher(actor(ravi), { teacherId: tX.teacher.id, requestId: rphys.id });
+    eq(await asPlatform((tx) => tx.studentTeacher.count({ where: { studentUserId: ravi.id } })), 2, "a teacher for each subject");
+    eq((await MT.myTeacher(ravi.id, rphys.id)).link?.teacherId, tX.teacher.id, "Physics teacher shown under Physics");
+    eq((await MT.myTeacher(ravi.id, bio.id)).link?.teacherId, tC.teacher.id, "Biology teacher under Biology");
 
     await pastDemo(nia, tA, 3); await pastDemo(nia, tB, 2);
     eq((await MT.myTeacher(nia.id)).choices.length, 0, "no choice before all 3 demos");
@@ -664,8 +701,9 @@ async function main() {
 
     const link = await MT.chooseTeacher(actor(nia), { teacherId: tA.teacher.id });
     await rejects(MT.chooseTeacher(actor(nia), { teacherId: tC.teacher.id }), /final/, "choice is final");
-    await rejects(DM.setStudentPreference(actor(nia), { subject: "Physics", board: "CBSE", grade: 8, weekday: 2, startHour: 18 }), /chosen your Biology teacher/, "subject fixed once a teacher is chosen");
-    await rejects(DM.setStudentPreference(actor(nia), { subject: "Biology", board: "CBSE", grade: 7, weekday: 2, startHour: 18 }), /can't be changed now/, "class, board and time fixed after the demos");
+    const niaReq = (await DM.studentPreference(nia.id))!;
+    await rejects(DM.setStudentPreference(actor(nia), { id: niaReq.id, subject: "Physics", board: "CBSE", grade: 8, weekday: 2, startHour: 18 }), /can't be changed/, "subject of a request is fixed");
+    await rejects(DM.setStudentPreference(actor(nia), { id: niaReq.id, subject: "Biology", board: "CBSE", grade: 7, weekday: 2, startHour: 18 }), /can't be changed now/, "class, board and time fixed after choosing");
     let mine = await MT.myTeacher(nia.id);
     eq(mine.upcoming.length, MT.WEEKLY.weeksAhead, "next 4 weekly classes ready");
     const c1 = mine.upcoming[0]!;

@@ -65,7 +65,7 @@ export default async function TeacherHome() {
         <StatCard label="Available balance" value={formatMoney(balance.balance)} hint={`${formatMoney(balance.pending)} pending from unpaid fees`} icon={<Wallet />} tone="green" href="/t/earnings" />
         <StatCard label="Students joined" value={students} hint={`${posts} live class${posts === 1 ? "" : "es"}`} icon={<Users />} />
       </div>
-      <Section title={`Demo classes booked with you${demos.upcoming.length ? ` (${demos.upcoming.length} coming up)` : ""}`} description={`Students who booked a free 1-hour demo in your time slots. You can join from 1 hour before, or cancel before it starts (the student is told).${teacher.meetingUrl ? " Join opens your Zoom link." : " Add your Zoom link in Profile to use it for all your classes."}`} className="mt-6" flush>
+      <Section title={`Demo classes booked with you${demos.upcoming.length ? ` (${demos.upcoming.length} coming up)` : ""}`} description={`Students who booked a 1-hour demo in your time slots. You can join from 1 hour before, or cancel before it starts (the student is told).${teacher.meetingUrl ? " Join opens your Zoom link." : " Add your Zoom link in Profile to use it for all your classes."}`} className="mt-6" flush>
         {demos.upcoming.length === 0 && demos.past.length === 0 ? (
           <p className="px-5 py-4 text-sm text-muted-foreground">No demos yet. Students who choose your subject, board and one of your time slots can book one.</p>
         ) : (

@@ -53,26 +53,26 @@ enum RecipientType {
 // ───────────────────────────── Platform & identity ─────────────────────────────
 
 model User {
-  id           String     @id @default(uuid()) @db.Uuid
-  email        String     @unique @db.Citext
-  phone        String?
-  parentPhone  String?
+  id              String     @id @default(uuid()) @db.Uuid
+  email           String     @unique @db.Citext
+  phone           String?
+  parentPhone     String?
   emailVerifiedAt DateTime?
-  name         String
-  passwordHash String?
-  isSuperAdmin Boolean    @default(false)
-  avatarUrl    String?
-  status       UserStatus @default(ACTIVE)
-  lastLoginAt  DateTime?
-  createdAt    DateTime   @default(now())
-  updatedAt    DateTime   @updatedAt
+  name            String
+  passwordHash    String?
+  isSuperAdmin    Boolean    @default(false)
+  avatarUrl       String?
+  status          UserStatus @default(ACTIVE)
+  lastLoginAt     DateTime?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
 
   sessions    AuthSession[]
   resetTokens PasswordResetToken[]
   affiliate   Affiliate?
-  preference  StudentPreference?
+  preferences StudentPreference[]
   demos       DemoBooking[]
-  myTeacher   StudentTeacher?
+  myTeachers  StudentTeacher[]
 
   @@map("users")
 }
@@ -618,9 +618,10 @@ model SignupCode {
 }
 
 /// A student's one subject, board and weekly 1-hour slot (IST). The subject can't be changed once chosen.
+/// One subject request by a student (one per subject): class, board, weekly slot, and the ₹99 demo payment.
 model StudentPreference {
   id        String   @id @default(uuid()) @db.Uuid
-  userId    String   @unique @db.Uuid
+  userId    String   @db.Uuid
   subject   String
   board     String
   /// School class 1–12 (null for students who chose before it was asked)
@@ -630,29 +631,40 @@ model StudentPreference {
   createdAt DateTime @default(now())
   updatedAt DateTime @default(now()) @updatedAt
 
+  /// ₹99 for this subject's 3 demo classes, paid to the platform UPI QR; Super Admin approves the screenshot.
+  feeAmount           Int          @default(9900)
+  feeStatus           ChargeStatus @default(DUE)
+  feeProofUrl         String?
+  feeProofRef         String?
+  feeProofSubmittedAt DateTime?
+  feePaidAt           DateTime?
+  feeReviewNote       String?
+  feeReviewedById     String?      @db.Uuid
+
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@unique([userId, subject])
   @@map("student_preferences")
 }
 
 /// A 1-hour demo class a student booked with a teacher. Counts as done once its hour has passed.
 model DemoBooking {
-  id            String    @id @default(uuid()) @db.Uuid
-  studentUserId String    @db.Uuid
-  teacherId     String    @db.Uuid
-  teacherUserId String    @db.Uuid
+  id            String   @id @default(uuid()) @db.Uuid
+  studentUserId String   @db.Uuid
+  teacherId     String   @db.Uuid
+  teacherUserId String   @db.Uuid
   subject       String
   board         String
-  grade         Int?      @db.SmallInt
+  grade         Int?     @db.SmallInt
   startsAt      DateTime
   /// Random, unguessable name of the video room.
-  roomCode      String    @unique
+  roomCode      String   @unique
   /// BOOKED or CANCELLED
-  status        String    @default("BOOKED")
+  status        String   @default("BOOKED")
   /// STUDENT or TEACHER
   cancelledBy   String?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @default(now()) @updatedAt
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @default(now()) @updatedAt
 
   student User           @relation(fields: [studentUserId], references: [id], onDelete: Cascade)
   teacher TeacherProfile @relation(fields: [teacherId], references: [id], onDelete: Cascade)
@@ -665,7 +677,7 @@ model DemoBooking {
 /// The one teacher a student chose after their 3 demos (final). Classes are weekly at the student's slot.
 model StudentTeacher {
   id            String   @id @default(uuid()) @db.Uuid
-  studentUserId String   @unique @db.Uuid
+  studentUserId String   @db.Uuid
   teacherId     String   @db.Uuid
   teacherUserId String   @db.Uuid
   subject       String
@@ -681,6 +693,7 @@ model StudentTeacher {
   teacher TeacherProfile @relation(fields: [teacherId], references: [id], onDelete: Restrict)
   classes TutorClass[]
 
+  @@unique([studentUserId, subject])
   @@index([teacherId, weekday, startHour])
   @@map("student_teachers")
 }

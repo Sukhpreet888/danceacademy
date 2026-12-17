@@ -175,7 +175,7 @@ async function tutoringCalendar(userId: string, as: "TEACHER" | "STUDENT", from:
         id: d.id, postId: "", classTitle: as === "TEACHER" ? `${d.subject} demo · ${d.student.name}` : `${d.subject} demo class`,
         teacherName: d.teacher.displayName, startsAt: d.startsAt.toISOString(), durationMin: DEMOS.durationMin,
         status: d.status === "CANCELLED" ? "CANCELLED" : "SCHEDULED",
-        notes: `Free demo${d.grade ? ` · Class ${d.grade}` : ""} · ${d.board}`,
+        notes: `Demo${d.grade ? ` · Class ${d.grade}` : ""} · ${d.board}`,
         meetingUrl: null, external: !!d.teacher.meetingUrl, kind: "demo", joinHref: `/meet/demo/${d.id}`, earlyMin: early,
       })),
       ...weekly.map((c): CalendarSession => {

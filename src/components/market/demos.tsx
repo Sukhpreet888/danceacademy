@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { ActionButton } from "@/components/app/form";
 import { useAction } from "@/components/app/use-action";
@@ -17,10 +18,12 @@ function Chip({ on, onClick, children, disabled }: { on: boolean; onClick: () =>
   );
 }
 
-type Pref = { subject: string; board: string; grade: number | null; weekday: number; startHour: number };
+type Pref = { id?: string; subject: string; board: string; grade: number | null; weekday: number; startHour: number };
+/** The student's other subjects' weekly times (a new or changed subject can't use them). */
+type Taken = { subject: string; weekday: number; startHour: number }[];
 
-const STEPS = ["subject", "grade", "board", "weekday", "startHour"] as const;
-type StepKey = (typeof STEPS)[number];
+const ALL_STEPS = ["subject", "grade", "board", "weekday", "startHour"] as const;
+type StepKey = (typeof ALL_STEPS)[number];
 const STEP_TITLE: Record<StepKey, string> = {
   subject: "Which subject do you want to learn?",
   grade: "Which class are you in?",
@@ -31,18 +34,21 @@ const STEP_TITLE: Record<StepKey, string> = {
 
 /**
  * One question per screen: subject → class → board → day → time → check and confirm.
- * Tapping a choice moves on; Back goes to the previous screen. Each subject has its own 3 demos.
+ * Adding a subject asks all five; changing one skips the subject (it's fixed — a new subject is a new request).
  */
-export function PreferencePicker({ subjects, initial, onDone }: { subjects: string[]; initial: Pref | null; onDone?: () => void }) {
+export function PreferencePicker({ subjects, initial, onDone, taken = [], feeLabel }: { subjects: string[]; initial: Pref | null; onDone?: () => void; taken?: Taken; feeLabel?: string }) {
+  const router = useRouter();
+  const editing = !!initial?.id;
+  const steps: readonly StepKey[] = editing ? ALL_STEPS.slice(1) : ALL_STEPS;
   const [v, setV] = useState<Partial<Pref>>(initial ? { ...initial, grade: initial.grade ?? undefined } : {});
-  const editing = !!initial;
-  // New students start at the first question; a student who only lacks a class starts there.
-  const [step, setStep] = useState<number>(initial && initial.grade === null ? 1 : 0);
+  const [step, setStep] = useState<number>(0);
   const top = useRef<HTMLDivElement>(null);
-  const { exec, pending, error } = useAction(setStudentPreferenceAction, { onSuccess: () => onDone?.() });
+  const { exec, pending, error } = useAction(setStudentPreferenceAction, {
+    onSuccess: (data) => { onDone?.(); if (!editing && data && typeof data === "object" && "id" in data) router.push(`/learn?s=${(data as { id: string }).id}`); },
+  });
   const ready = v.subject && v.grade && v.board && v.weekday !== undefined && v.startHour !== undefined;
-  const switching = editing && !!v.subject && v.subject !== initial.subject;
-  const review = step === STEPS.length;
+  const review = step === steps.length;
+  const clash = (d: number | undefined, h: number) => taken.find((t) => t.weekday === d && t.startHour === h);
 
   const go = (n: number) => {
     setStep(n);
@@ -52,11 +58,12 @@ export function PreferencePicker({ subjects, initial, onDone }: { subjects: stri
   const has = (key: StepKey) => v[key] !== undefined && v[key] !== null && v[key] !== "";
 
   const options: Record<StepKey, React.ReactNode> = {
-    subject: <div className="flex flex-wrap gap-2">{subjects.map((x) => <Chip key={x} on={v.subject === x} onClick={() => pick("subject", x)}>{x}</Chip>)}</div>,
+    subject: subjects.length === 0 ? <p className="text-sm text-muted-foreground">You've added every subject on the list.</p>
+      : <div className="flex flex-wrap gap-2">{subjects.map((x) => <Chip key={x} on={v.subject === x} onClick={() => pick("subject", x)}>{x}</Chip>)}</div>,
     grade: <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">{GRADES.map((g) => <Chip key={g} on={v.grade === g} onClick={() => pick("grade", g)}>{gradeLabel(g)}</Chip>)}</div>,
     board: <div className="flex flex-wrap gap-2">{BOARDS.map((x) => <Chip key={x} on={v.board === x} onClick={() => pick("board", x)}>{x}</Chip>)}</div>,
     weekday: <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{WEEKDAYS.map((d) => <Chip key={d} on={v.weekday === d} onClick={() => pick("weekday", d)}>{WEEKDAY_LONG[d]}</Chip>)}</div>,
-    startHour: <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">{SLOT_HOURS.map((h) => <Chip key={h} on={v.startHour === h} onClick={() => pick("startHour", h)}>{slotLabel(h)}</Chip>)}</div>,
+    startHour: <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">{SLOT_HOURS.map((h) => { const c = clash(v.weekday, h); return <Chip key={h} on={v.startHour === h} disabled={!!c} onClick={() => pick("startHour", h)}>{slotLabel(h)}{c && <span className="block text-[10px]">{c.subject}</span>}</Chip>; })}</div>,
   };
   const summary: { key: StepKey; label: string; value: string }[] = [
     { key: "subject", label: "Subject", value: v.subject ?? "" },
@@ -67,26 +74,22 @@ export function PreferencePicker({ subjects, initial, onDone }: { subjects: stri
   ];
 
   return (
-    <div ref={top} className="flex flex-col gap-5 scroll-mt-20" data-testid="pref-wizard" data-step={review ? "review" : STEPS[step]}>
+    <div ref={top} className="flex flex-col gap-5 scroll-mt-20" data-testid="pref-wizard" data-step={review ? "review" : steps[step]}>
       <div>
         <div className="mb-1.5 flex items-center justify-between text-xs text-muted-foreground">
-          <span>{review ? "Check and confirm" : `Step ${step + 1} of ${STEPS.length}`}</span>
-          {editing && onDone && <button type="button" className="hover:underline" onClick={onDone}>Cancel</button>}
+          <span>{review ? "Check and confirm" : `Step ${step + 1} of ${steps.length}`}</span>
+          {onDone && <button type="button" className="hover:underline" onClick={onDone}>Cancel</button>}
         </div>
-        <div className="flex gap-1">{STEPS.map((k, n) => <span key={k} className={cn("h-1.5 flex-1 rounded-full", n < step || review ? "bg-primary" : n === step ? "bg-primary/50" : "bg-muted")} />)}</div>
+        <div className="flex gap-1">{steps.map((k, n) => <span key={k} className={cn("h-1.5 flex-1 rounded-full", n < step || review ? "bg-primary" : n === step ? "bg-primary/50" : "bg-muted")} />)}</div>
       </div>
 
       {!review ? (
         <div>
-          <h3 className="mb-3 text-lg font-semibold">{STEP_TITLE[STEPS[step]]}</h3>
-          {options[STEPS[step]]}
-          {STEPS[step] === "subject" && (
-            <p className="mt-3 text-xs text-muted-foreground">
-              {switching
-                ? `You'll switch from ${initial.subject} to ${v.subject}. ${v.subject} has its own 3 free demo classes; your ${initial.subject} demos stay counted if you switch back.`
-                : "You learn one subject at a time, with 3 free demo classes for each subject. You can change the subject until you choose your teacher."}
-            </p>
-          )}
+          {editing && <div className="mb-1 text-xs font-medium text-muted-foreground">{initial!.subject}</div>}
+          <h3 className="mb-3 text-lg font-semibold">{STEP_TITLE[steps[step]]}</h3>
+          {options[steps[step]]}
+          {steps[step] === "subject" && <p className="mt-3 text-xs text-muted-foreground">Each subject has its own 3 demo classes{feeLabel ? ` (${feeLabel})` : ""}, its own teacher and its own weekly time. The subject can't be changed later — to learn another subject, add it as a new subject.</p>}
+          {steps[step] === "startHour" && taken.some((t) => t.weekday === v.weekday) && <p className="mt-3 text-xs text-muted-foreground">Greyed-out times are taken by your other subjects.</p>}
         </div>
       ) : (
         <div>
@@ -96,41 +99,41 @@ export function PreferencePicker({ subjects, initial, onDone }: { subjects: stri
               <div key={r.key} className="flex items-center gap-3 px-3 py-2.5 text-sm">
                 <dt className="w-24 text-muted-foreground">{r.label}</dt>
                 <dd className="flex-1 font-medium">{r.value || "—"}</dd>
-                <button type="button" className="text-xs text-primary hover:underline" onClick={() => go(STEPS.indexOf(r.key))}>Change</button>
+                {steps.includes(r.key) ? <button type="button" className="text-xs text-primary hover:underline" onClick={() => go(steps.indexOf(r.key))}>Change</button> : <span className="text-[11px] text-muted-foreground">Fixed</span>}
               </div>
             ))}
           </dl>
-          {switching && <p className="mt-3 text-xs text-muted-foreground">{v.subject} has its own 3 free demo classes.</p>}
+          {!editing && feeLabel && <p className="mt-3 text-xs text-muted-foreground">Next you'll pay {feeLabel} for your 3 {v.subject} demo classes. Once the team approves it, you can book them.</p>}
         </div>
       )}
 
       {error && <div className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">{error}</div>}
       <div className="flex gap-2">
         {step > 0 && <Button variant="outline" onClick={() => go(step - 1)}>Back</Button>}
-        {!review && has(STEPS[step]) && <Button variant="ghost" onClick={() => go(step + 1)}>Next</Button>}
-        {review && <Button disabled={!ready} loading={pending} onClick={() => exec(v as Record<string, unknown>)}>{editing ? "Save" : "Show me teachers"}</Button>}
+        {!review && has(steps[step]) && <Button variant="ghost" onClick={() => go(step + 1)}>Next</Button>}
+        {review && <Button disabled={!ready} loading={pending} onClick={() => exec({ ...v, id: initial?.id ?? "" } as Record<string, unknown>)}>{editing ? "Save" : "Show me teachers"}</Button>}
       </div>
     </div>
   );
 }
 
-/** "Change subject, class, board or time" toggle around the picker. */
-export function ChangePreference({ subjects, initial, label }: { subjects: string[]; initial: Pref; label?: string }) {
+/** "Change class, board or time" toggle around the picker (the subject itself is fixed). */
+export function ChangePreference({ subjects, initial, taken }: { subjects: string[]; initial: Pref & { id: string }; taken?: Taken }) {
   const [open, setOpen] = useState(false);
-  if (!open) return <Button variant="outline" size="sm" onClick={() => setOpen(true)}>{label ?? "Change subject, class, board or time"}</Button>;
-  return <div className="mt-4 w-full rounded-lg border p-4"><PreferencePicker subjects={subjects} initial={initial} onDone={() => setOpen(false)} /></div>;
+  if (!open) return <Button variant="outline" size="sm" onClick={() => setOpen(true)}>Change class, board or time</Button>;
+  return <div className="mt-4 w-full rounded-lg border p-4"><PreferencePicker subjects={subjects} initial={initial} taken={taken} onDone={() => setOpen(false)} /></div>;
 }
 
-export function BookDemoButton({ teacherId, teacher, when }: { teacherId: string; teacher: string; when: string }) {
-  return <ActionButton variant="default" action={() => bookDemoAction(teacherId)} confirm={`Book a free demo class with ${teacher} on ${when} (IST)? It counts as one of your 3 demos once it has happened.`}>Book demo</ActionButton>;
+export function BookDemoButton({ teacherId, teacher, when, requestId }: { teacherId: string; teacher: string; when: string; requestId: string }) {
+  return <ActionButton variant="default" action={() => bookDemoAction(teacherId, requestId)} confirm={`Book a demo class with ${teacher} on ${when} (IST)? It counts as one of your 3 demos once it has happened.`}>Book demo</ActionButton>;
 }
 
 export function CancelDemoButton({ id, who }: { id: string; who: "student" | "teacher" }) {
   return <ActionButton variant="ghost" action={() => cancelDemoAction(id)} confirm={who === "student" ? "Cancel this demo? It won't count as one of your 3, and you can book another teacher." : "Cancel this demo? The student will be told and can book another teacher."}>Cancel</ActionButton>;
 }
 
-export function ChooseTeacherButton({ teacherId, teacher, slot }: { teacherId: string; teacher: string; slot: string }) {
-  return <ActionButton variant="default" action={() => chooseTeacherAction(teacherId)} confirm={`Choose ${teacher} as your teacher? Classes are every ${slot} (IST), ₹100 each, paid before the class. This choice is final.`}>Choose {teacher.split(" ")[0]}</ActionButton>;
+export function ChooseTeacherButton({ teacherId, teacher, slot, requestId }: { teacherId: string; teacher: string; slot: string; requestId: string }) {
+  return <ActionButton variant="default" action={() => chooseTeacherAction(teacherId, requestId)} confirm={`Choose ${teacher} as your teacher? Classes are every ${slot} (IST), ₹100 each, paid before the class. This choice is final.`}>Choose {teacher.split(" ")[0]}</ActionButton>;
 }
 
 export function CancelClassButton({ id }: { id: string }) {
