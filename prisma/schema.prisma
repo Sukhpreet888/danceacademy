@@ -279,6 +279,8 @@ model TeacherProfile {
   grades          Int[]           @default([]) @db.SmallInt
   /// Maximum students in one batch (shown to students).
   batchSize       Int?
+  /// The teacher's own video link (e.g. Zoom), used for all their demos and classes. Null = built-in video room.
+  meetingUrl      String?
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
 

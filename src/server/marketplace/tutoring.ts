@@ -74,6 +74,25 @@ export async function updateTeaching(actor: Actor, raw: unknown) {
   });
 }
 
+// ───────────────────────── Teacher's video link ─────────────────────────
+export const meetingLinkSchema = z.object({
+  meetingUrl: z.string().trim().max(500).optional().or(z.literal(""))
+    .refine((v) => !v || /^https:\/\/[^\s]+$/i.test(v), "Paste your full Zoom link, starting with https://"),
+});
+
+/** Teacher saves the one video link (e.g. Zoom) used for all their demos and classes. Empty = the built-in video room. */
+export async function updateMeetingLink(actor: Actor, raw: unknown) {
+  const t = await requireTeacher(actor);
+  const parsed = meetingLinkSchema.safeParse(raw);
+  if (!parsed.success) { const m = parsed.error.issues[0]?.message ?? "Check the link"; throw badRequest(m, { meetingUrl: m }); }
+  const meetingUrl = parsed.data.meetingUrl || null;
+  return asPlatform(async (tx) => {
+    const updated = await tx.teacherProfile.update({ where: { id: t.id }, data: { meetingUrl } });
+    await audit(tx, actor, { action: "teacher.meeting_link", entityType: "teacher", entityId: t.id, summary: meetingUrl ? `${t.displayName} set their class video link` : `${t.displayName} removed their class video link` });
+    return updated;
+  });
+}
+
 // ───────────────────────── Weekly availability ─────────────────────────
 const slotSchema = z.object({ weekday: z.coerce.number().int().min(0).max(6), startHour: z.coerce.number().int() });
 

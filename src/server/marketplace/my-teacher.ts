@@ -210,7 +210,7 @@ export async function cancelTutorClass(actor: Actor, classId: string, now = new 
 /** The student can join once they've paid (or uploaded the screenshot); the teacher any time in the window. */
 export async function joinTutorClass(actor: Actor & { name?: string }, id: string, now = new Date()) {
   const userId = needUser(actor);
-  const c = await withScope({ userId }, (tx) => tx.tutorClass.findFirst({ where: { id }, include: { link: { select: { batchCode: true } } } }));
+  const c = await withScope({ userId }, (tx) => tx.tutorClass.findFirst({ where: { id }, include: { link: { select: { batchCode: true, teacher: { select: { meetingUrl: true } } } } } }));
   if (!c) throw notFound("Class");
   const role = c.teacherUserId === userId ? "TEACHER" : "STUDENT";
   if (c.classStatus === "CANCELLED") return { ok: false as const, reason: "cancelled" as const, cls: c, role };
@@ -219,6 +219,7 @@ export async function joinTutorClass(actor: Actor & { name?: string }, id: strin
   const closes = new Date(c.startsAt.getTime() + (WEEKLY.durationMin + SESSION_RULES.lateMin) * 60_000);
   if (now < opens) return { ok: false as const, reason: "early" as const, opens, cls: c, role };
   if (now > closes) return { ok: false as const, reason: "ended" as const, cls: c, role };
+  if (c.link.teacher.meetingUrl) return { ok: true as const, url: c.link.teacher.meetingUrl, cls: c, role };
   const name = (actor.name ?? (role === "TEACHER" ? "Teacher" : "Student")).replace(/"/g, "");
   const hash = [`userInfo.displayName="${name}${role === "TEACHER" ? " (teacher)" : ""}"`, `config.subject="${c.subject} class"`]
     .map((p) => encodeURIComponent(p).replace(/%3D/, "=")).join("&");

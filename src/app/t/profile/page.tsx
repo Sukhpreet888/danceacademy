@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { getTeacherPage } from "@/server/marketplace/pages";
 import { PageHeader, Section } from "@/components/app/page";
-import { AvailabilityGrid, TeacherProfileForm, TeachingForm } from "@/components/market/teacher-forms";
+import { AvailabilityGrid, MeetingLinkForm, TeacherProfileForm, TeachingForm } from "@/components/market/teacher-forms";
 import { profileGaps, subjectList, teacherSlots } from "@/server/marketplace/tutoring";
 
 export const metadata = { title: "Profile" };
@@ -26,6 +26,9 @@ export default async function ProfilePage() {
         </Section>
         <Section title="What you teach" description="Subjects, classes, school boards and how many students fit in one batch.">
           <TeachingForm initial={{ subjects: teacher.subjects, boards: teacher.boards, grades: teacher.grades, batchSize: teacher.batchSize }} subjectOptions={subjectOptions} />
+        </Section>
+        <Section title="Your class link" description="Add your Zoom meeting link once. It's used for all your demo classes and classes.">
+          <MeetingLinkForm initial={teacher.meetingUrl} />
         </Section>
         <Section title="When you're available" description="Tick the 1-hour slots you can teach every week (Indian time). Students pick a time slot and are shown teachers free at that time.">
           <AvailabilityGrid initial={slots} />

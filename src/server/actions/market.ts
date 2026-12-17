@@ -89,6 +89,9 @@ export async function updateTeacherProfileAction(input: In) {
 export async function updateTeachingAction(input: In) {
   return run(async () => { const a = await actionAuth(); await TU.updateTeaching(a.actor, input); }, "Teaching details saved");
 }
+export async function updateMeetingLinkAction(input: In) {
+  return run(async () => { const a = await actionAuth(); await TU.updateMeetingLink(a.actor, input); }, "Class link saved");
+}
 export async function setTeacherSlotsAction(slots: { weekday: number; startHour: number }[]) {
   return run(async () => { const a = await actionAuth(); return TU.setTeacherSlots(a.actor, { slots }); }, "Time slots saved");
 }

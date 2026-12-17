@@ -580,6 +580,16 @@ async function main() {
     ok((await DM.joinDemo(me, b1.id, first)).ok, "student joins at the start");
     await rejects(DM.joinDemo(actor(stu2), b1.id, first), /not found/, "strangers can't join");
 
+    // The teacher's own Zoom link is used for all their classes; empty = built-in room.
+    await rejects(TU.updateMeetingLink(actor(tA.user), { meetingUrl: "http://zoom.us/j/1" }), /https/, "https only");
+    const zoom = `https://us05web.zoom.us/j/${k.replace(/\D/g, "").padEnd(10, "1")}`;
+    await TU.updateMeetingLink(actor(tA.user), { meetingUrl: zoom });
+    const jz = await DM.joinDemo(me, b1.id, first);
+    ok(jz.ok && jz.url === zoom, "demo Join opens the teacher's Zoom link");
+    ok(!(await DM.joinDemo(me, b1.id, new Date(first.getTime() - 10 * 60_000))).ok, "Zoom link still hidden before 5 min");
+    await TU.updateMeetingLink(actor(tA.user), { meetingUrl: "" });
+    ok((await DM.joinDemo(me, b1.id, first)).ok && (await DM.joinDemo(me, b1.id, first) as { url: string }).url.includes("NexoraTutors-demo-"), "no link → built-in room");
+
     // Counted automatically after each demo's hour: 3 → 2 → 1 → none.
     const at = (weeks: number, extraMin: number) => new Date(first.getTime() + weeks * 7 * 86_400_000 + extraMin * 60_000);
     eq((await DM.demoSummary(stu.id, at(0, 30))).left, 3, "during the first demo");
@@ -675,6 +685,10 @@ async function main() {
     ok((await MT.joinTutorClass(actor(nia), c1.id, atStart)).ok, "can join once paid (screenshot sent)");
     ok(!(await MT.joinTutorClass(actor(nia), c1.id, new Date(c1.startsAt.getTime() - 10 * 60_000))).ok, "weekly class: not 10 min before");
     ok((await MT.joinTutorClass(actor(nia), c1.id, new Date(c1.startsAt.getTime() - 5 * 60_000))).ok, "weekly class: from 5 min before");
+    await TU.updateMeetingLink(actor(tA.user), { meetingUrl: "https://zoom.us/j/9998887776" });
+    const wz = await MT.joinTutorClass(actor(nia), c1.id, atStart);
+    ok(wz.ok && wz.url === "https://zoom.us/j/9998887776", "weekly class Join opens the teacher's Zoom link");
+    await TU.updateMeetingLink(actor(tA.user), { meetingUrl: "" });
     let bal = await asPlatform((tx) => M.teacherBalance(tx, tA.teacher.id));
     eq(bal.pending, 2 * MT.WEEKLY.weeksAhead * 10000, "8 unpaid classes pending");
     await rejects(MT.confirmClassPayment(actor(tB.user), c1.id, true), /not found/, "other teachers can't confirm");

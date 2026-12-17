@@ -233,7 +233,7 @@ export async function cancelDemo(actor: Actor, id: string, now = new Date()) {
 /** Checks the viewer may enter the demo room now (same windows as live classes) and returns its link. */
 export async function joinDemo(actor: Actor & { name?: string }, id: string, now = new Date()) {
   const userId = needUser(actor);
-  const d = await withScope({ userId }, (tx) => tx.demoBooking.findFirst({ where: { id } }));
+  const d = await withScope({ userId }, (tx) => tx.demoBooking.findFirst({ where: { id }, include: { teacher: { select: { meetingUrl: true } } } }));
   if (!d) throw notFound("Demo");
   const role = d.teacherUserId === userId ? "TEACHER" : "STUDENT";
   if (d.status === "CANCELLED") return { ok: false as const, reason: "cancelled" as const, demo: d, role };
@@ -241,6 +241,7 @@ export async function joinDemo(actor: Actor & { name?: string }, id: string, now
   const closes = new Date(d.startsAt.getTime() + (DEMOS.durationMin + SESSION_RULES.lateMin) * 60_000);
   if (now < opens) return { ok: false as const, reason: "early" as const, opens, demo: d, role };
   if (now > closes) return { ok: false as const, reason: "ended" as const, demo: d, role };
+  if (d.teacher.meetingUrl) return { ok: true as const, url: d.teacher.meetingUrl, demo: d, role };
   const name = (actor.name ?? (role === "TEACHER" ? "Teacher" : "Student")).replace(/"/g, "");
   const hash = [`userInfo.displayName="${name}${role === "TEACHER" ? " (teacher)" : ""}"`, `config.subject="${d.subject} demo"`]
     .map((p) => encodeURIComponent(p).replace(/%3D/, "=")).join("&");

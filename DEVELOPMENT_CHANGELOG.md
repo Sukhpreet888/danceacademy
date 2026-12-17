@@ -2,10 +2,16 @@
 
 Newest first. Record every significant change: date, what changed, why (the user's request), what was verified locally and live. The detailed history before 2026-12-17 (25 commits, 28 Nov – 10 Dec 2026) is in `docs/handover-2026-12-16/03_CLAUDE_HISTORY/DEVELOPMENT_CHANGELOG.md` and `04_GITHUB/COMMIT_HISTORY.md`.
 
+## 2026-12-17 — Teacher's own Zoom link for all their classes
+- **Change (user: "teacher adds a zoom link which is used for each class of her"):** new "Your class link" box on the teacher's Profile page (one https link, e.g. Zoom). When set, Join opens that link for all the teacher's demos, weekly classes and class posts (a link set on an individual class post still wins). The link is only handed out through Join, so students still get it only from 5 minutes before (and after paying, for weekly classes); it isn't shown on the public teacher page. Empty = the built-in video room as before. The teacher dashboard's demo list says which is used.
+- **Database (additive):** `teacher_profiles."meetingUrl" text` (nullable). Migration `20261217220000_teacher_meeting_link`.
+- **Verified locally:** `test:market` 24/24 (new checks: https only; demo Join opens the Zoom link; still refused 10 min before; weekly class Join opens it; empty → built-in room); typecheck and build pass; browser: teacher saves the link on Profile (http refused), it stays after reload, dashboard says "Join opens your Zoom link."
+
 ## 2026-12-17 — Student Join opens 5 minutes before; teacher's demo list moved to the top
 - **Change (user: "this join class should be active only once 5 minutes are left for the slot to begin"):** for demos and weekly classes, the student's Join button is greyed out with "Opens 5 min before" and switches on by itself 5 minutes before the start; the server also refuses earlier joins (was 15 minutes). Teacher still from 1 hour before. Old class posts are unchanged (15 minutes).
 - **Change (user: "the teacher should see who booked a demo class and she can cancel it"):** this already existed lower down the teacher dashboard; it is now the first section, called "Demo classes booked with you (N coming up)", with Student / When columns, the student's subject, class and board, Join and Cancel (the student is told). Checked live data: the demo student's booking is correctly linked to Nisha Kulkarni and she was notified.
 - **Verified locally:** `test:market` 24/24 (new checks: student can't join 10 min before, can from 5 min, for demos and weekly classes); typecheck and build pass; browser: student's Join greyed with "Opens 5 min before"; teacher dashboard shows the booking at the top with the student's name and Cancel.
+- **Live (17 Dec):** deploy READY, no runtime errors; demo student's Join greyed with "Opens 5 min before".
 
 ## 2026-12-17 — One question per screen when a student picks; teachers told when students can't see them
 - **Change (user: "each selection by student should be on a new page"):** the student's picker is now step by step: Subject → Class → Board → Day → Time, one question per screen with "Step x of 5" and a progress bar. Tapping a choice moves to the next screen; Back goes back; a final "Is this right?" screen shows all five with a Change link each, then "Show me teachers" (or "Save" when changing). Same screens are used for "Change subject, class, board or time".

@@ -155,7 +155,7 @@ export function joinWindow(s: Pick<ClassSession, "startsAt" | "durationMin">, ro
 /** Where the viewer goes when they press Join — or why they can't yet. */
 export async function joinSession(actor: Actor & { name?: string }, id: string) {
   if (!actor.userId) throw new AppError("Please sign in", "UNAUTHENTICATED");
-  const s = await withScope({ userId: actor.userId }, (tx) => tx.classSession.findFirst({ where: { id }, include: { post: { select: { title: true } } } }));
+  const s = await withScope({ userId: actor.userId }, (tx) => tx.classSession.findFirst({ where: { id }, include: { post: { select: { title: true, teacher: { select: { meetingUrl: true } } } } } }));
   if (!s) throw notFound("Session");
   const role = s.teacherUserId === actor.userId ? "TEACHER" : "STUDENT";
   if (s.status === "CANCELLED") return { ok: false as const, reason: "cancelled" as const, session: s, role };
@@ -163,7 +163,9 @@ export async function joinSession(actor: Actor & { name?: string }, id: string) 
   const now = Date.now();
   if (now < opens.getTime()) return { ok: false as const, reason: "early" as const, opens, session: s, role };
   if (now > closes.getTime()) return { ok: false as const, reason: "ended" as const, session: s, role };
-  if (s.meetingUrl) return { ok: true as const, url: s.meetingUrl, session: s, role };
+  // A link set on the class itself wins; then the teacher's own link for all classes; else the built-in room.
+  const ownLink = s.meetingUrl ?? s.post.teacher.meetingUrl;
+  if (ownLink) return { ok: true as const, url: ownLink, session: s, role };
   const name = (actor.name ?? (role === "TEACHER" ? "Teacher" : "Student")).replace(/"/g, "");
   const hash = [
     `userInfo.displayName="${name}${role === "TEACHER" ? " (teacher)" : ""}"`,

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { InlineForm, type Field } from "@/components/app/form";
 import { Button } from "@/components/ui/button";
 import { useAction } from "@/components/app/use-action";
-import { setTeacherSlotsAction, updateTeacherProfileAction, updateTeachingAction } from "@/server/actions/market";
+import { setTeacherSlotsAction, updateMeetingLinkAction, updateTeacherProfileAction, updateTeachingAction } from "@/server/actions/market";
 import { GRADES, gradeLabel, BOARDS, MAX_BATCH_SIZE, SLOT_HOURS, WEEKDAYS, WEEKDAY_SHORT, slotKey, slotLabel, type Slot } from "@/lib/tutoring";
 import { cn } from "@/lib/utils";
 
@@ -15,6 +15,14 @@ const fields: Field[] = [
 
 export function TeacherProfileForm({ initial }: { initial: Record<string, string> }) {
   return <InlineForm fields={fields} initial={initial} action={updateTeacherProfileAction} />;
+}
+
+/** The teacher's one video link (e.g. Zoom) for all their classes. */
+export function MeetingLinkForm({ initial }: { initial: string | null }) {
+  const linkFields: Field[] = [
+    { name: "meetingUrl", label: "Your Zoom link", span: 2, placeholder: "https://us05web.zoom.us/j/1234567890?pwd=…", help: "Students get this link when they press Join (5 minutes before the class). Leave empty to use the built-in video room." },
+  ];
+  return <InlineForm fields={linkFields} initial={{ meetingUrl: initial ?? "" }} action={updateMeetingLinkAction} />;
 }
 
 /** Subjects (from the platform list), boards and batch size. */
