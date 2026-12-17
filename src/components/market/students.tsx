@@ -14,13 +14,13 @@ import { classRosterAction, enrollStudentAction, removeStudentAction } from "@/s
 type Roster = {
   title: string;
   hasQr: boolean;
-  students: { id: string; name: string; status: string; joinedAt: string; price: number; paidVia: string | null; proofUrl: string | null }[];
+  students: { id: string; name: string; status: string; joinedAt: string; price: number; paidVia: string | null; proofUrl: string | null; addedFree: boolean }[];
   candidates: { userId: string; name: string; hint: string; from: string | null }[];
 };
 const TONE: Record<string, "amber" | "green" | "blue"> = { DUE: "amber", PAID: "green", WAIVED: "blue" };
 const LABEL: Record<string, string> = { DUE: "Fee due", PAID: "Paid", WAIVED: "Waived" };
 
-/** Teacher: see who is in a class, add students by their account email, remove unpaid ones. */
+/** Teacher: see who is in a class, add students (free) from the dropdown or by email, remove unpaid or free ones. */
 export function StudentsButton({ postId, size = "sm", variant = "ghost" }: { postId: string; size?: "sm" | "default"; variant?: "ghost" | "outline" }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -46,13 +46,13 @@ export function StudentsButton({ postId, size = "sm", variant = "ghost" }: { pos
     if (byEmail ? !email.trim() : !picked) return;
     setBusy("add"); setError(null);
     const r = await enrollStudentAction(postId, byEmail ? { email } : { userId: picked });
-    if (r.ok) { toast.success(`${r.data?.name ?? "Student"} added — they'll see this class's sessions in their calendar`); setEmail(""); await load(); router.refresh(); }
+    if (r.ok) { toast.success(`${r.data?.name ?? "Student"} added free — they'll see this class's sessions in their calendar`); setEmail(""); await load(); router.refresh(); }
     else setError(r.fieldErrors?.email && !r.error.includes("Share") ? r.fieldErrors.email : r.error);
     setBusy(null);
   }
 
   async function remove(id: string, name: string) {
-    if (!confirm(`Remove ${name} from this class? Their unpaid class fee is cancelled and they lose access to its sessions.`)) return;
+    if (!confirm(`Remove ${name} from this class? Any unpaid class fee is cancelled and they lose access to its sessions.`)) return;
     setBusy(id);
     const r = await removeStudentAction(id);
     if (r.ok) { toast.success(r.message ?? "Removed"); await load(); router.refresh(); } else toast.error(r.error);
@@ -65,7 +65,7 @@ export function StudentsButton({ postId, size = "sm", variant = "ghost" }: { pos
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Students{roster ? ` · ${roster.title}` : ""}</DialogTitle>
-          <DialogDescription>Everyone here sees this class&apos;s live sessions in their calendar and can join them. Adding a student records the usual class fee as due.</DialogDescription>
+          <DialogDescription>Everyone here sees this class&apos;s live sessions in their calendar and can join them. Students you add here join free: no class fee.</DialogDescription>
         </DialogHeader>
         <form onSubmit={add} className="flex flex-col gap-1.5">
           <label htmlFor={`enrol-${postId}`} className="text-sm font-medium">Add a student</label>
@@ -106,8 +106,8 @@ export function StudentsButton({ postId, size = "sm", variant = "ghost" }: { pos
                 <div className="flex items-center justify-between gap-2">
                   <span className="truncate">{s.name}</span>
                   <span className="flex items-center gap-1">
-                    <Badge tone={s.proofUrl ? "blue" : TONE[s.status] ?? "gray"}>{s.proofUrl ? "Screenshot sent" : s.status === "PAID" && s.paidVia === "TEACHER" ? "Paid to you" : LABEL[s.status] ?? s.status}</Badge>
-                    {s.status === "DUE" && (
+                    <Badge tone={s.proofUrl ? "blue" : TONE[s.status] ?? "gray"}>{s.proofUrl ? "Screenshot sent" : s.status === "PAID" && s.paidVia === "TEACHER" ? "Paid to you" : s.addedFree ? "Added free" : LABEL[s.status] ?? s.status}</Badge>
+                    {(s.status === "DUE" || s.addedFree) && (
                       <Button variant="ghost" size="icon" className="size-7" aria-label={`Remove ${s.name}`} loading={busy === s.id} onClick={() => void remove(s.id, s.name)}>
                         <Trash2 className="size-3.5" />
                       </Button>

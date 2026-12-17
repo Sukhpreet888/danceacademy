@@ -47,7 +47,7 @@ export default async function LearnHome() {
             <THead><TR><TH>Class</TH><TH>Teacher</TH><TH>Joined</TH><TH className="text-right">Fee</TH><TH>Status</TH></TR></THead>
             <TBody>{joined.map((j) => (
               <TR key={j.id}><TD><Link href={`/classes/${j.postId}`} className="font-medium hover:underline">{j.post.title}</Link>{j.post.schedule && <div className="text-xs text-muted-foreground">{j.post.schedule}</div>}</TD>
-                <TD>{j.post.teacher.displayName}</TD><TD>{fmtDate(j.createdAt)}</TD><TD className="text-right">{formatMoney(j.price)}</TD><TD><div className="flex flex-wrap items-center gap-2"><StatusBadge status={j.status} />{(() => {
+                <TD>{j.post.teacher.displayName}</TD><TD>{fmtDate(j.createdAt)}</TD><TD className="text-right">{j.status === "WAIVED" ? "Free" : formatMoney(j.price)}</TD><TD><div className="flex flex-wrap items-center gap-2"><StatusBadge status={j.status} />{(() => {
                   const t = qrs.get(j.teacherId);
                   if (j.status !== "DUE") return null;
                   if (!t?.paymentQrUrl) return <span className="text-[11px] text-muted-foreground">Pay as agreed</span>;

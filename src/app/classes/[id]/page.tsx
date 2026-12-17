@@ -70,6 +70,7 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
                   </div>
                 ) : <p className="text-xs text-muted-foreground">{formatMoney(joined.price)} due — pay your teacher as agreed.</p>)}
                 {live && joined.status === "PAID" && <p className="text-xs text-emerald-700 dark:text-emerald-300">Fee paid ✓</p>}
+                {live && joined.status === "WAIVED" && <p className="text-xs text-emerald-700 dark:text-emerald-300">No fee for you ✓</p>}
                 <AskButton postId={post.id} signedIn={!!auth} chatHref={chat ? `/learn/chats/${chat.id}` : null} />
               </div>
             )}

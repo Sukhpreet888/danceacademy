@@ -480,6 +480,7 @@ export async function classRoster(actor: Actor, postId: string) {
       students: rows.map((r) => ({
         id: r.id, name: names.get(r.studentUserId) ?? "Student", status: r.status, joinedAt: r.createdAt.toISOString(), price: r.price, paidVia: r.paidVia,
         proofUrl: r.status === "DUE" && r.proofSubmittedAt ? r.proofUrl : null,
+        addedFree: addedFreeBy(r, t.userId),
       })),
       /** Every student on the platform not yet in this class, for the "add" dropdown (the teacher's own students first). */
       candidates: everyone.filter((u) => !inClass.has(u.id))
@@ -520,7 +521,8 @@ const enrolSchema = z.union([
 ]);
 
 /** Teacher adds a student — one of their own students (from the dropdown) or any account by email.
- *  The usual class fee is recorded as due, like a self-join. */
+ *  Students a teacher adds join free: the enrolment is recorded as WAIVED (no fee, no platform share),
+ *  marked by the teacher so the teacher can still remove them. Self-joins still pay the usual fee. */
 export async function enrollStudent(actor: Actor, postId: string, raw: unknown) {
   const t = await requireTeacher(actor);
   const input = enrolSchema.parse(raw);
@@ -540,15 +542,16 @@ export async function enrollStudent(actor: Actor, postId: string, raw: unknown) 
     const existing = await tx.postEnrollment.findUnique({ where: { postId_studentUserId: { postId, studentUserId: student.id } } });
     if (existing && existing.status !== "REFUNDED") throw badRequest(`${student.name} is already in this class.`, { email: "Already in this class" });
     const platformShare = Math.round((post.price * MARKET.platformShare) / MARKET.classPrice);
+    const free = { status: "WAIVED" as const, paidAt: null, paidVia: null, markedById: t.userId, proofUrl: null, proofRef: null, proofSubmittedAt: null };
     const e = existing
-      ? await tx.postEnrollment.update({ where: { id: existing.id }, data: { status: "DUE", paidAt: null, markedById: null } })
+      ? await tx.postEnrollment.update({ where: { id: existing.id }, data: free })
       : await tx.postEnrollment.create({
-        data: { postId, teacherId: post.teacherId, teacherUserId: post.teacherUserId, studentUserId: student.id, price: post.price, platformShare, teacherShare: post.price - platformShare, status: "DUE" },
+        data: { postId, teacherId: post.teacherId, teacherUserId: post.teacherUserId, studentUserId: student.id, price: post.price, platformShare, teacherShare: post.price - platformShare, ...free },
       });
-    await audit(tx, actor, { action: "post.enrol", entityType: "post_enrollment", entityId: e.id, summary: `${t.displayName} added ${student.name} to "${post.title}" — ${formatMoney(post.price)} due` });
+    await audit(tx, actor, { action: "post.enrol", entityType: "post_enrollment", entityId: e.id, summary: `${t.displayName} added ${student.name} to "${post.title}" — free (no class fee)` });
     await notify(tx, {
       templateKey: "message", channels: ["IN_APP"], dedupeKey: `enrolled:${e.id}:${Date.now()}`,
-      vars: { title: `You've been added to "${post.title}"`, message: `${t.displayName} added you to this class. Its live sessions are in your calendar. Class fee: ${formatMoney(post.price)}.` },
+      vars: { title: `You've been added to "${post.title}"`, message: `${t.displayName} added you to this class. Its live sessions are in your calendar. There's no class fee for you.` },
       recipients: [{ type: "USER", key: student.id, name: student.name, userId: student.id }],
       related: { type: "market_post", id: post.id },
     });
@@ -556,16 +559,21 @@ export async function enrollStudent(actor: Actor, postId: string, raw: unknown) 
   });
 }
 
-/** Teacher removes a student who hasn't paid yet (paid fees need a refund through the platform). */
+/** Teacher removes a student who hasn't paid yet, or one they added free (paid fees need a refund through the platform). */
 export async function removeStudent(actor: Actor, enrollmentId: string) {
   const t = await requireTeacher(actor);
   return asPlatform(async (tx) => {
     const e = await tx.postEnrollment.findFirst({ where: { id: enrollmentId, teacherId: t.id } });
     if (!e) throw notFound("Student");
-    if (e.status !== "DUE") throw badRequest("This student has already paid (or was waived). Ask the platform admin to refund them instead.");
+    if (e.status !== "DUE" && !addedFreeBy(e, t.userId)) throw badRequest("This student has already paid (or was waived). Ask the platform admin to refund them instead.");
     await tx.postEnrollment.delete({ where: { id: e.id } });
     await audit(tx, actor, { action: "post.unenrol", entityType: "post_enrollment", entityId: e.id, summary: `${t.displayName} removed a student from a class` });
   });
+}
+
+/** A free enrolment the teacher created themselves (WAIVED and last marked by that teacher, not the Super Admin). */
+function addedFreeBy(e: { status: string; markedById: string | null }, teacherUserId: string) {
+  return e.status === "WAIVED" && e.markedById === teacherUserId;
 }
 
 // ───────────────────────── Super Admin ledger ─────────────────────────

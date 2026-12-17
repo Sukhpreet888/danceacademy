@@ -17,7 +17,6 @@ Nothing is partly built. Everything below is either a known issue or an item **o
 ## Offered features (not approved)
 | ID | Feature | Effort |
 |---|---|---|
-| D1 | Free enrolment for teacher-added students | S |
 | D2 | Only PAID students can join live sessions | XS |
 | D3 | Reword "AI chats" marketing text | XS |
 | D4 | Embedded video (JaaS / Daily.co, needs a key) | M |
@@ -28,7 +27,7 @@ Nothing is partly built. Everything below is either a known issue or an item **o
 
 ## Proposed roadmap (not approved)
 - **P0 (security):** P0-1 change Super Admin password (K3; README already cleaned 17 Dec) · P0-2 decide on the 13 demo accounts in production (needs explicit approval before deleting) · P0-3 delete unused secrets (D8).
-- **P1 (money loop):** P1-1 get teachers to add a QR; optional admin list of "teachers without QR" · P1-2 email (D6) · P1-3 decide D1/D2.
+- **P1 (money loop):** P1-1 get teachers to add a QR; optional admin list of "teachers without QR" · P1-2 email (D6) · P1-3 decide D2 (D1 done 17 Dec).
 - **P2 (polish):** custom domain (D5) · AI text (D3) or enable AI (D7) .
 - **P3 (tech debt):** separate preview DB · remove unused deps (exceljs, pdf-lib, recharts) and dead bootstrap route · ESLint config · embedded video (D4) · FKs for `*UserId` columns · internal rename only if wanted (high risk).
 

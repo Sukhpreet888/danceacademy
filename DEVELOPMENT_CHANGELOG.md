@@ -2,6 +2,13 @@
 
 Newest first. Record every significant change: date, what changed, why (the user's request), what was verified locally and live. The detailed history before 2026-12-17 (25 commits, 28 Nov – 10 Dec 2026) is in `docs/handover-2026-12-16/03_CLAUDE_HISTORY/DEVELOPMENT_CHANGELOG.md` and `04_GITHUB/COMMIT_HISTORY.md`.
 
+## 2026-12-17 — D1: students a teacher adds join free
+- **Change:** when a teacher adds a student (dropdown or email), the enrolment is recorded as WAIVED (no ₹100 fee, so no ₹30/₹70 split), marked by the teacher. The teacher can remove students they added free; students the Super Admin waived or who paid still can't be removed by the teacher. Students who join by themselves still owe ₹100. The student's notification says there's no fee; the class page shows "No fee for you ✓"; "My classes" shows "Free"; the roster badge says "Added free". The teacher QR is still required to add students (unchanged rule). No database change (uses the existing WAIVED status and `markedById`).
+- **Files:** `src/server/marketplace/service.ts` (`enrollStudent`, `removeStudent`, `classRoster`), `src/components/market/students.tsx`, `src/app/classes/[id]/page.tsx`, `src/app/learn/page.tsx`, `scripts/e2e-marketplace.ts`.
+- **Why:** user asked for D1 ("Do D1 free adds").
+- **Verified locally:** `test:market` 27/27 (roster step extended: free status, no pending fee or platform share, teacher can remove free adds, can't remove paid or admin-waived, self-join still DUE); typecheck and build pass; checked the Students window in a local browser.
+- **Existing data:** the one production enrolment keeps its current status; only new teacher adds are free.
+
 ## 2026-12-17 — README cleanup
 - **Change:** removed the demo passwords from `README.md` (emails kept; the seed still prints the password locally), corrected the test count (20 → 27), listed `STORAGE_PROVIDER=database`, dropped the outdated "login emails" note (feature removed 02 Dec) and the old "Bright Academy" example. No app code changed.
 - **Why:** user asked to push the docs and clean up the README (roadmap P0-1 / K3, K8).

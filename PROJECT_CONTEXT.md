@@ -23,7 +23,7 @@ Last reviewed: 2026-12-17 (takeover by a new Claude account). Detailed reference
 | Payouts | Recorded manually by the Super Admin. |
 
 ## Features (all live)
-Accounts & custom auth · teacher posts with FAQs and timetable · post chats with quick-question buttons (optional Claude AI) · enrolment with QR fee proof · teacher roster (dropdown of all students, masked emails) · calendar with Jitsi rooms and weekly timetables · student requirements with teacher replies · subscriptions via platform QR with admin approval · affiliate programme · Super Admin console · teacher earnings/balance · in-app notifications (email/SMS/WhatsApp adapters set to `log`) · Nexora branding · daily cron tick · private payment-proof uploads.
+Accounts & custom auth · teacher posts with FAQs and timetable · post chats with quick-question buttons (optional Claude AI) · enrolment with QR fee proof · teacher roster (dropdown of all students, masked emails; teacher-added students join free) · calendar with Jitsi rooms and weekly timetables · student requirements with teacher replies · subscriptions via platform QR with admin approval · affiliate programme · Super Admin console · teacher earnings/balance · in-app notifications (email/SMS/WhatsApp adapters set to `log`) · Nexora branding · daily cron tick · private payment-proof uploads.
 
 ## Tech stack
 Next.js 15 (App Router, Server Actions) · React 19 · TypeScript 5.9 · Tailwind 3 + Radix · Prisma 6 · Supabase Postgres 17 with RLS · zod · bcryptjs · Anthropic SDK (optional) · Jitsi Meet.

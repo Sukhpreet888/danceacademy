@@ -14,7 +14,7 @@
 7. **UPI QR + screenshot + manual approval, no gateway** (User, 10 Dec). Platform QR is the owner's own.
 8. **Class fees go to the teacher's QR; platform ₹30 netted from the teacher balance** (Claude, 10 Dec).
 9. **Teacher QR mandatory, replaceable but not removable** (User, 10 Dec); demo teachers use a placeholder QR (Claude).
-10. **Teacher-added students pay the normal ₹100** (Claude, 03 Dec; free option offered, unanswered).
+10. ~~Teacher-added students pay the normal ₹100~~ (Claude, 03 Dec). **Replaced 17 Dec: teacher-added students join free** (see 24).
 11. **Unpaid students can still join live sessions** (Claude, 03 Dec; restriction offered, unanswered).
 
 ## Features / UX
@@ -39,3 +39,4 @@
 ## 2026-12-17 (takeover)
 22. **No deploy without explicit approval** (User, takeover instructions). Even doc-only commits to `main` trigger a production deploy, so they wait for approval too.
 23. **Project memory lives in the repo root** (`CLAUDE.md`, `PROJECT_CONTEXT.md`, `DEVELOPMENT_CHANGELOG.md`, `PENDING_WORK.md`, `DECISIONS.md`); the original handover package is preserved unchanged in `docs/handover-2026-12-16/` (User, takeover instructions).
+24. **D1: students a teacher adds join free** (User, 17 Dec). Recorded as WAIVED and marked by the teacher, so the platform gets no ₹30 on them; the teacher can remove them. Self-joins still pay ₹100. The teacher still needs a QR to add students (kept from decision 9).

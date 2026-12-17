@@ -267,7 +267,9 @@ async function main() {
     await rejects(M.enrollStudent(t, p.id, { email: s2email }), /already in this class/, "no duplicates");
     eq((await SE.calendarFor(actor(s2), "STUDENT", ...range)).filter((x) => x.postId === p.id).length, future.length, "added student sees every session");
     const roster = await M.classRoster(t, p.id);
-    eq(roster.students.length, 1); eq(roster.students[0]!.status, "DUE", "usual fee recorded as due");
+    eq(roster.students.length, 1); eq(roster.students[0]!.status, "WAIVED", "teacher-added students join free");
+    ok(roster.students[0]!.addedFree, "marked as added free by the teacher");
+    const balBefore = await asPlatform((tx) => M.teacherBalance(tx, teacher.teacher.id));
     await rejects(M.classRoster(actor(s2), p.id), /Teacher account required/, "students can't see the roster");
     const cands = roster.candidates.map((c) => c.userId);
     ok(cands.includes(s1.id) && !cands.includes(s2.id), "dropdown: students not already in the class");
@@ -281,6 +283,8 @@ async function main() {
     await rejects(M.enrollStudent(t, p.id, { userId: teacher.user.id }), /not found/, "can't add a teacher");
     eq((await M.enrollStudent(t, p.id, { userId: s1.id })).name, "Sam Student", "added from the dropdown");
     eq((await M.classRoster(t, p.id)).candidates.some((c) => c.userId === s1.id), false, "no longer offered once added");
+    const bal = await asPlatform((tx) => M.teacherBalance(tx, teacher.teacher.id));
+    eq(bal.pending, balBefore.pending, "free adds create no pending fee"); eq(bal.platformFeeOwed, balBefore.platformFeeOwed, "and no platform share");
     await M.removeStudent(t, (await M.classRoster(t, p.id)).students.find((x) => x.name === "Sam Student")!.id);
 
     const other = await M.registerTeacher({ name: "Other Teacher", email: `other-${k}@realschool.test`, password: "Password1" }, { ip: ip() });
@@ -291,8 +295,16 @@ async function main() {
     eq((await SE.calendarFor(actor(s2), "STUDENT", ...range)).filter((x) => x.postId === p.id).length, 0, "removed student loses the sessions");
     const again = await M.enrollStudent(t, p.id, { email: s2email });
     const e = (await M.classRoster(t, p.id)).students[0]!;
+    eq(e.status, "WAIVED", "re-added free");
+    await M.setEnrollmentStatus(actor(admin, true), e.id, "PAID");
+    await rejects(M.removeStudent(t, e.id), /already paid/, "paid students can't be removed by the teacher");
     await M.setEnrollmentStatus(actor(admin, true), e.id, "WAIVED");
-    await rejects(M.removeStudent(t, e.id), /already paid/, "paid or waived students can't be removed by the teacher");
+    await rejects(M.removeStudent(t, e.id), /already paid/, "nor students the Super Admin waived");
+    // A student who joins by themselves still owes the usual fee.
+    const selfJoin = (await M.registerLearner({ name: "Sid Self", email: `sid-${k}@realschool.test`, password: "Password1" }, { ip: ip() })).user;
+    const sj = (await M.joinPost(actor(selfJoin), p.id)).enrollment;
+    eq(sj.status, "DUE", "self-join still owes the fee");
+    await M.removeStudent(t, sj.id);
     ok(!!again.name, "re-added");
     await M.setPostStatus(t, p.id, "ARCHIVED");
   });
