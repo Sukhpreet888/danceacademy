@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ActionButton } from "@/components/app/form";
 import { useAction } from "@/components/app/use-action";
@@ -17,54 +17,98 @@ function Chip({ on, onClick, children, disabled }: { on: boolean; onClick: () =>
   );
 }
 
-function StepTitle({ n, children }: { n: number; children: React.ReactNode }) {
-  return (
-    <div className="mb-2 flex items-center gap-2 text-sm font-medium">
-      <span className="flex size-6 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">{n}</span>
-      {children}
-    </div>
-  );
-}
-
 type Pref = { subject: string; board: string; grade: number | null; weekday: number; startHour: number };
 
-/** Subject → class → board → day and time. Each subject has its own 3 demos. */
+const STEPS = ["subject", "grade", "board", "weekday", "startHour"] as const;
+type StepKey = (typeof STEPS)[number];
+const STEP_TITLE: Record<StepKey, string> = {
+  subject: "Which subject do you want to learn?",
+  grade: "Which class are you in?",
+  board: "Which board is your school?",
+  weekday: "Which day suits you every week?",
+  startHour: "What time on that day? (IST)",
+};
+
+/**
+ * One question per screen: subject → class → board → day → time → check and confirm.
+ * Tapping a choice moves on; Back goes to the previous screen. Each subject has its own 3 demos.
+ */
 export function PreferencePicker({ subjects, initial, onDone }: { subjects: string[]; initial: Pref | null; onDone?: () => void }) {
   const [v, setV] = useState<Partial<Pref>>(initial ? { ...initial, grade: initial.grade ?? undefined } : {});
   const editing = !!initial;
+  // New students start at the first question; a student who only lacks a class starts there.
+  const [step, setStep] = useState<number>(initial && initial.grade === null ? 1 : 0);
+  const top = useRef<HTMLDivElement>(null);
   const { exec, pending, error } = useAction(setStudentPreferenceAction, { onSuccess: () => onDone?.() });
   const ready = v.subject && v.grade && v.board && v.weekday !== undefined && v.startHour !== undefined;
-  const switching = editing && v.subject !== initial.subject;
+  const switching = editing && !!v.subject && v.subject !== initial.subject;
+  const review = step === STEPS.length;
+
+  const go = (n: number) => {
+    setStep(n);
+    requestAnimationFrame(() => { const el = top.current; if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ behavior: "smooth", block: "start" }); });
+  };
+  const pick = <K extends StepKey>(key: K, value: Pref[K]) => { setV((cur) => ({ ...cur, [key]: value })); go(step + 1); };
+  const has = (key: StepKey) => v[key] !== undefined && v[key] !== null && v[key] !== "";
+
+  const options: Record<StepKey, React.ReactNode> = {
+    subject: <div className="flex flex-wrap gap-2">{subjects.map((x) => <Chip key={x} on={v.subject === x} onClick={() => pick("subject", x)}>{x}</Chip>)}</div>,
+    grade: <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">{GRADES.map((g) => <Chip key={g} on={v.grade === g} onClick={() => pick("grade", g)}>{gradeLabel(g)}</Chip>)}</div>,
+    board: <div className="flex flex-wrap gap-2">{BOARDS.map((x) => <Chip key={x} on={v.board === x} onClick={() => pick("board", x)}>{x}</Chip>)}</div>,
+    weekday: <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{WEEKDAYS.map((d) => <Chip key={d} on={v.weekday === d} onClick={() => pick("weekday", d)}>{WEEKDAY_LONG[d]}</Chip>)}</div>,
+    startHour: <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">{SLOT_HOURS.map((h) => <Chip key={h} on={v.startHour === h} onClick={() => pick("startHour", h)}>{slotLabel(h)}</Chip>)}</div>,
+  };
+  const summary: { key: StepKey; label: string; value: string }[] = [
+    { key: "subject", label: "Subject", value: v.subject ?? "" },
+    { key: "grade", label: "Class", value: v.grade ? gradeLabel(v.grade) : "" },
+    { key: "board", label: "Board", value: v.board ?? "" },
+    { key: "weekday", label: "Day", value: v.weekday !== undefined ? WEEKDAY_LONG[v.weekday] : "" },
+    { key: "startHour", label: "Time (IST)", value: v.startHour !== undefined ? slotLabel(v.startHour) : "" },
+  ];
+
   return (
-    <div className="flex flex-col gap-5">
+    <div ref={top} className="flex flex-col gap-5 scroll-mt-20" data-testid="pref-wizard" data-step={review ? "review" : STEPS[step]}>
       <div>
-        <StepTitle n={1}>Subject</StepTitle>
-        <div className="flex flex-wrap gap-2">{subjects.map((s) => <Chip key={s} on={v.subject === s} onClick={() => setV({ ...v, subject: s })}>{s}</Chip>)}</div>
-        <p className="mt-2 text-xs text-muted-foreground">
-          {switching
-            ? `You'll switch from ${initial.subject} to ${v.subject}. ${v.subject} has its own 3 free demo classes; your ${initial.subject} demos stay counted if you switch back.`
-            : "You learn one subject at a time, with 3 free demo classes for each subject. You can change the subject until you choose your teacher."}
-        </p>
-      </div>
-      <div>
-        <StepTitle n={2}>Your class</StepTitle>
-        <div className="flex flex-wrap gap-2">{GRADES.map((g) => <Chip key={g} on={v.grade === g} onClick={() => setV({ ...v, grade: g })}>{gradeLabel(g)}</Chip>)}</div>
-      </div>
-      <div>
-        <StepTitle n={3}>Board</StepTitle>
-        <div className="flex flex-wrap gap-2">{BOARDS.map((b) => <Chip key={b} on={v.board === b} onClick={() => setV({ ...v, board: b })}>{b}</Chip>)}</div>
-      </div>
-      <div>
-        <StepTitle n={4}>Day and time (IST)</StepTitle>
-        <div className="flex flex-wrap gap-2">{WEEKDAYS.map((d) => <Chip key={d} on={v.weekday === d} onClick={() => setV({ ...v, weekday: d })}>{WEEKDAY_LONG[d]}</Chip>)}</div>
-        <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
-          {SLOT_HOURS.map((h) => <Chip key={h} on={v.startHour === h} onClick={() => setV({ ...v, startHour: h })}>{slotLabel(h)}</Chip>)}
+        <div className="mb-1.5 flex items-center justify-between text-xs text-muted-foreground">
+          <span>{review ? "Check and confirm" : `Step ${step + 1} of ${STEPS.length}`}</span>
+          {editing && onDone && <button type="button" className="hover:underline" onClick={onDone}>Cancel</button>}
         </div>
+        <div className="flex gap-1">{STEPS.map((k, n) => <span key={k} className={cn("h-1.5 flex-1 rounded-full", n < step || review ? "bg-primary" : n === step ? "bg-primary/50" : "bg-muted")} />)}</div>
       </div>
+
+      {!review ? (
+        <div>
+          <h3 className="mb-3 text-lg font-semibold">{STEP_TITLE[STEPS[step]]}</h3>
+          {options[STEPS[step]]}
+          {STEPS[step] === "subject" && (
+            <p className="mt-3 text-xs text-muted-foreground">
+              {switching
+                ? `You'll switch from ${initial.subject} to ${v.subject}. ${v.subject} has its own 3 free demo classes; your ${initial.subject} demos stay counted if you switch back.`
+                : "You learn one subject at a time, with 3 free demo classes for each subject. You can change the subject until you choose your teacher."}
+            </p>
+          )}
+        </div>
+      ) : (
+        <div>
+          <h3 className="mb-3 text-lg font-semibold">Is this right?</h3>
+          <dl className="divide-y rounded-lg border">
+            {summary.map((r) => (
+              <div key={r.key} className="flex items-center gap-3 px-3 py-2.5 text-sm">
+                <dt className="w-24 text-muted-foreground">{r.label}</dt>
+                <dd className="flex-1 font-medium">{r.value || "—"}</dd>
+                <button type="button" className="text-xs text-primary hover:underline" onClick={() => go(STEPS.indexOf(r.key))}>Change</button>
+              </div>
+            ))}
+          </dl>
+          {switching && <p className="mt-3 text-xs text-muted-foreground">{v.subject} has its own 3 free demo classes.</p>}
+        </div>
+      )}
+
       {error && <div className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">{error}</div>}
       <div className="flex gap-2">
-        <Button disabled={!ready} loading={pending} onClick={() => exec(v as Record<string, unknown>)}>{editing ? "Save changes" : "Show me teachers"}</Button>
-        {editing && onDone && <Button variant="ghost" onClick={onDone}>Cancel</Button>}
+        {step > 0 && <Button variant="outline" onClick={() => go(step - 1)}>Back</Button>}
+        {!review && has(STEPS[step]) && <Button variant="ghost" onClick={() => go(step + 1)}>Next</Button>}
+        {review && <Button disabled={!ready} loading={pending} onClick={() => exec(v as Record<string, unknown>)}>{editing ? "Save" : "Show me teachers"}</Button>}
       </div>
     </div>
   );
