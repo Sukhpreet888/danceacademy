@@ -9,7 +9,7 @@ import type { Actor } from "../context";
 import { currentSubscription, subscriptionActive } from "./service";
 import { subjectList } from "./tutoring";
 import { SESSION_RULES } from "./sessions";
-import { BOARDS, DEMOS, SLOT_HOURS, demoWhen, istSlot, nextSlotStart, slotName } from "@/lib/tutoring";
+import { BOARDS, DEMOS, SLOT_HOURS, STUDENT_JOIN_EARLY_MIN, demoWhen, istSlot, nextSlotStart, slotName } from "@/lib/tutoring";
 
 const ROOM_HOST = "https://meet.jit.si";
 export const demoRoomUrl = (d: { roomCode: string }) => `${ROOM_HOST}/NexoraTutors-demo-${d.roomCode}`;
@@ -237,7 +237,7 @@ export async function joinDemo(actor: Actor & { name?: string }, id: string, now
   if (!d) throw notFound("Demo");
   const role = d.teacherUserId === userId ? "TEACHER" : "STUDENT";
   if (d.status === "CANCELLED") return { ok: false as const, reason: "cancelled" as const, demo: d, role };
-  const opens = new Date(d.startsAt.getTime() - (role === "TEACHER" ? SESSION_RULES.teacherEarlyMin : SESSION_RULES.studentEarlyMin) * 60_000);
+  const opens = new Date(d.startsAt.getTime() - (role === "TEACHER" ? SESSION_RULES.teacherEarlyMin : STUDENT_JOIN_EARLY_MIN) * 60_000);
   const closes = new Date(d.startsAt.getTime() + (DEMOS.durationMin + SESSION_RULES.lateMin) * 60_000);
   if (now < opens) return { ok: false as const, reason: "early" as const, opens, demo: d, role };
   if (now > closes) return { ok: false as const, reason: "ended" as const, demo: d, role };

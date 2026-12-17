@@ -7,7 +7,7 @@ import { notify } from "../notify/enqueue";
 import { rateLimit } from "../rate-limit";
 import type { Actor } from "../context";
 import { MARKET } from "@/lib/marketplace";
-import { DEMOS, demoWhen, nextSlotStart, slotName } from "@/lib/tutoring";
+import { DEMOS, STUDENT_JOIN_EARLY_MIN, demoWhen, nextSlotStart, slotName } from "@/lib/tutoring";
 import { formatMoney } from "@/lib/utils";
 import { currentSubscription, requireTeacher, subscriptionActive } from "./service";
 import { demoDone } from "./demos";
@@ -215,7 +215,7 @@ export async function joinTutorClass(actor: Actor & { name?: string }, id: strin
   const role = c.teacherUserId === userId ? "TEACHER" : "STUDENT";
   if (c.classStatus === "CANCELLED") return { ok: false as const, reason: "cancelled" as const, cls: c, role };
   if (role === "STUDENT" && c.status === "DUE" && !c.proofSubmittedAt) return { ok: false as const, reason: "unpaid" as const, cls: c, role };
-  const opens = new Date(c.startsAt.getTime() - (role === "TEACHER" ? SESSION_RULES.teacherEarlyMin : SESSION_RULES.studentEarlyMin) * 60_000);
+  const opens = new Date(c.startsAt.getTime() - (role === "TEACHER" ? SESSION_RULES.teacherEarlyMin : STUDENT_JOIN_EARLY_MIN) * 60_000);
   const closes = new Date(c.startsAt.getTime() + (WEEKLY.durationMin + SESSION_RULES.lateMin) * 60_000);
   if (now < opens) return { ok: false as const, reason: "early" as const, opens, cls: c, role };
   if (now > closes) return { ok: false as const, reason: "ended" as const, cls: c, role };

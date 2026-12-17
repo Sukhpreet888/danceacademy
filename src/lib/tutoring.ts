@@ -55,6 +55,8 @@ export function formatPhone(p: string | null | undefined) {
 
 /** Demo classes: how many a student gets (for their one subject), how many teachers they're shown, and booking lead time. */
 export const DEMOS = { perStudent: 3, teachersShown: 5, minLeadHours: 2, durationMin: 60 } as const;
+/** Students can join a demo or weekly class from this many minutes before it starts (user, 17 Dec). */
+export const STUDENT_JOIN_EARLY_MIN = 5;
 
 const IST_OFFSET_MS = 330 * 60_000;
 /**

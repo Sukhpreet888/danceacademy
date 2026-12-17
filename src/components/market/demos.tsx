@@ -1,10 +1,10 @@
 "use client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ActionButton } from "@/components/app/form";
 import { useAction } from "@/components/app/use-action";
 import { bookDemoAction, cancelDemoAction, cancelTutorClassAction, chooseTeacherAction, setStudentPreferenceAction } from "@/server/actions/market";
-import { BOARDS, GRADES, SLOT_HOURS, WEEKDAYS, WEEKDAY_LONG, gradeLabel, slotLabel } from "@/lib/tutoring";
+import { BOARDS, GRADES, SLOT_HOURS, STUDENT_JOIN_EARLY_MIN, WEEKDAYS, WEEKDAY_LONG, gradeLabel, slotLabel } from "@/lib/tutoring";
 import { cn } from "@/lib/utils";
 
 function Chip({ on, onClick, children, disabled }: { on: boolean; onClick: () => void; children: React.ReactNode; disabled?: boolean }) {
@@ -135,4 +135,24 @@ export function ChooseTeacherButton({ teacherId, teacher, slot }: { teacherId: s
 
 export function CancelClassButton({ id }: { id: string }) {
   return <ActionButton variant="ghost" action={() => cancelTutorClassAction(id)} confirm="Cancel this class? The student is told and pays nothing for it.">Cancel</ActionButton>;
+}
+
+/** Join button for a student that only becomes active a few minutes before the class starts. */
+export function StudentJoinButton({ href, startsAt, variant = "default" }: { href: string; startsAt: string; variant?: "default" | "outline" }) {
+  const opens = new Date(startsAt).getTime() - STUDENT_JOIN_EARLY_MIN * 60_000;
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (now >= opens) return;
+    const t = setInterval(() => setNow(Date.now()), 10_000);
+    return () => clearInterval(t);
+  }, [now, opens]);
+  if (now < opens) {
+    return (
+      <span className="flex flex-col items-end">
+        <Button size="sm" variant={variant} disabled title={`Opens ${STUDENT_JOIN_EARLY_MIN} minutes before the class`}>Join</Button>
+        <span className="mt-0.5 text-[11px] text-muted-foreground">Opens {STUDENT_JOIN_EARLY_MIN} min before</span>
+      </span>
+    );
+  }
+  return <Button asChild size="sm" variant={variant}><a href={href} target="_blank" rel="noreferrer">Join</a></Button>;
 }

@@ -10,7 +10,7 @@ import { upiLink } from "@/server/marketplace/payments";
 import { PayFeeButton } from "@/components/market/payments";
 import { demoSummary, matchingTeachers } from "@/server/marketplace/demos";
 import { subjectList } from "@/server/marketplace/tutoring";
-import { BookDemoButton, CancelDemoButton, ChangePreference, ChooseTeacherButton, PreferencePicker } from "@/components/market/demos";
+import { BookDemoButton, CancelDemoButton, ChangePreference, ChooseTeacherButton, PreferencePicker, StudentJoinButton } from "@/components/market/demos";
 import { myTeacher } from "@/server/marketplace/my-teacher";
 import { DEMOS, demoWhen, gradeLabel, gradeRange, slotName } from "@/lib/tutoring";
 import { MARKET } from "@/lib/marketplace";
@@ -73,7 +73,7 @@ export default async function LearnHome() {
                         {paid ? <StatusBadge status={c.status} /> : c.proofSubmittedAt ? <Badge tone="blue">Paid · waiting for teacher</Badge> : <Badge tone="amber">{formatMoney(c.price)} to pay</Badge>}
                         {!paid && (to ? <PayFeeButton classId={c.id} to={to} amountLabel={formatMoney(c.price)} upiHref={upiLink(to, c.price, `${c.subject} class`)} classTitle={`the class on ${demoWhen(c.startsAt)}`} submitted={!!c.proofSubmittedAt} /> : <span className="text-[11px] text-muted-foreground">Pay your teacher as agreed</span>)}
                       </div></TD>
-                      <TD className="text-right">{(paid || c.proofSubmittedAt) && <Button asChild size="sm" variant="outline"><a href={`/meet/class/${c.id}`} target="_blank" rel="noreferrer">Join</a></Button>}</TD></TR>
+                      <TD className="text-right">{(paid || c.proofSubmittedAt) && <StudentJoinButton href={`/meet/class/${c.id}`} startsAt={c.startsAt.toISOString()} variant="outline" />}</TD></TR>
                   );
                 })}</TBody>
               </Table>
@@ -103,7 +103,7 @@ export default async function LearnHome() {
                 <TBody>{demos.upcoming.map((d) => (
                   <TR key={d.id}><TD><Link href={`/teachers/${d.teacher.slug}`} className="font-medium hover:underline">{d.teacher.displayName}</Link><div className="text-xs text-muted-foreground">{d.subject}{d.grade ? ` · Class ${d.grade}` : ""} · {d.board}</div></TD>
                     <TD>{demoWhen(d.startsAt)}</TD>
-                    <TD><div className="flex justify-end gap-2"><Button asChild size="sm"><a href={`/meet/demo/${d.id}`} target="_blank" rel="noreferrer">Join</a></Button><CancelDemoButton id={d.id} who="student" /></div></TD></TR>
+                    <TD><div className="flex items-start justify-end gap-2"><StudentJoinButton href={`/meet/demo/${d.id}`} startsAt={d.startsAt.toISOString()} /><CancelDemoButton id={d.id} who="student" /></div></TD></TR>
                 ))}</TBody>
               </Table>
             </Section>

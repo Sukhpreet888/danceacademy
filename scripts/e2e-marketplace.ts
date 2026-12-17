@@ -575,6 +575,8 @@ async function main() {
     ok(!j0.ok && j0.reason === "early", "student too early");
     const jt = await DM.joinDemo(actor(tA.user), b1.id, new Date(first.getTime() - 30 * 60_000));
     ok(jt.ok && jt.url.includes("NexoraTutors-demo-"), "teacher can open the room early");
+    ok(!(await DM.joinDemo(me, b1.id, new Date(first.getTime() - 10 * 60_000))).ok, "student: not 10 min before");
+    ok((await DM.joinDemo(me, b1.id, new Date(first.getTime() - 5 * 60_000))).ok, "student: from 5 min before");
     ok((await DM.joinDemo(me, b1.id, first)).ok, "student joins at the start");
     await rejects(DM.joinDemo(actor(stu2), b1.id, first), /not found/, "strangers can't join");
 
@@ -671,6 +673,8 @@ async function main() {
     await rejects(MT.submitClassProof(actor(pooja), c1.id, { proofUrl: await proofFor(pooja.id) }), /not found/, "only that student pays");
     await MT.submitClassProof(actor(nia), c1.id, { proofUrl: await proofFor(nia.id) });
     ok((await MT.joinTutorClass(actor(nia), c1.id, atStart)).ok, "can join once paid (screenshot sent)");
+    ok(!(await MT.joinTutorClass(actor(nia), c1.id, new Date(c1.startsAt.getTime() - 10 * 60_000))).ok, "weekly class: not 10 min before");
+    ok((await MT.joinTutorClass(actor(nia), c1.id, new Date(c1.startsAt.getTime() - 5 * 60_000))).ok, "weekly class: from 5 min before");
     let bal = await asPlatform((tx) => M.teacherBalance(tx, tA.teacher.id));
     eq(bal.pending, 2 * MT.WEEKLY.weeksAhead * 10000, "8 unpaid classes pending");
     await rejects(MT.confirmClassPayment(actor(tB.user), c1.id, true), /not found/, "other teachers can't confirm");

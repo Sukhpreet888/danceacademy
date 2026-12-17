@@ -11,7 +11,7 @@ import { CancelClassButton, CancelDemoButton } from "@/components/market/demos";
 import { teacherWeekly } from "@/server/marketplace/my-teacher";
 import { ConfirmFeeButtons } from "@/components/market/payments";
 import { slotName } from "@/lib/tutoring";
-import { Table, TBody, TR, TD } from "@/components/ui/table";
+import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { demoWhen } from "@/lib/tutoring";
@@ -65,24 +65,12 @@ export default async function TeacherHome() {
         <StatCard label="Available balance" value={formatMoney(balance.balance)} hint={`${formatMoney(balance.pending)} pending from unpaid fees`} icon={<Wallet />} tone="green" href="/t/earnings" />
         <StatCard label="Students joined" value={students} hint={`${posts} live class${posts === 1 ? "" : "es"}`} icon={<Users />} />
       </div>
-      {weekly.links.length > 0 && (
-        <Section title="Weekly classes" description={`Your students: ${weekly.links.map((l) => `${l.student.name} (${l.grade ? `Class ${l.grade}, ` : ""}${slotName(l.weekday, l.startHour)})`).join(", ")}. Each class is ${formatMoney(MARKET.classPrice)}, paid to your QR before the class.`} className="mt-6" flush>
-          {weekly.classes.length === 0 ? <p className="px-5 py-4 text-sm text-muted-foreground">No upcoming classes.</p> : (
-            <Table>
-              <TBody>{weekly.classes.map((c) => (
-                <TR key={c.id} data-testid="teacher-weekly-class"><TD><div className="font-medium">{c.studentName}</div><div className="text-xs text-muted-foreground">{c.subject}</div></TD><TD>{demoWhen(c.startsAt)}</TD>
-                  <TD>{c.status === "PAID" ? <Badge tone="green">Paid</Badge> : c.proofSubmittedAt ? <ConfirmFeeButtons weekly id={c.id} name={c.studentName} amountLabel={formatMoney(c.price)} proofUrl={c.proofUrl} /> : <div className="flex items-center justify-end gap-1.5"><Badge tone="amber">Not paid yet</Badge><ConfirmFeeButtons weekly id={c.id} name={c.studentName} amountLabel={formatMoney(c.price)} /></div>}</TD>
-                  <TD><div className="flex justify-end gap-2"><Button asChild size="sm" variant="outline"><a href={`/meet/class/${c.id}`} target="_blank" rel="noreferrer">Join</a></Button>{c.status === "DUE" && !c.proofSubmittedAt && <CancelClassButton id={c.id} />}</div></TD></TR>
-              ))}</TBody>
-            </Table>
-          )}
-        </Section>
-      )}
-      <Section title="Demo classes" description="Free 1-hour demos students booked in your time slots. Join from 1 hour before." className="mt-6" flush>
+      <Section title={`Demo classes booked with you${demos.upcoming.length ? ` (${demos.upcoming.length} coming up)` : ""}`} description="Students who booked a free 1-hour demo in your time slots. You can join from 1 hour before, or cancel before it starts (the student is told)." className="mt-6" flush>
         {demos.upcoming.length === 0 && demos.past.length === 0 ? (
           <p className="px-5 py-4 text-sm text-muted-foreground">No demos yet. Students who choose your subject, board and one of your time slots can book one.</p>
         ) : (
           <Table>
+            <THead><TR><TH>Student</TH><TH>When (IST)</TH><TH /></TR></THead>
             <TBody>
               {demos.upcoming.map((d) => (
                 <TR key={d.id}><TD><div className="font-medium">{d.student.name}</div><div className="text-xs text-muted-foreground">{d.subject}{d.grade ? ` · Class ${d.grade}` : ""} · {d.board}</div></TD><TD>{demoWhen(d.startsAt)}</TD>
@@ -96,6 +84,19 @@ export default async function TeacherHome() {
           </Table>
         )}
       </Section>
+      {weekly.links.length > 0 && (
+        <Section title="Weekly classes" description={`Your students: ${weekly.links.map((l) => `${l.student.name} (${l.grade ? `Class ${l.grade}, ` : ""}${slotName(l.weekday, l.startHour)})`).join(", ")}. Each class is ${formatMoney(MARKET.classPrice)}, paid to your QR before the class.`} className="mt-6" flush>
+          {weekly.classes.length === 0 ? <p className="px-5 py-4 text-sm text-muted-foreground">No upcoming classes.</p> : (
+            <Table>
+              <TBody>{weekly.classes.map((c) => (
+                <TR key={c.id} data-testid="teacher-weekly-class"><TD><div className="font-medium">{c.studentName}</div><div className="text-xs text-muted-foreground">{c.subject}</div></TD><TD>{demoWhen(c.startsAt)}</TD>
+                  <TD>{c.status === "PAID" ? <Badge tone="green">Paid</Badge> : c.proofSubmittedAt ? <ConfirmFeeButtons weekly id={c.id} name={c.studentName} amountLabel={formatMoney(c.price)} proofUrl={c.proofUrl} /> : <div className="flex items-center justify-end gap-1.5"><Badge tone="amber">Not paid yet</Badge><ConfirmFeeButtons weekly id={c.id} name={c.studentName} amountLabel={formatMoney(c.price)} /></div>}</TD>
+                  <TD><div className="flex justify-end gap-2"><Button asChild size="sm" variant="outline"><a href={`/meet/class/${c.id}`} target="_blank" rel="noreferrer">Join</a></Button>{c.status === "DUE" && !c.proofSubmittedAt && <CancelClassButton id={c.id} />}</div></TD></TR>
+              ))}</TBody>
+            </Table>
+          )}
+        </Section>
+      )}
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <Section title="How it works">
           <ul className="flex flex-col gap-3 text-sm">
