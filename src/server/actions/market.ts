@@ -65,7 +65,7 @@ export async function resendStudentCodeAction(email: string) {
 
 // Teacher
 export async function becomeTeacherAction() {
-  return run(async () => { const a = await actionAuth(); await M.becomeTeacher(a.actor, await refCode()); return { to: "/t/posts?new=1" }; }, "You can now post classes");
+  return run(async () => { const a = await actionAuth(); await M.becomeTeacher(a.actor, await refCode()); return { to: "/t/profile" }; }, "You're a teacher now — set up your profile");
 }
 export async function setBillingIntervalAction(interval: "MONTHLY" | "YEARLY") {
   return run(async () => { const a = await actionAuth(); return M.setBillingInterval(a.actor, interval); }, interval === "YEARLY" ? "Yearly plan selected" : "Monthly plan selected");

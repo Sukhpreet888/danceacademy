@@ -134,12 +134,11 @@ export async function publicTeacher(slug: string) {
     where: { slug, status: "ACTIVE" },
     include: {
       slots: { orderBy: [{ weekday: "asc" }, { startHour: "asc" }], select: { weekday: true, startHour: true } },
-      posts: { where: { status: "PUBLISHED" }, orderBy: { publishedAt: "desc" }, select: { id: true, title: true, subject: true, summary: true, price: true, schedule: true } },
     },
   }));
   if (!t) throw notFound("Teacher");
   return {
     displayName: t.displayName, headline: t.headline, bio: t.bio,
-    subjects: t.subjects, boards: t.boards, grades: t.grades, batchSize: t.batchSize, slots: t.slots, posts: t.posts,
+    subjects: t.subjects, boards: t.boards, grades: t.grades, batchSize: t.batchSize, slots: t.slots,
   };
 }

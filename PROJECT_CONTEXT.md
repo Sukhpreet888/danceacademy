@@ -9,7 +9,7 @@ Last reviewed: 2026-12-17 (takeover by a new Claude account). Detailed reference
 |---|---|---|
 | Visitor | — | `/`, `/classes`, `/pricing`, `/affiliates` |
 | Student | `/signup/student` | `/learn` (my classes, calendar) |
-| Teacher | `/signup/teacher` or "become a teacher" | `/t` (dashboard, My posts, calendar, earnings & billing, profile) |
+| Teacher | `/signup/teacher` or "become a teacher" | `/t` (dashboard, calendar, earnings & billing, profile) |
 | Affiliate | apply at `/affiliates`, Super Admin approves | `/affiliate` |
 | Super Admin | `users.isSuperAdmin` (`admin@batchwise.app`) | `/admin` (payment approvals, teachers, class fees, subscriptions, payouts, affiliates, audit, settings) |
 
@@ -18,12 +18,12 @@ Last reviewed: 2026-12-17 (takeover by a new Claude account). Detailed reference
 |---|---|
 | Teacher subscription | ₹200/month or ₹2,000/year, paid to the platform UPI QR; teacher uploads a screenshot; Super Admin approves → PAID. Renewal opens 7 days before period end. 7-day grace. |
 | Class fee | ₹100 per student per class, paid to the **teacher's** QR; student uploads proof; teacher confirms (`paidVia=TEACHER`). All ₹100 to the teacher since 17 Dec 2026 (before: ₹30 platform / ₹70 teacher, netted from the balance; old rows keep that). Also used for weekly classes with a chosen teacher. |
-| Teacher QR | Mandatory to publish a post, add students or be joined. Can be replaced, not removed. |
+| Teacher QR | Students pay their ₹100 weekly class fee to it. Can be replaced, not removed. |
 | Affiliates | 20% of every PAID subscription of referred teachers, no time limit, only while APPROVED, no self-referral. 60-day first-click referral cookie via `/r/<code>`. |
 | Payouts | Recorded manually by the Super Admin. |
 
 ## Features (all live)
-Accounts & custom auth (student sign-up with phone, parent's phone and an email code once Gmail is set up) · teacher profile with subjects, boards, batch size and weekly 1-hour slots, public at `/teachers/[slug]` · student adds one or more subjects (each a request with its own class 1–12, board and weekly time), pays ₹99 per subject to the platform QR (Super Admin approves), sees up to 5 matching teachers and books 3 demo classes for that subject, then chooses one teacher per subject for weekly ₹100 classes paid before each class · teacher posts with common questions and timetable · enrolment with QR fee proof · teacher roster (dropdown of all students, masked emails; teacher-added students join free) · calendar with Jitsi rooms and weekly timetables · subscriptions via platform QR with admin approval · affiliate programme · Super Admin console · teacher earnings/balance · in-app notifications (email/SMS/WhatsApp adapters set to `log`) · Nexora branding · daily cron tick · private payment-proof uploads.
+Accounts & custom auth (student sign-up with phone, parent's phone and an email code once Gmail is set up) · teacher profile with subjects, boards, batch size and weekly 1-hour slots, public at `/teachers/[slug]` · student adds one or more subjects (each a request with its own class 1–12, board and weekly time), pays ₹99 per subject to the platform QR (Super Admin approves), sees up to 5 matching teachers and books 3 demo classes for that subject, then chooses one teacher per subject for weekly ₹100 classes paid before each class · calendar of demos and weekly classes (join via the teacher's Zoom link or a Jitsi room) · (class posts, enrolment and the class marketplace removed 18 Dec; their data is kept) · subscriptions via platform QR with admin approval · affiliate programme · Super Admin console · teacher earnings/balance · in-app notifications (email/SMS/WhatsApp adapters set to `log`) · Nexora branding · daily cron tick · private payment-proof uploads.
 
 ## Tech stack
 Next.js 15 (App Router, Server Actions) · React 19 · TypeScript 5.9 · Tailwind 3 + Radix · Prisma 6 · Supabase Postgres 17 with RLS · zod · bcryptjs · Jitsi Meet.

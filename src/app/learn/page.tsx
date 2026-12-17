@@ -1,11 +1,9 @@
 import Link from "next/link";
-import { Plus, Store } from "lucide-react";
+import { Plus } from "lucide-react";
 import { getLearnerPage } from "@/server/marketplace/pages";
-import { EmptyState, PageHeader, Section, StatCard, StatusBadge } from "@/components/app/page";
-import { Button } from "@/components/ui/button";
+import { EmptyState, PageHeader, Section, StatusBadge } from "@/components/app/page";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
-import { fmtDate, formatMoney } from "@/lib/utils";
-import { asPlatform } from "@/server/db";
+import { formatMoney } from "@/lib/utils";
 import { platformPayTo, upiLink } from "@/server/marketplace/payments";
 import { PayDemoFeeButton, PayFeeButton } from "@/components/market/payments";
 import { demoFeePaid, demoSummary, matchingTeachers, studentRequests } from "@/server/marketplace/demos";
@@ -21,11 +19,7 @@ export const dynamic = "force-dynamic";
 
 export default async function LearnHome({ searchParams }: { searchParams: Promise<{ s?: string; new?: string }> }) {
   const sp = await searchParams;
-  const { auth, db } = await getLearnerPage();
-  const joined = await db((tx) => tx.postEnrollment.findMany({ where: { studentUserId: auth.user.id }, include: { post: { include: { teacher: { select: { displayName: true } } } } }, orderBy: { createdAt: "desc" } }));
-  // Teachers' payment QRs (public info shown on their class pages).
-  const qrs = new Map((await asPlatform((tx) => tx.teacherProfile.findMany({ where: { id: { in: [...new Set(joined.map((j) => j.teacherId))] } }, select: { id: true, displayName: true, paymentQrUrl: true, paymentUpi: true } }))).map((t) => [t.id, t]));
-  const due = joined.filter((j) => j.status === "DUE").reduce((a, j) => a + j.price, 0);
+  const { auth } = await getLearnerPage();
   // Each subject the child learns is its own request (tab): ₹99 for its 3 demos, its own teacher and weekly time.
   const [reqs, subjects, payTo] = await Promise.all([studentRequests(auth.user.id), subjectList(), platformPayTo()]);
   const adding = sp.new === "1" || reqs.length === 0;
@@ -40,7 +34,7 @@ export default async function LearnHome({ searchParams }: { searchParams: Promis
   const settled = !!mt?.link || demos?.left === 0; // after all 3 demos, class, board and time are fixed too
   return (
     <>
-      <PageHeader title={`Hi ${auth.user.name.split(" ")[0]} 👋`} description={pref ? `Your ${pref.subject} teachers, demo classes and classes.` : "Tell us what you want to learn and when, and we'll show you teachers."} actions={<Button asChild variant="outline"><Link href="/classes"><Store className="size-4" /> Browse classes</Link></Button>} />
+      <PageHeader title={`Hi ${auth.user.name.split(" ")[0]} 👋`} description={pref ? `Your ${pref.subject} teachers, demo classes and classes.` : "Tell us what you want to learn and when, and we'll show you teachers."} />
       {reqs.length > 0 && (
         <nav className="mb-4 flex flex-wrap items-center gap-2" aria-label="Your subjects" data-testid="subject-tabs">
           {reqs.map((r) => (
@@ -181,27 +175,6 @@ export default async function LearnHome({ searchParams }: { searchParams: Promis
           )}
         </>
       )}
-      <div className="mt-6 grid grid-cols-2 gap-3">
-        <StatCard label="Classes joined" value={joined.length} />
-        <StatCard label="Fees due" value={formatMoney(due)} tone={due ? "amber" : "green"} hint={due ? "Tap Pay next to a class to pay your teacher" : "All paid up"} />
-      </div>
-      <Section title="Classes joined" className="mt-6" flush>
-        {joined.length === 0 ? <EmptyState title="You haven't joined a class yet" /> : (
-          <Table>
-            <THead><TR><TH>Class</TH><TH>Teacher</TH><TH>Joined</TH><TH className="text-right">Fee</TH><TH>Status</TH></TR></THead>
-            <TBody>{joined.map((j) => (
-              <TR key={j.id}><TD><Link href={`/classes/${j.postId}`} className="font-medium hover:underline">{j.post.title}</Link>{j.post.schedule && <div className="text-xs text-muted-foreground">{j.post.schedule}</div>}</TD>
-                <TD>{j.post.teacher.displayName}</TD><TD>{fmtDate(j.createdAt)}</TD><TD className="text-right">{j.status === "WAIVED" ? "Free" : formatMoney(j.price)}</TD><TD><div className="flex flex-wrap items-center gap-2"><StatusBadge status={j.status} />{(() => {
-                  const t = qrs.get(j.teacherId);
-                  if (j.status !== "DUE") return null;
-                  if (!t?.paymentQrUrl) return <span className="text-[11px] text-muted-foreground">Pay as agreed</span>;
-                  const to = { qrUrl: t.paymentQrUrl, upiId: t.paymentUpi ?? "", payee: t.displayName };
-                  return <>{j.proofSubmittedAt && <span className="text-[11px] text-blue-700">Waiting for teacher</span>}<PayFeeButton enrollmentId={j.id} to={to} amountLabel={formatMoney(j.price)} upiHref={upiLink(to, j.price, j.post.title)} classTitle={j.post.title} submitted={!!j.proofSubmittedAt} /></>;
-                })()}</div></TD></TR>
-            ))}</TBody>
-          </Table>
-        )}
-      </Section>
     </>
   );
 }

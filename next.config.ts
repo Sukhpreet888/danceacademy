@@ -14,5 +14,14 @@ const config: NextConfig = {
     return [{ source: "/:path*", headers: securityHeaders }];
   },
   eslint: { ignoreDuringBuilds: true },
+  // Class posts and the class marketplace were removed (user, 18 Dec): old links go home.
+  async redirects() {
+    return [
+      { source: "/classes", destination: "/", permanent: false },
+      { source: "/classes/:id", destination: "/", permanent: false },
+      { source: "/t/posts", destination: "/t", permanent: false },
+      { source: "/meet/:id", destination: "/", permanent: false }, // one segment only: /meet/demo/… and /meet/class/… stay
+    ];
+  },
 };
 export default config;

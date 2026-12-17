@@ -19,7 +19,7 @@ export default async function TeachPage() {
         <li>Students pay you ₹100 per class. You keep all of it.</li>
       </ul>
       <BecomeTeacherButton />
-      <p className="mt-6 text-center text-sm text-muted-foreground"><Link href="/classes" className="text-primary hover:underline">Back to classes</Link></p>
+      <p className="mt-6 text-center text-sm text-muted-foreground"><Link href="/" className="text-primary hover:underline">Back to home</Link></p>
     </>
   );
 }

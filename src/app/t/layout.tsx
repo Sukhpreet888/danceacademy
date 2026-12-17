@@ -7,12 +7,10 @@ export default async function TeacherLayout({ children }: { children: React.Reac
   const sections: NavSection[] = [
     { items: [
       { href: "/t", label: "Dashboard", icon: "LayoutDashboard", exact: true },
-      { href: "/t/posts", label: "My posts", icon: "Megaphone" },
       { href: "/t/calendar", label: "Calendar", icon: "CalendarDays" },
       { href: "/t/earnings", label: "Earnings & billing", icon: "Wallet" },
       { href: "/t/profile", label: "Profile", icon: "UserRound" },
     ] },
-    { title: "Marketplace", items: [{ href: "/classes", label: "Browse classes", icon: "Store" }] },
   ];
   const [inbox, switcher] = await Promise.all([inboxFor(auth.user.id, "Asia/Kolkata"), switcherFor(auth.user.id, "teach", auth.user.isSuperAdmin)]);
   return (

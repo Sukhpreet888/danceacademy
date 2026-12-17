@@ -48,7 +48,7 @@ export default async function MarketplaceAdmin({ searchParams }: { searchParams:
 
   return (
     <>
-      <PageHeader title="Teacher marketplace" description="Teacher subscriptions (₹200/month or ₹2,000/year) and class fees (₹100 per student, all to the teacher; fees before 17 Dec had a ₹30 platform share). Teachers pay subscriptions to your UPI QR and upload a screenshot for you to approve; students can pay teachers' own QRs directly." />
+      <PageHeader title="Teacher marketplace" description="Teacher subscriptions (₹200/month or ₹2,000/year) and students' ₹99 demo payments are paid to your UPI QR; approve the screenshots in Payment approvals. Weekly classes (₹100) are paid to the teacher. Class fees below are from the old class posts (removed 18 Dec)." />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label="Platform revenue (collected)" value={formatMoney(subPaid + platformFromFees)} hint={`${formatMoney(subPaid)} subscriptions + ${formatMoney(platformFromFees)} class-fee share`} tone="green" />
         <StatCard label="Outstanding to platform" value={formatMoney(subDue + (fee("DUE")?._sum.platformShare ?? 0))} hint={`${formatMoney(subDue)} subscriptions + ${formatMoney(fee("DUE")?._sum.platformShare ?? 0)} fee share`} tone="amber" />

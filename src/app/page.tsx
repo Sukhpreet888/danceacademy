@@ -6,10 +6,10 @@ import { PlanCards } from "@/components/market/plan-cards";
 import { MARKET } from "@/lib/marketplace";
 
 const features = [
-  { icon: Megaphone, title: "Post a class in minutes", text: "Describe what you teach, when and where. Students find it on the classes page." },
-  { icon: CalendarDays, title: "Live online classes", text: "Set a weekly timetable and teach in a video room. Your students see every session in their calendar." },
+  { icon: Megaphone, title: "Get matched with students", text: "Set your subjects, classes, boards and weekly time slots. Students who pick them see you and book a demo." },
+  { icon: CalendarDays, title: "Live online classes", text: "Teach on your own Zoom link. Demos and weekly classes are in your calendar; press Start class." },
   { icon: Wallet, title: `Earn ₹${MARKET.classPrice / 100} per student`, text: `Students pay ₹${MARKET.classPrice / 100} per class, straight to you. You keep all of it.` },
-  { icon: GraduationCap, title: "For students: find the right tutor", text: "Browse classes by subject, read the details and common questions, then join with one click." },
+  { icon: GraduationCap, title: "For students: find the right tutor", text: `Pick a subject, your class, board and time, see up to 5 matching teachers and take 3 demo classes for ₹${MARKET.demoFee / 100}. Then choose your teacher.` },
   { icon: Handshake, title: "Affiliates earn 20%", text: `Refer teachers and earn ${MARKET.affiliateRateBps / 100}% of every subscription they buy, for as long as they teach.` },
 ];
 
@@ -21,11 +21,11 @@ export default function Home() {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/logo-512.png" alt="Nexora Tutors" width={96} height={96} className="mx-auto mb-5 size-24 rounded-3xl shadow-lg" />
         <div className="mx-auto mb-5 inline-flex items-center gap-2 rounded-full border bg-muted/50 px-3 py-1 text-xs font-medium text-muted-foreground">Nexora Tutors · Where Tutors Meet Learners.</div>
-        <h1 className="mx-auto max-w-3xl text-4xl font-semibold tracking-tight sm:text-6xl">Post your class. Teach online. Get paid.</h1>
-        <p className="mx-auto mt-5 max-w-2xl text-lg text-muted-foreground">Nexora Tutors gives every teacher a class page, live online classes and a simple way to earn from every student who joins.</p>
+        <h1 className="mx-auto max-w-3xl text-4xl font-semibold tracking-tight sm:text-6xl">Find your tutor. Learn online.</h1>
+        <p className="mx-auto mt-5 max-w-2xl text-lg text-muted-foreground">Students try 3 demo classes with matching teachers, then learn every week with the one they choose. Teachers get matched students, live online classes and ₹100 for every class.</p>
         <div className="mt-8 flex flex-wrap justify-center gap-3">
           <Button asChild size="lg"><Link href="/signup/teacher">Start teaching <ArrowRight /></Link></Button>
-          <Button asChild size="lg" variant="outline"><Link href="/classes">Find a class</Link></Button>
+          <Button asChild size="lg" variant="outline"><Link href="/signup/student">Find a tutor</Link></Button>
         </div>
       </section>
       <section className="mx-auto grid max-w-6xl gap-4 px-6 pb-20 sm:grid-cols-2 lg:grid-cols-3">

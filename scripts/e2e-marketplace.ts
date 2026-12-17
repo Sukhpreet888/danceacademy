@@ -10,6 +10,10 @@ import * as PAY from "../src/server/marketplace/payments";
 import * as TU from "../src/server/marketplace/tutoring";
 import * as SS from "../src/server/marketplace/student-signup";
 import { setAdapterForTests } from "../src/server/notify/adapters";
+
+// Old class-post sessions, as the given user is allowed to see them (RLS).
+const postSessions = (userId: string, postId: string, from: Date, to: Date) =>
+  withScope({ userId }, (tx) => tx.classSession.findMany({ where: { postId, startsAt: { gte: from, lt: to } }, orderBy: { startsAt: "asc" } }));
 import { normalizeIndianPhone, nextSlotStart } from "../src/lib/tutoring";
 import * as DM from "../src/server/marketplace/demos";
 import * as MT from "../src/server/marketplace/my-teacher";
@@ -162,12 +166,12 @@ async function main() {
     ok((await asPlatform((tx) => tx.notification.count({ where: { recipientUserId: s1.id } }))) > notesBefore, "joined student notified");
 
     const range = [new Date(Date.now() - 86_400_000), new Date(Date.now() + 30 * 86_400_000)] as const;
-    const mine = await SE.calendarFor(actor(s1), "STUDENT", ...range);
+    const mine = await postSessions(s1.id, postId, ...range);
     eq(mine.length, 3, "joined student sees all 3");
-    eq(mine[1]!.startsAt, new Date(Date.parse(inTwoHours) + 7 * 86_400_000).toISOString(), "one week apart");
-    eq(mine[0]!.meetingUrl, null, "room details aren't sent to the calendar");
-    eq((await SE.calendarFor(actor(s2), "STUDENT", ...range)).length, 0, "student who didn't join sees nothing (RLS)");
-    eq((await SE.calendarFor(t, "TEACHER", ...range)).length, 3, "teacher sees own sessions");
+    eq(mine[1]!.startsAt.toISOString(), new Date(Date.parse(inTwoHours) + 7 * 86_400_000).toISOString(), "one week apart");
+    eq((await SE.calendarFor(actor(s1), "STUDENT", ...range)).filter((x) => x.postId === postId).length, 0, "old class sessions no longer shown in the calendar");
+    eq((await postSessions(s2.id, postId, ...range)).length, 0, "student who didn't join sees nothing (RLS)");
+    eq((await postSessions(teacher.user.id, postId, ...range)).length, 3, "teacher sees own sessions");
     await rejects(SE.joinSession(actor(s2), mine[0]!.id), /not found/, "outsider can't join");
 
     const id = mine[0]!.id;
@@ -186,12 +190,11 @@ async function main() {
     await SE.cancelSession(t, id);
     const c = await SE.joinSession(actor(s1), id);
     ok(!c.ok && c.reason === "cancelled", "cancelled session can't be joined");
-    const up = await SE.upcomingFor(actor(s1), "STUDENT");
-    eq(up.length, 2, "upcoming skips the cancelled session");
+    eq((await postSessions(s1.id, postId, ...range)).filter((x) => x.status === "SCHEDULED").length, 2, "cancelled session marked as cancelled");
     await rejects(withScope({ userId: teacher.user.id }, (tx) => tx.classSession.update({ where: { id }, data: { status: "SCHEDULED" } })), /No record was found|Record to update not found|row-level security/, "direct writes blocked (RLS)");
 
     await asPlatform((tx) => tx.postEnrollment.update({ where: { id: enrollmentId }, data: { status: "REFUNDED" } }));
-    eq((await SE.calendarFor(actor(s1), "STUDENT", ...range)).length, 0, "refunded student loses access");
+    eq((await postSessions(s1.id, postId, ...range)).length, 0, "refunded student loses access");
     await asPlatform((tx) => tx.postEnrollment.update({ where: { id: enrollmentId }, data: { status: "DUE" } }));
   });
 
@@ -210,14 +213,14 @@ async function main() {
     eq((await SE.scheduleSessions(t, { postId: p.id, starts: future, durationMin: 45 })).count, future.length, "whole timetable scheduled");
 
     const range = [new Date(), new Date(Date.now() + 40 * 86_400_000)] as const;
-    eq((await SE.calendarFor(actor(s2), "STUDENT", ...range)).filter((x) => x.postId === p.id).length, 0, "not in the class yet");
+    eq((await postSessions(s2.id, p.id, ...range)).length, 0, "not in the class yet");
     await rejects(M.enrollStudent(actor(s1), p.id, { email: "x@example.com" }), /Teacher account required/, "students can't enrol others");
     await rejects(M.enrollStudent(t, p.id, { email: `nobody-${k}@example.com` }), /No Nexora Tutors account/, "unknown email");
     await rejects(M.enrollStudent(t, p.id, { email: teacher.user.email }), /own account/, "not yourself");
     const s2email = (await asPlatform((tx) => tx.user.findUniqueOrThrow({ where: { id: s2.id } }))).email;
     eq((await M.enrollStudent(t, p.id, { email: s2email.toUpperCase() })).name, "Nia Student", "added by email (any case)");
     await rejects(M.enrollStudent(t, p.id, { email: s2email }), /already in this class/, "no duplicates");
-    eq((await SE.calendarFor(actor(s2), "STUDENT", ...range)).filter((x) => x.postId === p.id).length, future.length, "added student sees every session");
+    eq((await postSessions(s2.id, p.id, ...range)).length, future.length, "added student sees every session");
     const roster = await M.classRoster(t, p.id);
     eq(roster.students.length, 1); eq(roster.students[0]!.status, "WAIVED", "teacher-added students join free");
     ok(roster.students[0]!.addedFree, "marked as added free by the teacher");
@@ -244,7 +247,7 @@ async function main() {
     await rejects(M.removeStudent(actor(other.user), roster.students[0]!.id), /not found/, "or remove");
 
     await M.removeStudent(t, roster.students[0]!.id);
-    eq((await SE.calendarFor(actor(s2), "STUDENT", ...range)).filter((x) => x.postId === p.id).length, 0, "removed student loses the sessions");
+    eq((await postSessions(s2.id, p.id, ...range)).length, 0, "removed student loses the sessions");
     const again = await M.enrollStudent(t, p.id, { email: s2email });
     const e = (await M.classRoster(t, p.id)).students[0]!;
     eq(e.status, "WAIVED", "re-added free");

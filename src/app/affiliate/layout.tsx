@@ -6,7 +6,6 @@ export default async function AffiliateLayout({ children }: { children: React.Re
   const auth = await requireAuth();
   const sections: NavSection[] = [
     { items: [{ href: "/affiliate", label: "Referrals & earnings", icon: "Handshake", exact: true }] },
-    { title: "Marketplace", items: [{ href: "/classes", label: "Browse classes", icon: "Store" }] },
   ];
   const [inbox, switcher] = await Promise.all([inboxFor(auth.user.id, "Asia/Kolkata"), switcherFor(auth.user.id, "affiliate", auth.user.isSuperAdmin)]);
   return (

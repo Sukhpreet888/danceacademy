@@ -137,23 +137,11 @@ export interface CalendarSession {
   earlyMin: number;
 }
 
-/** Sessions visible to the viewer (RLS-scoped): as teacher, their own; as student, classes they joined. */
+/** The viewer's calendar: their demo classes and weekly classes. (Class-post sessions are no longer shown: posts were removed on 18 Dec.) */
 export async function calendarFor(actor: Actor, as: "TEACHER" | "STUDENT", from: Date, to: Date): Promise<CalendarSession[]> {
   const userId = actor.userId;
   if (!userId) throw new AppError("Please sign in", "UNAUTHENTICATED");
-  const rows = await withScope({ userId }, (tx) => tx.classSession.findMany({
-    where: { startsAt: { gte: from, lt: to }, teacherUserId: as === "TEACHER" ? userId : { not: userId } },
-    include: { post: { select: { title: true, teacher: { select: { displayName: true, meetingUrl: true } } } } },
-    orderBy: { startsAt: "asc" }, take: 1000,
-  }));
-  const sessions: CalendarSession[] = rows.map((s) => ({
-    id: s.id, postId: s.postId, classTitle: s.post.title, teacherName: s.post.teacher.displayName,
-    startsAt: s.startsAt.toISOString(), durationMin: s.durationMin, status: s.status, notes: s.notes,
-    meetingUrl: as === "TEACHER" ? s.meetingUrl : null, external: !!(s.meetingUrl ?? s.post.teacher.meetingUrl),
-    kind: "session", joinHref: `/meet/${s.id}`,
-    earlyMin: as === "TEACHER" ? SESSION_RULES.teacherEarlyMin : SESSION_RULES.studentEarlyMin,
-  }));
-  const all = [...sessions, ...(await tutoringCalendar(userId, as, from, to))];
+  const all = await tutoringCalendar(userId, as, from, to);
   return all.sort((a, b) => a.startsAt.localeCompare(b.startsAt));
 }
 

@@ -7,7 +7,7 @@ const inter = Inter({ subsets: ["latin"], variable: "--font-sans", display: "swa
 
 export const metadata: Metadata = {
   title: { default: "Nexora Tutors — Where Tutors Meet Learners.", template: "%s · Nexora Tutors" },
-  description: "A marketplace where independent teachers post classes and teach live online, students join, and affiliates earn for referrals.",
+  description: "Students pick a subject, class, board and time, try 3 demo classes with matching tutors, then learn weekly online with the one they choose.",
 };
 export const viewport: Viewport = { themeColor: "#0d1323" };
 

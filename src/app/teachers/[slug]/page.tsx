@@ -27,7 +27,7 @@ export default async function TeacherPage({ params }: { params: Promise<{ slug: 
       <PublicHeader />
       <main className="mx-auto grid max-w-5xl gap-8 px-4 py-10 sm:px-6 lg:grid-cols-[1fr_300px]">
         <article>
-          <Link href="/classes" className="text-sm text-muted-foreground hover:text-foreground">← All classes</Link>
+          <Link href="/" className="text-sm text-muted-foreground hover:text-foreground">← Nexora Tutors</Link>
           <h1 className="mt-4 text-3xl font-semibold tracking-tight">{t.displayName}</h1>
           {t.headline && <p className="mt-2 text-lg text-muted-foreground">{t.headline}</p>}
           {t.bio && <div className="mt-6 whitespace-pre-wrap leading-relaxed">{t.bio}</div>}
@@ -44,21 +44,6 @@ export default async function TeacherPage({ params }: { params: Promise<{ slug: 
               </ul>
             )}
           </section>
-          {t.posts.length > 0 && (
-            <section className="mt-10">
-              <h2 className="text-lg font-semibold">Classes</h2>
-              <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                {t.posts.map((p) => (
-                  <Link key={p.id} href={`/classes/${p.id}`} className="rounded-xl border bg-card p-4 transition-shadow hover:shadow-md">
-                    {p.subject && <Badge>{p.subject}</Badge>}
-                    <div className="mt-2 font-medium">{p.title}</div>
-                    {p.summary && <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{p.summary}</p>}
-                    <div className="mt-2 text-sm font-medium">{formatMoney(p.price)}</div>
-                  </Link>
-                ))}
-              </div>
-            </section>
-          )}
         </article>
         <aside className="flex flex-col gap-4 lg:sticky lg:top-6 lg:self-start">
           <div className="rounded-xl border bg-card p-5">

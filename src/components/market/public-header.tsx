@@ -13,7 +13,6 @@ export async function PublicHeader() {
           Nexora Tutors
         </Link>
         <nav className="flex items-center gap-2">
-          <Link href="/classes" className="text-sm text-muted-foreground hover:text-foreground">Classes</Link>
           <Link href="/pricing" className="hidden text-sm text-muted-foreground hover:text-foreground sm:block">Pricing</Link>
           <Link href="/affiliates" className="hidden text-sm text-muted-foreground hover:text-foreground sm:block">Affiliates</Link>
           {auth ? <Button asChild size="sm"><Link href="/login">My account</Link></Button> : (
