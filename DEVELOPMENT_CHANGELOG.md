@@ -2,6 +2,10 @@
 
 Newest first. Record every significant change: date, what changed, why (the user's request), what was verified locally and live. The detailed history before 2026-12-17 (25 commits, 28 Nov – 10 Dec 2026) is in `docs/handover-2026-12-16/03_CLAUDE_HISTORY/DEVELOPMENT_CHANGELOG.md` and `04_GITHUB/COMMIT_HISTORY.md`.
 
+## 2026-12-18 — Same-day demos, even after the class has started
+- **Change (user: "if i am booking a demo for same day and the class time has already started then just for one time demo check allow me to enter that class"):** a demo can now be booked for today's slot with no notice, and even up to 50 minutes after it started; Join works straight away (the join window already runs until the end of the hour). Before, a demo needed 2 hours' notice, otherwise it went to next week. Weekly classes unchanged.
+- **Verified locally:** `test:market` 24/24 (new checks: today's 5 pm slot bookable at 3:30 pm; a 3 pm class that started 30 min ago is bookable; a 2 pm class nearly over goes to next week; a student booking 20 min after the start gets today's class and can join at once); typecheck and build pass.
+
 ## 2026-12-18 — Posts and class marketplace removed
 - **Change (user: "remove the posts and marketplace"; plan approved "Yes, remove as planned"):** removed "Browse classes" / "Find classes" (`/classes` and class pages), the teacher's "My posts" page and "New class" button, the posts list on the public teacher page, and the "Classes joined" / class-fee figures on the student home and teacher dashboard. Old links redirect: `/classes…` → home, `/t/posts` → teacher dashboard, old class rooms `/meet/<id>` → home (demo and weekly-class join pages unchanged). Calendars now show only demo classes and weekly classes. Home page reworded ("Find your tutor. Learn online." → "Find a tutor" goes to student sign-up). "Become a teacher" now goes to the teacher Profile.
 - **Kept:** teacher subscriptions, demos, weekly classes, affiliates, Super Admin console (its "Class fees" tab still lists the old records). The 1 existing post and its 1 unpaid ₹100 fee stay in the database, hidden; nothing deleted. **No database change.**

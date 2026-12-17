@@ -499,7 +499,9 @@ async function main() {
     // Weekly IST slot maths (Thu 17 Dec 2026, 3:30 pm IST).
     const thu = new Date("2026-12-17T10:00:00Z");
     eq(nextSlotStart(4, 18, thu).toISOString(), "2026-12-17T12:30:00.000Z", "today 6 pm IST");
-    eq(nextSlotStart(4, 17, thu).toISOString(), "2026-12-24T11:30:00.000Z", "too soon today → next week");
+    eq(nextSlotStart(4, 17, thu).toISOString(), "2026-12-17T11:30:00.000Z", "today 5 pm IST (no minimum notice)");
+    eq(nextSlotStart(4, 15, thu).toISOString(), "2026-12-17T09:30:00.000Z", "today's 3 pm class started 30 min ago → still bookable");
+    eq(nextSlotStart(4, 14, thu).toISOString(), "2026-12-24T08:30:00.000Z", "today's 2 pm class nearly over → next week");
     eq(nextSlotStart(5, 6, thu).toISOString(), "2026-12-18T00:30:00.000Z", "Fri 6 am IST");
 
     // Earlier test runs leave matching teachers behind in the local database: take them out of the search.
@@ -607,6 +609,15 @@ async function main() {
     ok(!(await DM.joinDemo(me, b1.id, new Date(first.getTime() - 10 * 60_000))).ok, "student: not 10 min before");
     ok((await DM.joinDemo(me, b1.id, new Date(first.getTime() - 5 * 60_000))).ok, "student: from 5 min before");
     ok((await DM.joinDemo(me, b1.id, first)).ok, "student joins at the start");
+    // Same-day booking after the class has started: lands in today's slot and can be joined straight away.
+    const late = new Date(first.getTime() + 20 * 60_000);
+    const stu3 = (await M.registerLearner({ name: "Fay Demo", email: `fay-${k}@realschool.test`, password: "Password1" }, { ip: ip() })).user;
+    const p3 = await DM.setStudentPreference(actor(stu3), { subject: "Physics", board: "CBSE", grade: 8, weekday: 1, startHour: 17 });
+    await asPlatform((tx) => tx.studentPreference.update({ where: { id: p3.id }, data: { feeStatus: "PAID" } }));
+    const bl = await DM.bookDemo(actor(stu3), { teacherId: tC.teacher.id }, late);
+    eq(bl.startsAt.getTime(), first.getTime(), "booked 20 min after the start → today's class");
+    ok((await DM.joinDemo(actor(stu3), bl.id, late)).ok, "and can join it at once");
+    await DM.cancelDemo(actor(stu3), bl.id);
     await rejects(DM.joinDemo(actor(stu2), b1.id, first), /not found/, "strangers can't join");
 
     // The teacher's own Zoom link is used for all their classes; empty = built-in room.

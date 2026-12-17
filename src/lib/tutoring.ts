@@ -54,7 +54,8 @@ export function formatPhone(p: string | null | undefined) {
 }
 
 /** Demo classes: how many a student gets (for their one subject), how many teachers they're shown, and booking lead time. */
-export const DEMOS = { perStudent: 3, teachersShown: 5, minLeadHours: 2, durationMin: 60 } as const;
+/** lateBookMin: a demo slot can still be booked up to this many minutes after it starts (same-day bookings, join straight away). */
+export const DEMOS = { perStudent: 3, teachersShown: 5, lateBookMin: 50, durationMin: 60 } as const;
 /** Students can join a demo or weekly class from this many minutes before it starts (user, 17 Dec). */
 export const STUDENT_JOIN_EARLY_MIN = 5;
 
@@ -63,14 +64,14 @@ const IST_OFFSET_MS = 330 * 60_000;
  * The next start of a weekly IST slot (weekday 0 = Sunday, hour 0–23) that is at least `leadMs` from `now`.
  * `skipWeeks` moves it that many weeks later (used when a teacher's batch is already full).
  */
-export function nextSlotStart(weekday: number, startHour: number, now = new Date(), leadMs = DEMOS.minLeadHours * 3_600_000, skipWeeks = 0): Date {
+export function nextSlotStart(weekday: number, startHour: number, now = new Date(), leadMs = -DEMOS.lateBookMin * 60_000, skipWeeks = 0): Date {
   const ist = new Date(now.getTime() + IST_OFFSET_MS);
   for (let d = 0; d <= 7; d++) {
     if ((ist.getUTCDay() + d) % 7 !== weekday) continue;
     const t = Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate() + d, startHour) - IST_OFFSET_MS;
     if (t >= now.getTime() + leadMs) return new Date(t + skipWeeks * 7 * 86_400_000);
   }
-  // Same weekday but too soon today: next week.
+  // Same weekday but today's slot is (nearly) over: next week.
   const t = Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate() + 7, startHour) - IST_OFFSET_MS;
   return new Date(t + skipWeeks * 7 * 86_400_000);
 }
