@@ -8,8 +8,14 @@ import { fmtDate, formatMoney } from "@/lib/utils";
 import { asPlatform } from "@/server/db";
 import { upiLink } from "@/server/marketplace/payments";
 import { PayFeeButton } from "@/components/market/payments";
+import { demoSummary, matchingTeachers } from "@/server/marketplace/demos";
+import { subjectList } from "@/server/marketplace/tutoring";
+import { BookDemoButton, CancelDemoButton, ChangePreference, PreferencePicker } from "@/components/market/demos";
+import { DEMOS, demoWhen, slotName } from "@/lib/tutoring";
+import { Badge } from "@/components/ui/badge";
 
-export const metadata = { title: "My classes" };
+export const metadata = { title: "Home" };
+export const dynamic = "force-dynamic";
 
 export default async function LearnHome() {
   const { auth, db } = await getLearnerPage();
@@ -17,10 +23,80 @@ export default async function LearnHome() {
   // Teachers' payment QRs (public info shown on their class pages).
   const qrs = new Map((await asPlatform((tx) => tx.teacherProfile.findMany({ where: { id: { in: [...new Set(joined.map((j) => j.teacherId))] } }, select: { id: true, displayName: true, paymentQrUrl: true, paymentUpi: true } }))).map((t) => [t.id, t]));
   const due = joined.filter((j) => j.status === "DUE").reduce((a, j) => a + j.price, 0);
+  const [{ pref, teachers }, demos, subjects] = await Promise.all([matchingTeachers(auth.user.id), demoSummary(auth.user.id), subjectList()]);
   return (
     <>
-      <PageHeader title={`Hi ${auth.user.name.split(" ")[0]} 👋`} description="Your classes and class fees." actions={<Button asChild><Link href="/classes"><Store className="size-4" /> Find classes</Link></Button>} />
-      <div className="grid grid-cols-2 gap-3">
+      <PageHeader title={`Hi ${auth.user.name.split(" ")[0]} 👋`} description={pref ? `Your ${pref.subject} teachers, demo classes and classes.` : "Tell us what you want to learn and when, and we'll show you teachers."} actions={<Button asChild variant="outline"><Link href="/classes"><Store className="size-4" /> Browse classes</Link></Button>} />
+      {!pref ? (
+        <Section title="Find your teacher" description="Choose a subject, your board and a weekly time. You'll see up to 5 teachers who match and get 3 free demo classes.">
+          <PreferencePicker subjects={subjects} initial={null} />
+        </Section>
+      ) : (
+        <>
+          <div className="grid gap-3 md:grid-cols-[1fr_auto]">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border bg-card p-4">
+              <div><div className="text-xs text-muted-foreground">Subject</div><div className="font-medium">{pref.subject}</div></div>
+              <div><div className="text-xs text-muted-foreground">Board</div><div className="font-medium">{pref.board}</div></div>
+              <div><div className="text-xs text-muted-foreground">Time (IST)</div><div className="font-medium">{slotName(pref.weekday, pref.startHour)}</div></div>
+              <div className="ml-auto"><ChangePreference subjects={subjects} initial={pref} /></div>
+            </div>
+            <div className="rounded-xl border bg-card p-4 md:min-w-56" data-testid="demos-left">
+              <div className="text-xs text-muted-foreground">Free demo classes</div>
+              <div className={`text-2xl font-semibold ${demos.left === 0 ? "text-muted-foreground" : "text-primary"}`}>{demos.left === 0 ? "No demos left" : `${demos.left} ${demos.left === 1 ? "demo" : "demos"} left`}</div>
+              <div className="mt-2 flex gap-1.5">{Array.from({ length: DEMOS.perStudent }, (_, n) => <span key={n} className={`h-2 flex-1 rounded-full ${n < demos.done.length ? "bg-muted-foreground/30" : n < demos.done.length + demos.upcoming.length ? "bg-primary/40" : "bg-primary"}`} />)}</div>
+              {demos.upcoming.length > 0 && <div className="mt-1 text-[11px] text-muted-foreground">{demos.upcoming.length} booked · counted once it has happened</div>}
+            </div>
+          </div>
+
+          {demos.upcoming.length > 0 && (
+            <Section title="Your booked demos" className="mt-6" flush>
+              <Table>
+                <THead><TR><TH>Teacher</TH><TH>When (IST)</TH><TH /></TR></THead>
+                <TBody>{demos.upcoming.map((d) => (
+                  <TR key={d.id}><TD><Link href={`/teachers/${d.teacher.slug}`} className="font-medium hover:underline">{d.teacher.displayName}</Link><div className="text-xs text-muted-foreground">{d.subject} · {d.board}</div></TD>
+                    <TD>{demoWhen(d.startsAt)}</TD>
+                    <TD><div className="flex justify-end gap-2"><Button asChild size="sm"><a href={`/meet/demo/${d.id}`} target="_blank" rel="noreferrer">Join</a></Button><CancelDemoButton id={d.id} who="student" /></div></TD></TR>
+                ))}</TBody>
+              </Table>
+            </Section>
+          )}
+
+          <Section title={`Teachers for ${pref.subject}`} description={`Teaching ${pref.board} on ${slotName(pref.weekday, pref.startHour)}. Up to ${DEMOS.teachersShown} are shown.`} className="mt-6">
+            {teachers.length === 0 ? (
+              <EmptyState title="No teachers match yet" description="Try another day or time, or another board. New teachers join every week." />
+            ) : (
+              <div className="grid gap-3 md:grid-cols-2">
+                {teachers.map((t) => (
+                  <div key={t.id} className="flex flex-col gap-2 rounded-lg border p-4" data-testid="teacher-card">
+                    <div className="flex items-start justify-between gap-2">
+                      <div><Link href={`/teachers/${t.slug}`} className="font-medium hover:underline">{t.displayName}</Link>{t.headline && <div className="text-sm text-muted-foreground">{t.headline}</div>}</div>
+                      {t.demo === "done" ? <Badge>Demo done</Badge> : t.demo === "upcoming" ? <Badge tone="blue">Demo booked</Badge> : null}
+                    </div>
+                    <div className="flex flex-wrap gap-1">{t.boards.map((b) => <Badge key={b} tone="blue">{b}</Badge>)}{t.batchSize && <Badge>Up to {t.batchSize} per batch</Badge>}</div>
+                    {t.demo === "none" && t.nextStart && (
+                      <div className="mt-auto flex items-center justify-between gap-2 pt-1">
+                        <div className="text-sm"><span className="text-muted-foreground">Next demo:</span> {demoWhen(t.nextStart)}</div>
+                        {demos.canBook ? <BookDemoButton teacherId={t.id} teacher={t.displayName} when={demoWhen(t.nextStart)} /> : <span className="text-xs text-muted-foreground">{demos.left === 0 ? "No demos left" : "3 demos booked"}</span>}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </Section>
+
+          {demos.done.length > 0 && (
+            <Section title="Demos you've had" className="mt-6" flush>
+              <Table>
+                <TBody>{demos.done.map((d) => (
+                  <TR key={d.id}><TD><Link href={`/teachers/${d.teacher.slug}`} className="font-medium hover:underline">{d.teacher.displayName}</Link></TD><TD className="text-muted-foreground">{demoWhen(d.startsAt)}</TD></TR>
+                ))}</TBody>
+              </Table>
+            </Section>
+          )}
+        </>
+      )}
+      <div className="mt-6 grid grid-cols-2 gap-3">
         <StatCard label="Classes joined" value={joined.length} />
         <StatCard label="Fees due" value={formatMoney(due)} tone={due ? "amber" : "green"} hint={due ? "Tap Pay next to a class to pay your teacher" : "All paid up"} />
       </div>

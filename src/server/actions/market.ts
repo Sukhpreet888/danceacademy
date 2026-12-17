@@ -6,6 +6,7 @@ import * as S from "../marketplace/sessions";
 import * as P from "../marketplace/payments";
 import * as TU from "../marketplace/tutoring";
 import * as SS from "../marketplace/student-signup";
+import * as DM from "../marketplace/demos";
 import * as authSvc from "../services/auth";
 import { setSessionCookie } from "./auth";
 import { cookies } from "next/headers";
@@ -152,4 +153,15 @@ export async function submitFeeProofAction(enrollmentId: string, input: In) {
 }
 export async function confirmFeePaymentAction(enrollmentId: string, ok: boolean) {
   return run(async () => { const a = await actionAuth(); await P.confirmFeePayment(a.actor, enrollmentId, ok); }, ok ? "Payment confirmed" : "Sent back to the student");
+}
+
+// Student: subject / board / time, and demo classes
+export async function setStudentPreferenceAction(input: In) {
+  return run(async () => { const a = await actionAuth(); await DM.setStudentPreference(a.actor, input); }, "Saved");
+}
+export async function bookDemoAction(teacherId: string) {
+  return run(async () => { const a = await actionAuth(); await DM.bookDemo(a.actor, { teacherId }); }, "Demo booked");
+}
+export async function cancelDemoAction(id: string) {
+  return run(async () => { const a = await actionAuth(); await DM.cancelDemo(a.actor, id); }, "Demo cancelled");
 }

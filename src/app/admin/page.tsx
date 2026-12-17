@@ -10,7 +10,8 @@ import { fmtDate, fmtDateTime, formatMoney } from "@/lib/utils";
 import { ReviewProofButtons } from "@/components/market/payments";
 import { Badge } from "@/components/ui/badge";
 import { MARKET, PLANS } from "@/lib/marketplace";
-import { formatPhone } from "@/lib/tutoring";
+import { formatPhone, slotName } from "@/lib/tutoring";
+import { demoDone } from "@/server/marketplace/demos";
 
 export const metadata = { title: "Marketplace" };
 
@@ -163,7 +164,7 @@ async function Students() {
     const teacherIds = (await tx.teacherProfile.findMany({ select: { userId: true } })).map((t) => t.userId);
     return tx.user.findMany({
       where: { isSuperAdmin: false, id: { notIn: teacherIds } },
-      select: { id: true, name: true, email: true, phone: true, parentPhone: true, emailVerifiedAt: true, status: true, createdAt: true },
+      select: { id: true, name: true, email: true, phone: true, parentPhone: true, emailVerifiedAt: true, status: true, createdAt: true, preference: true, demos: { where: { status: "BOOKED" }, select: { startsAt: true } } },
       orderBy: { createdAt: "desc" }, take: 500,
     });
   });
@@ -171,12 +172,14 @@ async function Students() {
     <Section flush title="Students" description="Phone numbers are only shown here, to you.">
       {rows.length === 0 ? <EmptyState title="No students yet" description="Students sign up at /signup/student." /> : (
         <Table>
-          <THead><TR><TH>Student</TH><TH>Phone</TH><TH>Parent's phone</TH><TH>Email</TH><TH>Joined</TH></TR></THead>
+          <THead><TR><TH>Student</TH><TH>Phone</TH><TH>Parent's phone</TH><TH>Looking for</TH><TH>Demos</TH><TH>Email</TH><TH>Joined</TH></TR></THead>
           <TBody>{rows.map((u) => (
             <TR key={u.id}>
               <TD><div className="font-medium">{u.name}</div><div className="text-[11px] text-muted-foreground">{u.email}</div></TD>
               <TD className="whitespace-nowrap">{formatPhone(u.phone) || <span className="text-muted-foreground">—</span>}</TD>
               <TD className="whitespace-nowrap">{formatPhone(u.parentPhone) || <span className="text-muted-foreground">—</span>}</TD>
+              <TD>{u.preference ? <div><div className="text-sm">{u.preference.subject} · {u.preference.board}</div><div className="text-[11px] text-muted-foreground">{slotName(u.preference.weekday, u.preference.startHour)}</div></div> : <span className="text-xs text-muted-foreground">Not chosen</span>}</TD>
+              <TD className="whitespace-nowrap text-sm">{(() => { const done = u.demos.filter((d) => demoDone(d)).length; const booked = u.demos.length - done; return u.demos.length ? `${done} done${booked ? ` · ${booked} booked` : ""}` : <span className="text-xs text-muted-foreground">—</span>; })()}</TD>
               <TD>{u.emailVerifiedAt ? <Badge tone="green">Confirmed</Badge> : <span className="text-xs text-muted-foreground">Not confirmed</span>}{u.status !== "ACTIVE" && <Badge tone="red" className="ml-1">Disabled</Badge>}</TD>
               <TD className="whitespace-nowrap">{fmtDate(u.createdAt)}</TD>
             </TR>

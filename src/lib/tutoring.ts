@@ -52,3 +52,30 @@ export function formatPhone(p: string | null | undefined) {
   const m = /^\+91(\d{5})(\d{5})$/.exec(p);
   return m ? `${m[1]} ${m[2]}` : p;
 }
+
+/** Demo classes: how many a student gets (for their one subject), how many teachers they're shown, and booking lead time. */
+export const DEMOS = { perStudent: 3, teachersShown: 5, minLeadHours: 2, durationMin: 60 } as const;
+
+const IST_OFFSET_MS = 330 * 60_000;
+/**
+ * The next start of a weekly IST slot (weekday 0 = Sunday, hour 0–23) that is at least `leadMs` from `now`.
+ * `skipWeeks` moves it that many weeks later (used when a teacher's batch is already full).
+ */
+export function nextSlotStart(weekday: number, startHour: number, now = new Date(), leadMs = DEMOS.minLeadHours * 3_600_000, skipWeeks = 0): Date {
+  const ist = new Date(now.getTime() + IST_OFFSET_MS);
+  for (let d = 0; d <= 7; d++) {
+    if ((ist.getUTCDay() + d) % 7 !== weekday) continue;
+    const t = Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate() + d, startHour) - IST_OFFSET_MS;
+    if (t >= now.getTime() + leadMs) return new Date(t + skipWeeks * 7 * 86_400_000);
+  }
+  // Same weekday but too soon today: next week.
+  const t = Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate() + 7, startHour) - IST_OFFSET_MS;
+  return new Date(t + skipWeeks * 7 * 86_400_000);
+}
+
+/** "Tue 23 Dec, 5–6 pm" in IST. */
+export function demoWhen(d: Date) {
+  const day = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short" }).format(d);
+  const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", hour12: false }).format(d));
+  return `${day}, ${slotLabel(hour)}`;
+}

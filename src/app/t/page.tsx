@@ -6,11 +6,19 @@ import { PageHeader, Section, StatCard, StatusBadge } from "@/components/app/pag
 import { PostEditor } from "@/components/market/post-actions";
 import { fmtDate, formatMoney } from "@/lib/utils";
 import { MARKET } from "@/lib/marketplace";
+import { teacherDemos } from "@/server/marketplace/demos";
+import { CancelDemoButton } from "@/components/market/demos";
+import { Table, TBody, TR, TD } from "@/components/ui/table";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { demoWhen } from "@/lib/tutoring";
 
 export const metadata = { title: "Teacher dashboard" };
+export const dynamic = "force-dynamic";
 
 export default async function TeacherHome() {
-  const { teacher, db } = await getTeacherPage();
+  const { teacher, db, auth } = await getTeacherPage();
+  const demos = await teacherDemos(auth.actor);
   const { subscription, balance } = await teacherOverview(teacher.id);
   const [posts, students, toConfirm] = await db((tx) => Promise.all([
     tx.marketPost.count({ where: { teacherId: teacher.id, status: "PUBLISHED" } }),
@@ -53,6 +61,24 @@ export default async function TeacherHome() {
         <StatCard label="Available balance" value={formatMoney(balance.balance)} hint={`${formatMoney(balance.pending)} pending from unpaid fees`} icon={<Wallet />} tone="green" href="/t/earnings" />
         <StatCard label="Students joined" value={students} hint={`${posts} live class${posts === 1 ? "" : "es"}`} icon={<Users />} />
       </div>
+      <Section title="Demo classes" description="Free 1-hour demos students booked in your time slots. Join from 1 hour before." className="mt-6" flush>
+        {demos.upcoming.length === 0 && demos.past.length === 0 ? (
+          <p className="px-5 py-4 text-sm text-muted-foreground">No demos yet. Students who choose your subject, board and one of your time slots can book one.</p>
+        ) : (
+          <Table>
+            <TBody>
+              {demos.upcoming.map((d) => (
+                <TR key={d.id}><TD><div className="font-medium">{d.student.name}</div><div className="text-xs text-muted-foreground">{d.subject} · {d.board}</div></TD><TD>{demoWhen(d.startsAt)}</TD>
+                  <TD><div className="flex justify-end gap-2"><Button asChild size="sm"><a href={`/meet/demo/${d.id}`} target="_blank" rel="noreferrer">Join</a></Button><CancelDemoButton id={d.id} who="teacher" /></div></TD></TR>
+              ))}
+              {demos.past.map((d) => (
+                <TR key={d.id} className="text-muted-foreground"><TD>{d.student.name}<div className="text-xs">{d.subject} · {d.board}</div></TD><TD>{demoWhen(d.startsAt)}</TD>
+                  <TD className="text-right">{d.status === "CANCELLED" ? <Badge tone="red">Cancelled{d.cancelledBy === "STUDENT" ? " by student" : ""}</Badge> : <Badge>Done</Badge>}</TD></TR>
+              ))}
+            </TBody>
+          </Table>
+        )}
+      </Section>
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <Section title="How it works">
           <ul className="flex flex-col gap-3 text-sm">

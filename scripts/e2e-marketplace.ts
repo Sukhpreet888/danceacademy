@@ -10,7 +10,8 @@ import * as PAY from "../src/server/marketplace/payments";
 import * as TU from "../src/server/marketplace/tutoring";
 import * as SS from "../src/server/marketplace/student-signup";
 import { setAdapterForTests } from "../src/server/notify/adapters";
-import { normalizeIndianPhone } from "../src/lib/tutoring";
+import { normalizeIndianPhone, nextSlotStart } from "../src/lib/tutoring";
+import * as DM from "../src/server/marketplace/demos";
 import { randomBytes } from "node:crypto";
 import { readFaqs } from "../src/lib/faq";
 
@@ -486,6 +487,102 @@ async function main() {
     eq((await TU.updateTeaching(t, { subjects: ["Sanskrit"], boards: ["CBSE"], batchSize: 8 })).subjects.join(), "Sanskrit", "new subject usable");
     await asPlatform((tx) => tx.platformSetting.delete({ where: { key: "subjects" } }));
     eq((await TU.subjectList()).length, 11, "default list when not set");
+  });
+
+  await step("Demos: student picks one subject, board and time; sees up to 5 matching teachers; 3 demos counted after they happen", async () => {
+    // Weekly IST slot maths (Thu 17 Dec 2026, 3:30 pm IST).
+    const thu = new Date("2026-12-17T10:00:00Z");
+    eq(nextSlotStart(4, 18, thu).toISOString(), "2026-12-17T12:30:00.000Z", "today 6 pm IST");
+    eq(nextSlotStart(4, 17, thu).toISOString(), "2026-12-24T11:30:00.000Z", "too soon today → next week");
+    eq(nextSlotStart(5, 6, thu).toISOString(), "2026-12-18T00:30:00.000Z", "Fri 6 am IST");
+
+    // Earlier test runs leave matching teachers behind in the local database: take them out of the search.
+    const oldIds = (await prisma.user.findMany({ where: { email: { contains: "-demo-" }, NOT: { email: { contains: `-demo-${k}@` } } }, select: { id: true } })).map((u) => u.id);
+    await asPlatform((tx) => tx.teacherSlot.deleteMany({ where: { teacherUserId: { in: oldIds } } }));
+    const mk = async (n: string, opts: { subjects?: string[]; boards?: string[]; batchSize?: number; slots?: { weekday: number; startHour: number }[] } = {}) => {
+      const r = await M.registerTeacher({ name: `${n} Demo ${k}`, email: `${n.toLowerCase()}-demo-${k}@realschool.test`, password: "Password1" }, { ip: ip() });
+      await TU.updateTeaching(actor(r.user), { subjects: opts.subjects ?? ["Physics"], boards: opts.boards ?? ["CBSE", "ICSE"], batchSize: opts.batchSize ?? 5 });
+      await TU.setTeacherSlots(actor(r.user), { slots: opts.slots ?? [{ weekday: 1, startHour: 17 }, { weekday: 3, startHour: 17 }] });
+      return r;
+    };
+    const tA = await mk("Asha"), tB = await mk("Bela", { batchSize: 1 }), tC = await mk("Chet"), tD = await mk("Dev"), tE = await mk("Esha"), tF = await mk("Farah");
+    const wrongBoard = await mk("Gita", { boards: ["IB"] }), wrongTime = await mk("Hari", { slots: [{ weekday: 1, startHour: 18 }] }), wrongSubject = await mk("Isha", { subjects: ["Chemistry"] });
+    const stu = (await M.registerLearner({ name: "Dia Demo", email: `dia-${k}@realschool.test`, password: "Password1" }, { ip: ip() })).user;
+    const stu2 = (await M.registerLearner({ name: "Eli Demo", email: `eli-${k}@realschool.test`, password: "Password1" }, { ip: ip() })).user;
+    const me = actor(stu);
+
+    eq((await DM.matchingTeachers(stu.id)).pref, null, "nothing chosen yet");
+    await rejects(DM.bookDemo(me, { teacherId: tA.teacher.id }), /Choose your subject/, "must choose first");
+    await rejects(DM.setStudentPreference(me, { subject: "Physics", board: "Oxford", weekday: 1, startHour: 17 }), /board/, "board from the list");
+    await rejects(DM.setStudentPreference(me, { subject: "Astrology", board: "CBSE", weekday: 1, startHour: 17 }), /subject from the list/, "subject from the list");
+    await rejects(DM.setStudentPreference(me, { subject: "Physics", board: "CBSE", weekday: 1, startHour: 23 }), /6 am and 10 pm/, "time range");
+    await DM.setStudentPreference(me, { subject: "physics", board: "CBSE", weekday: 1, startHour: 17 });
+    await rejects(DM.setStudentPreference(me, { subject: "Maths", board: "CBSE", weekday: 1, startHour: 17 }), /can't be changed/, "one subject only");
+    eq((await DM.setStudentPreference(me, { subject: "Physics", board: "ICSE", weekday: 3, startHour: 17 })).board, "ICSE", "board and time can change");
+    await DM.setStudentPreference(me, { subject: "Physics", board: "CBSE", weekday: 1, startHour: 17 });
+    await rejects(withScope({ userId: stu.id }, (tx) => tx.studentPreference.update({ where: { userId: stu.id }, data: { subject: "Maths" } })), /not found|row-level security/, "direct writes blocked (RLS)");
+
+    const m1 = await DM.matchingTeachers(stu.id);
+    const ours = new Set([tA, tB, tC, tD, tE, tF].map((t) => t.teacher.id));
+    eq(m1.teachers.length, 5, "up to 5 shown");
+    ok(m1.teachers.every((t) => ours.has(t.id)), "only matching teachers (board, time, subject)");
+    ok(![wrongBoard, wrongTime, wrongSubject].some((t) => m1.teachers.some((x) => x.id === t.teacher.id)), "non-matching excluded");
+    eq((await DM.matchingTeachers(stu.id)).teachers.map((t) => t.id).join(), m1.teachers.map((t) => t.id).join(), "same order all day");
+    const first = nextSlotStart(1, 17);
+    ok(m1.teachers.every((t) => t.nextStart?.getTime() === first.getTime()), "next demo time is the student's slot");
+
+    // Booking: each demo lands in a different week; batch size is respected.
+    await DM.setStudentPreference(actor(stu2), { subject: "Physics", board: "CBSE", weekday: 1, startHour: 17 });
+    await DM.bookDemo(actor(stu2), { teacherId: tB.teacher.id }); // fills Bela's 1 place this week
+    const b1 = await DM.bookDemo(me, { teacherId: tA.teacher.id });
+    eq(b1.startsAt.getTime(), first.getTime(), "first demo this week");
+    await rejects(DM.bookDemo(me, { teacherId: tA.teacher.id }), /already have a demo with this teacher/, "one demo per teacher");
+    await rejects(DM.bookDemo(me, { teacherId: wrongBoard.teacher.id }), /isn't available/, "non-matching teacher");
+    const b2 = await DM.bookDemo(me, { teacherId: tB.teacher.id });
+    eq(b2.startsAt.getTime(), first.getTime() + 7 * 86_400_000, "Bela full this week + no clash → next week");
+    const b3 = await DM.bookDemo(me, { teacherId: tC.teacher.id });
+    eq(b3.startsAt.getTime(), first.getTime() + 14 * 86_400_000, "third demo two weeks on");
+    let sum = await DM.demoSummary(stu.id);
+    eq(sum.left, 3, "nothing counted before it happens"); eq(sum.upcoming.length, 3); eq(sum.canBook, false);
+    await rejects(DM.bookDemo(me, { teacherId: tD.teacher.id }), /3 demos booked/, "max 3");
+
+    // Cancelling before the start gives the demo back; the teacher can cancel too.
+    await rejects(DM.cancelDemo(actor(stu2), b3.id), /not found/, "other students can't cancel");
+    await DM.cancelDemo(me, b3.id);
+    const b4 = await DM.bookDemo(me, { teacherId: tD.teacher.id });
+    eq(b4.startsAt.getTime(), first.getTime() + 14 * 86_400_000, "freed week reused");
+    await DM.cancelDemo(actor(tD.user), b4.id);
+    eq((await DM.teacherDemos(actor(tD.user))).past[0]?.cancelledBy, "TEACHER");
+    eq(await asPlatform((tx) => tx.notification.count({ where: { recipientUserId: stu.id, channel: "IN_APP", subject: "Demo class cancelled" } })), 1, "student told");
+    const b5 = await DM.bookDemo(me, { teacherId: tE.teacher.id });
+
+    // RLS: the student and the teacher see the booking; others don't; nobody writes directly.
+    eq(await withScope({ userId: stu2.id }, (tx) => tx.demoBooking.count({ where: { id: b1.id } })), 0, "hidden from other students");
+    eq(await withScope({ userId: tA.user.id }, (tx) => tx.demoBooking.count({ where: { id: b1.id } })), 1, "teacher sees it");
+    eq(await withScope({ userId: tB.user.id }, (tx) => tx.demoBooking.count({ where: { id: b1.id } })), 0, "other teachers don't");
+    await rejects(withScope({ userId: stu.id }, (tx) => tx.demoBooking.create({ data: { studentUserId: stu.id, teacherId: tF.teacher.id, teacherUserId: tF.user.id, subject: "Physics", board: "CBSE", startsAt: new Date(), roomCode: `x${k}` } })), /row-level security/, "direct booking blocked (RLS)");
+    eq((await DM.teacherDemos(actor(tA.user))).upcoming.length, 1, "on the teacher's dashboard");
+
+    // Joining: from 15 min before (student), 60 min (teacher).
+    const j0 = await DM.joinDemo(me, b1.id, new Date(first.getTime() - 30 * 60_000));
+    ok(!j0.ok && j0.reason === "early", "student too early");
+    const jt = await DM.joinDemo(actor(tA.user), b1.id, new Date(first.getTime() - 30 * 60_000));
+    ok(jt.ok && jt.url.includes("NexoraTutors-demo-"), "teacher can open the room early");
+    ok((await DM.joinDemo(me, b1.id, first)).ok, "student joins at the start");
+    await rejects(DM.joinDemo(actor(stu2), b1.id, first), /not found/, "strangers can't join");
+
+    // Counted automatically after each demo's hour: 3 → 2 → 1 → none.
+    const at = (weeks: number, extraMin: number) => new Date(first.getTime() + weeks * 7 * 86_400_000 + extraMin * 60_000);
+    eq((await DM.demoSummary(stu.id, at(0, 30))).left, 3, "during the first demo");
+    eq((await DM.demoSummary(stu.id, at(0, 61))).left, 2, "2 left after the first");
+    eq((await DM.demoSummary(stu.id, at(1, 61))).left, 1, "1 left after the second");
+    sum = await DM.demoSummary(stu.id, at(2, 61));
+    eq(sum.left, 0, "none left after the third"); eq(sum.done.length, 3); eq(b5.startsAt.getTime(), at(2, 0).getTime());
+    await rejects(DM.bookDemo(me, { teacherId: tF.teacher.id }, at(2, 61)), /used all 3/, "no more demos");
+    await rejects(DM.cancelDemo(me, b5.id, at(2, 5)), /already started/, "can't cancel once started");
+    const listed = await DM.matchingTeachers(stu.id);
+    eq(listed.teachers.filter((t) => t.demo === "upcoming").length, 3, "booked teachers marked and listed first");
+    ok(listed.teachers.slice(0, 3).every((t) => t.demo === "upcoming"), "booked first");
   });
 
   await step("Suspending a teacher hides their posts", async () => {

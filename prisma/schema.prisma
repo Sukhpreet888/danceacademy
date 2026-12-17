@@ -70,6 +70,8 @@ model User {
   sessions    AuthSession[]
   resetTokens PasswordResetToken[]
   affiliate   Affiliate?
+  preference  StudentPreference?
+  demos       DemoBooking[]
 
   @@map("users")
 }
@@ -282,6 +284,7 @@ model TeacherProfile {
   posts         MarketPost[]
   payouts       TeacherPayout[]
   slots         TeacherSlot[]
+  demos         DemoBooking[]
 
   @@map("teacher_profiles")
 }
@@ -606,4 +609,46 @@ model SignupCode {
   updatedAt    DateTime @default(now()) @updatedAt
 
   @@map("signup_codes")
+}
+
+/// A student's one subject, board and weekly 1-hour slot (IST). The subject can't be changed once chosen.
+model StudentPreference {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @unique @db.Uuid
+  subject   String
+  board     String
+  weekday   Int      @db.SmallInt
+  startHour Int      @db.SmallInt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("student_preferences")
+}
+
+/// A 1-hour demo class a student booked with a teacher. Counts as done once its hour has passed.
+model DemoBooking {
+  id            String    @id @default(uuid()) @db.Uuid
+  studentUserId String    @db.Uuid
+  teacherId     String    @db.Uuid
+  teacherUserId String    @db.Uuid
+  subject       String
+  board         String
+  startsAt      DateTime
+  /// Random, unguessable name of the video room.
+  roomCode      String    @unique
+  /// BOOKED or CANCELLED
+  status        String    @default("BOOKED")
+  /// STUDENT or TEACHER
+  cancelledBy   String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @default(now()) @updatedAt
+
+  student User           @relation(fields: [studentUserId], references: [id], onDelete: Cascade)
+  teacher TeacherProfile @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+
+  @@index([studentUserId])
+  @@index([teacherId, startsAt])
+  @@map("demo_bookings")
 }

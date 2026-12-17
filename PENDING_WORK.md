@@ -6,7 +6,7 @@ Nothing is partly built. Everything below is either a known issue or an item **o
 1. ✅ Remove chats, quick questions, AI assistant and Posts by students (built 17 Dec).
 2. ✅ Teacher profile: subjects, boards (CBSE, ICSE, State Board, IB, IGCSE), weekly 1-hour slots (6 am–10 pm IST), batch size — visible to students on `/teachers/[slug]` and class pages (built 17 Dec). Subject list editable by Super Admin.
 3. ✅ Student sign-up: name, email, phone, parent's phone + email code (built 17 Dec). **The code only switches on once the user adds Gmail settings in Vercel** (`EMAIL_PROVIDER=smtp`, `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=465`, `SMTP_USER`, `SMTP_PASS` = Gmail app password, `EMAIL_FROM`); until then students sign up without a code.
-4. Student picks one subject → board → slot; sees up to 5 matching teachers (shuffled, active subscription); books demos; 3 demos per student (one subject only), counted automatically once the demo time has passed. What happens after the demos is not decided yet. Open question: should students also pick a grade/class?
+4. ✅ (built 17 Dec) Student picks one subject → board → slot; sees up to 5 matching teachers (shuffled, active subscription); books demos; 3 demos per student (one subject only), counted automatically once the demo time has passed. **Open questions for the user:** what happens after the 3 demos (e.g. join that teacher's batch for a fee?); should students also pick a grade/class?
 
 ## Known issues
 | # | Issue | Fix |
