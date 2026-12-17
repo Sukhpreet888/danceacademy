@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { FormDialog, ActionButton } from "@/components/app/form";
 import {
   confirmFeePaymentAction, reviewSubscriptionProofAction, setPlatformPayToAction, setTeacherQrAction,
-  submitFeeProofAction, submitSubscriptionProofAction,
+  submitFeeProofAction, submitClassProofAction, confirmClassPaymentAction, submitSubscriptionProofAction,
 } from "@/server/actions/market";
 
 export interface PayToView { qrUrl: string; upiId: string; payee: string }
@@ -115,8 +115,10 @@ export function TeacherQrForm({ initial, has }: { initial: { paymentQrUrl: strin
 }
 
 // ───────── Student: pay the teacher's QR for a class ─────────
-export function PayFeeButton({ enrollmentId, to, amountLabel, upiHref, classTitle, submitted, size = "sm" }: {
-  enrollmentId: string; to: PayToView; amountLabel: string; upiHref: string | null; classTitle: string; submitted: boolean; size?: "sm" | "default";
+export function PayFeeButton({ enrollmentId, classId, to, amountLabel, upiHref, classTitle, submitted, size = "sm" }: {
+  /** A class joined from a post… */ enrollmentId?: string;
+  /** …or one weekly class with the student's chosen teacher. */ classId?: string;
+  to: PayToView; amountLabel: string; upiHref: string | null; classTitle: string; submitted: boolean; size?: "sm" | "default";
 }) {
   return (
     <FormDialog
@@ -127,7 +129,7 @@ export function PayFeeButton({ enrollmentId, to, amountLabel, upiHref, classTitl
         { name: "proofUrl", label: "Payment screenshot", type: "proof", required: true },
         { name: "proofRef", label: "UPI reference / UTR (optional)", span: 2 },
       ]}
-      action={(v) => submitFeeProofAction(enrollmentId, v)}
+      action={(v) => (classId ? submitClassProofAction(classId, v) : submitFeeProofAction(enrollmentId!, v))}
       submitLabel="Send to teacher"
     >
       <PayQr to={to} amountLabel={amountLabel} upiHref={upiHref} />
@@ -136,15 +138,16 @@ export function PayFeeButton({ enrollmentId, to, amountLabel, upiHref, classTitl
 }
 
 // ───────── Teacher: confirm a student's payment ─────────
-export function ConfirmFeeButtons({ id, name, amountLabel, proofUrl, onDone }: { id: string; name: string; amountLabel: string; proofUrl?: string | null; onDone?: () => void }) {
+export function ConfirmFeeButtons({ id, name, amountLabel, proofUrl, onDone, weekly }: { id: string; name: string; amountLabel: string; proofUrl?: string | null; onDone?: () => void; /** id is a weekly class, not a class-post enrolment */ weekly?: boolean }) {
+  const confirmAction = (ok: boolean) => (weekly ? confirmClassPaymentAction(id, ok) : confirmFeePaymentAction(id, ok));
   return (
     <div className="flex flex-wrap items-center justify-end gap-1.5">
       {proofUrl && <a href={proofUrl} target="_blank" rel="noreferrer" className="text-xs text-primary hover:underline">Screenshot</a>}
-      <ActionButton variant={proofUrl ? "default" : "outline"} action={() => confirmFeePaymentAction(id, true)} onDone={onDone}
+      <ActionButton variant={proofUrl ? "default" : "outline"} action={() => confirmAction(true)} onDone={onDone}
         confirm={`Confirm you received ${amountLabel} from ${name}? The fee is marked paid to you directly.`}>
         {proofUrl ? "Confirm paid" : "Mark paid"}
       </ActionButton>
-      {proofUrl && <ActionButton variant="ghost" action={() => confirmFeePaymentAction(id, false)} onDone={onDone} confirm={`Send the screenshot back to ${name}? They'll be asked to check it and upload again.`}>Not received</ActionButton>}
+      {proofUrl && <ActionButton variant="ghost" action={() => confirmAction(false)} onDone={onDone} confirm={`Send the screenshot back to ${name}? They'll be asked to check it and upload again.`}>Not received</ActionButton>}
     </div>
   );
 }

@@ -8,7 +8,7 @@ import { MARKET } from "@/lib/marketplace";
 const features = [
   { icon: Megaphone, title: "Post a class in minutes", text: "Describe what you teach, when and where. Students find it on the classes page." },
   { icon: CalendarDays, title: "Live online classes", text: "Set a weekly timetable and teach in a video room. Your students see every session in their calendar." },
-  { icon: Wallet, title: `Earn ₹${MARKET.teacherShare / 100} per student`, text: `Students pay ₹${MARKET.classPrice / 100} to join a class. You keep ₹${MARKET.teacherShare / 100}; ₹${MARKET.platformShare / 100} is the platform fee.` },
+  { icon: Wallet, title: `Earn ₹${MARKET.classPrice / 100} per student`, text: `Students pay ₹${MARKET.classPrice / 100} per class, straight to you. You keep all of it.` },
   { icon: GraduationCap, title: "For students: find the right tutor", text: "Browse classes by subject, read the details and common questions, then join with one click." },
   { icon: Handshake, title: "Affiliates earn 20%", text: `Refer teachers and earn ${MARKET.affiliateRateBps / 100}% of every subscription they buy, for as long as they teach.` },
 ];

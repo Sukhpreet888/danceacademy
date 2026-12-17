@@ -7,7 +7,10 @@ import { PostEditor } from "@/components/market/post-actions";
 import { fmtDate, formatMoney } from "@/lib/utils";
 import { MARKET } from "@/lib/marketplace";
 import { teacherDemos } from "@/server/marketplace/demos";
-import { CancelDemoButton } from "@/components/market/demos";
+import { CancelClassButton, CancelDemoButton } from "@/components/market/demos";
+import { teacherWeekly } from "@/server/marketplace/my-teacher";
+import { ConfirmFeeButtons } from "@/components/market/payments";
+import { slotName } from "@/lib/tutoring";
 import { Table, TBody, TR, TD } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -18,7 +21,7 @@ export const dynamic = "force-dynamic";
 
 export default async function TeacherHome() {
   const { teacher, db, auth } = await getTeacherPage();
-  const demos = await teacherDemos(auth.actor);
+  const [demos, weekly] = await Promise.all([teacherDemos(auth.actor), teacherWeekly(auth.actor)]);
   const { subscription, balance } = await teacherOverview(teacher.id);
   const [posts, students, toConfirm] = await db((tx) => Promise.all([
     tx.marketPost.count({ where: { teacherId: teacher.id, status: "PUBLISHED" } }),
@@ -61,6 +64,19 @@ export default async function TeacherHome() {
         <StatCard label="Available balance" value={formatMoney(balance.balance)} hint={`${formatMoney(balance.pending)} pending from unpaid fees`} icon={<Wallet />} tone="green" href="/t/earnings" />
         <StatCard label="Students joined" value={students} hint={`${posts} live class${posts === 1 ? "" : "es"}`} icon={<Users />} />
       </div>
+      {weekly.links.length > 0 && (
+        <Section title="Weekly classes" description={`Your students: ${weekly.links.map((l) => `${l.student.name} (${slotName(l.weekday, l.startHour)})`).join(", ")}. Each class is ${formatMoney(MARKET.classPrice)}, paid to your QR before the class.`} className="mt-6" flush>
+          {weekly.classes.length === 0 ? <p className="px-5 py-4 text-sm text-muted-foreground">No upcoming classes.</p> : (
+            <Table>
+              <TBody>{weekly.classes.map((c) => (
+                <TR key={c.id} data-testid="teacher-weekly-class"><TD><div className="font-medium">{c.studentName}</div><div className="text-xs text-muted-foreground">{c.subject}</div></TD><TD>{demoWhen(c.startsAt)}</TD>
+                  <TD>{c.status === "PAID" ? <Badge tone="green">Paid</Badge> : c.proofSubmittedAt ? <ConfirmFeeButtons weekly id={c.id} name={c.studentName} amountLabel={formatMoney(c.price)} proofUrl={c.proofUrl} /> : <div className="flex items-center justify-end gap-1.5"><Badge tone="amber">Not paid yet</Badge><ConfirmFeeButtons weekly id={c.id} name={c.studentName} amountLabel={formatMoney(c.price)} /></div>}</TD>
+                  <TD><div className="flex justify-end gap-2"><Button asChild size="sm" variant="outline"><a href={`/meet/class/${c.id}`} target="_blank" rel="noreferrer">Join</a></Button>{c.status === "DUE" && !c.proofSubmittedAt && <CancelClassButton id={c.id} />}</div></TD></TR>
+              ))}</TBody>
+            </Table>
+          )}
+        </Section>
+      )}
       <Section title="Demo classes" description="Free 1-hour demos students booked in your time slots. Join from 1 hour before." className="mt-6" flush>
         {demos.upcoming.length === 0 && demos.past.length === 0 ? (
           <p className="px-5 py-4 text-sm text-muted-foreground">No demos yet. Students who choose your subject, board and one of your time slots can book one.</p>
@@ -83,7 +99,7 @@ export default async function TeacherHome() {
         <Section title="How it works">
           <ul className="flex flex-col gap-3 text-sm">
             <li className="flex gap-2"><Megaphone className="mt-0.5 size-4 shrink-0 text-primary" /><span>Post a class with full details. Students find it on the <Link href="/classes" className="text-primary hover:underline">marketplace</Link>.</span></li>
-            <li className="flex gap-2"><Wallet className="mt-0.5 size-4 shrink-0 text-primary" />Each student who joins pays {formatMoney(MARKET.classPrice)}: {formatMoney(MARKET.teacherShare)} is yours and {formatMoney(MARKET.platformShare)} is the platform fee.</li>
+            <li className="flex gap-2"><Wallet className="mt-0.5 size-4 shrink-0 text-primary" />Each student pays you {formatMoney(MARKET.classPrice)} per class. You keep all of it.</li>
           </ul>
         </Section>
       </div>

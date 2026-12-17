@@ -16,7 +16,7 @@ export default async function TeachPage() {
       <p className="mb-2 mt-1 text-sm text-muted-foreground">Turn on teaching for <b>{auth.user.email}</b> and post your first class. You keep the classes you've joined as a student.</p>
       <ul className="mb-6 list-inside list-disc text-xs text-muted-foreground">
         <li>₹200/month or ₹2,000/year (2 months free), with 7 days' grace to pay.</li>
-        <li>Students pay ₹100 per class they join: ₹70 goes to you, ₹30 is the platform fee.</li>
+        <li>Students pay you ₹100 per class. You keep all of it.</li>
       </ul>
       <BecomeTeacherButton />
       <p className="mt-6 text-center text-sm text-muted-foreground"><Link href="/classes" className="text-primary hover:underline">Back to classes</Link></p>

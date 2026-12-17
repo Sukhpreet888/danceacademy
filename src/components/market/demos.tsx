@@ -4,7 +4,7 @@ import { Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ActionButton } from "@/components/app/form";
 import { useAction } from "@/components/app/use-action";
-import { bookDemoAction, cancelDemoAction, setStudentPreferenceAction } from "@/server/actions/market";
+import { bookDemoAction, cancelDemoAction, cancelTutorClassAction, chooseTeacherAction, setStudentPreferenceAction } from "@/server/actions/market";
 import { BOARDS, SLOT_HOURS, WEEKDAYS, WEEKDAY_LONG, slotLabel } from "@/lib/tutoring";
 import { cn } from "@/lib/utils";
 
@@ -77,4 +77,12 @@ export function BookDemoButton({ teacherId, teacher, when }: { teacherId: string
 
 export function CancelDemoButton({ id, who }: { id: string; who: "student" | "teacher" }) {
   return <ActionButton variant="ghost" action={() => cancelDemoAction(id)} confirm={who === "student" ? "Cancel this demo? It won't count as one of your 3, and you can book another teacher." : "Cancel this demo? The student will be told and can book another teacher."}>Cancel</ActionButton>;
+}
+
+export function ChooseTeacherButton({ teacherId, teacher, slot }: { teacherId: string; teacher: string; slot: string }) {
+  return <ActionButton variant="default" action={() => chooseTeacherAction(teacherId)} confirm={`Choose ${teacher} as your teacher? Classes are every ${slot} (IST), ₹100 each, paid before the class. This choice is final.`}>Choose {teacher.split(" ")[0]}</ActionButton>;
+}
+
+export function CancelClassButton({ id }: { id: string }) {
+  return <ActionButton variant="ghost" action={() => cancelTutorClassAction(id)} confirm="Cancel this class? The student is told and pays nothing for it.">Cancel</ActionButton>;
 }

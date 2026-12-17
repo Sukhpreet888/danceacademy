@@ -7,6 +7,7 @@ import * as P from "../marketplace/payments";
 import * as TU from "../marketplace/tutoring";
 import * as SS from "../marketplace/student-signup";
 import * as DM from "../marketplace/demos";
+import * as MT from "../marketplace/my-teacher";
 import * as authSvc from "../services/auth";
 import { setSessionCookie } from "./auth";
 import { cookies } from "next/headers";
@@ -164,4 +165,18 @@ export async function bookDemoAction(teacherId: string) {
 }
 export async function cancelDemoAction(id: string) {
   return run(async () => { const a = await actionAuth(); await DM.cancelDemo(a.actor, id); }, "Demo cancelled");
+}
+
+// Student's chosen teacher and weekly classes
+export async function chooseTeacherAction(teacherId: string) {
+  return run(async () => { const a = await actionAuth(); await MT.chooseTeacher(a.actor, { teacherId }); }, "Teacher chosen");
+}
+export async function submitClassProofAction(classId: string, input: In) {
+  return run(async () => { const a = await actionAuth(); await MT.submitClassProof(a.actor, classId, input); }, "Sent to your teacher");
+}
+export async function confirmClassPaymentAction(classId: string, ok: boolean) {
+  return run(async () => { const a = await actionAuth(); await MT.confirmClassPayment(a.actor, classId, ok); }, ok ? "Marked paid" : "Sent back to the student");
+}
+export async function cancelTutorClassAction(classId: string) {
+  return run(async () => { const a = await actionAuth(); await MT.cancelTutorClass(a.actor, classId); }, "Class cancelled");
 }

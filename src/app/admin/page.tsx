@@ -48,12 +48,12 @@ export default async function MarketplaceAdmin({ searchParams }: { searchParams:
 
   return (
     <>
-      <PageHeader title="Teacher marketplace" description="Teacher subscriptions (₹200/month or ₹2,000/year) and class fees (₹100 per student: ₹30 platform, ₹70 teacher). Teachers pay subscriptions to your UPI QR and upload a screenshot for you to approve; students can pay teachers' own QRs directly." />
+      <PageHeader title="Teacher marketplace" description="Teacher subscriptions (₹200/month or ₹2,000/year) and class fees (₹100 per student, all to the teacher; fees before 17 Dec had a ₹30 platform share). Teachers pay subscriptions to your UPI QR and upload a screenshot for you to approve; students can pay teachers' own QRs directly." />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label="Platform revenue (collected)" value={formatMoney(subPaid + platformFromFees)} hint={`${formatMoney(subPaid)} subscriptions + ${formatMoney(platformFromFees)} class-fee share`} tone="green" />
         <StatCard label="Outstanding to platform" value={formatMoney(subDue + (fee("DUE")?._sum.platformShare ?? 0))} hint={`${formatMoney(subDue)} subscriptions + ${formatMoney(fee("DUE")?._sum.platformShare ?? 0)} fee share`} tone="amber" />
         <StatCard label="Class fees collected" value={formatMoney(paidFees?._sum.price ?? 0)} hint={`${paidFees?._count ?? 0} paid · ${fee("DUE")?._count ?? 0} due (${formatMoney(fee("DUE")?._sum.price ?? 0)})`} />
-        <StatCard label="Owed to teachers (net)" value={formatMoney(data.rows.reduce((a, r) => a + r.bal.balance, 0))} hint={`${formatMoney(teacherEarned)} fees earned (70%) − ${formatMoney(data.paidOut)} paid out − ${formatMoney(data.rows.reduce((a, r) => a + r.bal.platformFeeOwed, 0))} platform share of fees paid to teachers' QRs`} tone="blue" />
+        <StatCard label="Owed to teachers (net)" value={formatMoney(data.rows.reduce((a, r) => a + r.bal.balance, 0))} hint={`${formatMoney(teacherEarned)} fees earned − ${formatMoney(data.paidOut)} paid out − ${formatMoney(data.rows.reduce((a, r) => a + r.bal.platformFeeOwed, 0))} platform share of fees paid to teachers' QRs`} tone="blue" />
       </div>
       <div className="mt-6">
         <TabLinks base="/admin" current={tab} tabs={[
@@ -82,7 +82,7 @@ function Teachers({ rows }: { rows: { t: { id: string; displayName: string; slug
   return (
     <Section flush>
       <Table>
-        <THead><TR><TH>Teacher</TH><TH>Status</TH><TH>Subscription</TH><TH className="text-right">Earned (70%)</TH><TH className="text-right">Paid out</TH><TH className="text-right">Balance</TH><TH /></TR></THead>
+        <THead><TR><TH>Teacher</TH><TH>Status</TH><TH>Subscription</TH><TH className="text-right">Earned</TH><TH className="text-right">Paid out</TH><TH className="text-right">Balance</TH><TH /></TR></THead>
         <TBody>{rows.map(({ t, sub, active, bal }) => (
           <TR key={t.id}>
             <TD><div className="font-medium">{t.displayName}</div><div className="text-xs text-muted-foreground">{t._count.posts} posts · joined {fmtDate(t.createdAt)}</div>{t.affiliate && <div className="text-[11px] text-violet-700 dark:text-violet-300">Referred by {t.affiliate.user.name} ({t.affiliate.code}){t.affiliate.status !== "APPROVED" && ` · affiliate ${t.affiliate.status.toLowerCase()}`}</div>}</TD>
@@ -106,7 +106,7 @@ async function Fees({ status }: { status?: "DUE" | "PAID" | "WAIVED" | "REFUNDED
     <Section flush actions={<div className="flex gap-2 text-xs">{["", "DUE", "PAID", "WAIVED", "REFUNDED"].map((s) => <Link key={s} href={`/admin?tab=fees${s ? `&status=${s}` : ""}`} className={(status ?? "") === s ? "font-semibold text-primary" : "text-muted-foreground hover:text-foreground"}>{s || "All"}</Link>)}</div>} title="Class fees">
       {rows.length === 0 ? <EmptyState title="No class fees" /> : (
         <Table>
-          <THead><TR><TH>Date</TH><TH>Student</TH><TH>Class · Teacher</TH><TH className="text-right">Fee</TH><TH className="text-right">Platform 30%</TH><TH className="text-right">Teacher 70%</TH><TH>Status</TH><TH /></TR></THead>
+          <THead><TR><TH>Date</TH><TH>Student</TH><TH>Class · Teacher</TH><TH className="text-right">Fee</TH><TH className="text-right">Platform fee</TH><TH className="text-right">Teacher</TH><TH>Status</TH><TH /></TR></THead>
           <TBody>{rows.map((r) => (
             <TR key={r.id}>
               <TD>{fmtDate(r.createdAt)}</TD><TD>{names.get(r.studentUserId) ?? "—"}</TD>
@@ -164,7 +164,7 @@ async function Students() {
     const teacherIds = (await tx.teacherProfile.findMany({ select: { userId: true } })).map((t) => t.userId);
     return tx.user.findMany({
       where: { isSuperAdmin: false, id: { notIn: teacherIds } },
-      select: { id: true, name: true, email: true, phone: true, parentPhone: true, emailVerifiedAt: true, status: true, createdAt: true, preference: true, demos: { where: { status: "BOOKED" }, select: { startsAt: true } } },
+      select: { id: true, name: true, email: true, phone: true, parentPhone: true, emailVerifiedAt: true, status: true, createdAt: true, preference: true, demos: { where: { status: "BOOKED" }, select: { startsAt: true } }, myTeacher: { select: { teacher: { select: { displayName: true } } } } },
       orderBy: { createdAt: "desc" }, take: 500,
     });
   });
@@ -178,7 +178,7 @@ async function Students() {
               <TD><div className="font-medium">{u.name}</div><div className="text-[11px] text-muted-foreground">{u.email}</div></TD>
               <TD className="whitespace-nowrap">{formatPhone(u.phone) || <span className="text-muted-foreground">—</span>}</TD>
               <TD className="whitespace-nowrap">{formatPhone(u.parentPhone) || <span className="text-muted-foreground">—</span>}</TD>
-              <TD>{u.preference ? <div><div className="text-sm">{u.preference.subject} · {u.preference.board}</div><div className="text-[11px] text-muted-foreground">{slotName(u.preference.weekday, u.preference.startHour)}</div></div> : <span className="text-xs text-muted-foreground">Not chosen</span>}</TD>
+              <TD>{u.preference ? <div><div className="text-sm">{u.preference.subject} · {u.preference.board}</div><div className="text-[11px] text-muted-foreground">{slotName(u.preference.weekday, u.preference.startHour)}</div>{u.myTeacher && <div className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">Teacher: {u.myTeacher.teacher.displayName}</div>}</div> : <span className="text-xs text-muted-foreground">Not chosen</span>}</TD>
               <TD className="whitespace-nowrap text-sm">{(() => { const done = u.demos.filter((d) => demoDone(d)).length; const booked = u.demos.length - done; return u.demos.length ? `${done} done${booked ? ` · ${booked} booked` : ""}` : <span className="text-xs text-muted-foreground">—</span>; })()}</TD>
               <TD>{u.emailVerifiedAt ? <Badge tone="green">Confirmed</Badge> : <span className="text-xs text-muted-foreground">Not confirmed</span>}{u.status !== "ACTIVE" && <Badge tone="red" className="ml-1">Disabled</Badge>}</TD>
               <TD className="whitespace-nowrap">{fmtDate(u.createdAt)}</TD>

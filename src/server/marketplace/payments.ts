@@ -60,7 +60,7 @@ export const subscriptionProofSchema = z.object({ ...proofFields, plan: z.enum([
 export const feeProofSchema = z.object(proofFields);
 
 /** The screenshot must be one this user uploaded (checked where the uploader is recorded). */
-async function ownProof(tx: Tx, url: string, userId: string) {
+export async function ownProof(tx: Tx, url: string, userId: string) {
   const f = await tx.storedFile.findUnique({ where: { key: url.replace("/api/files/", "") }, select: { uploadedById: true } });
   if (f && f.uploadedById && f.uploadedById !== userId) throw badRequest("Upload your own screenshot.", { proofUrl: "Upload your screenshot" });
 }

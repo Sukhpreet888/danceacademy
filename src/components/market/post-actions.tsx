@@ -46,7 +46,7 @@ export function PostEditor({ post, autoOpen, hasQr = true }: { autoOpen?: boolea
       open={open}
       onOpenChange={(o) => { setOpen(o); if (!o && autoOpen) router.replace("/t/posts", { scroll: false }); }}
       title={post ? "Edit class" : "New class post"}
-      description="Every student who joins pays ₹100 (₹70 to you, ₹30 platform fee)."
+      description="Every student who joins pays you ₹100. You keep all of it."
       trigger={post ? <Button variant="ghost" size="sm"><Pencil className="size-3.5" /> Edit</Button> : <Button><Plus className="size-4" /> New class</Button>}
       fields={(post ? (post.status === "PUBLISHED" ? postFields.filter((f) => f.name !== "publish") : postFields) : [...postFields, ...timetableSection]).filter((f) => hasQr || f.name !== "publish")}
       after={hasQr ? undefined : <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">This class is saved as a draft. <a href="/t/earnings" className="font-medium underline">Add your payment QR</a> to publish it — it&apos;s required so students can pay you.</p>}

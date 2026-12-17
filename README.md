@@ -6,7 +6,7 @@ A marketplace for independent teachers, their students and affiliates.
 | --- | --- |
 | Teachers | Sign up (`/signup/teacher`) · post classes on the public marketplace (`/classes`) · per-post student chat answered by a Claude class assistant, with the teacher able to reply or take over · earnings, billing and plan switching (`/t/earnings`) |
 | Teacher plans | **Monthly** ₹200/month or **Yearly** ₹2,000/year (2 months free). Both include 200 AI chats every month and a 7-day grace period to pay. Switching while a period is unpaid applies immediately; otherwise from the next renewal |
-| Students | Browse classes, ask the assistant or the teacher anything, join a class for ₹100 (₹30 platform / ₹70 teacher) |
+| Students | Browse classes, ask the assistant or the teacher anything, join a class for ₹100 (all to the teacher) |
 | Affiliates | Anyone can apply (`/affiliates` → `/affiliate`). Super Admin approves. Approved affiliates get a referral link (`/r/<code>`, remembered for 60 days); teachers who sign up through it earn the affiliate **20% of every subscription they buy (monthly or yearly), with no time limit**. No self-referrals; commission is reversed if a payment is marked unpaid |
 | Super Admin | Teachers & earnings ledger (`/admin`): mark subscriptions and class fees paid, record teacher payouts, suspend teachers · Affiliates (`/admin/affiliates`): approve/reject/suspend, commission, record payouts · audit logs · settings & jobs |
 

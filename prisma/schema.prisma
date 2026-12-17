@@ -72,6 +72,7 @@ model User {
   affiliate   Affiliate?
   preference  StudentPreference?
   demos       DemoBooking[]
+  myTeacher   StudentTeacher?
 
   @@map("users")
 }
@@ -285,6 +286,7 @@ model TeacherProfile {
   payouts       TeacherPayout[]
   slots         TeacherSlot[]
   demos         DemoBooking[]
+  students      StudentTeacher[]
 
   @@map("teacher_profiles")
 }
@@ -651,4 +653,59 @@ model DemoBooking {
   @@index([studentUserId])
   @@index([teacherId, startsAt])
   @@map("demo_bookings")
+}
+
+/// The one teacher a student chose after their 3 demos (final). Classes are weekly at the student's slot.
+model StudentTeacher {
+  id            String   @id @default(uuid()) @db.Uuid
+  studentUserId String   @unique @db.Uuid
+  teacherId     String   @db.Uuid
+  teacherUserId String   @db.Uuid
+  subject       String
+  board         String
+  weekday       Int      @db.SmallInt
+  startHour     Int      @db.SmallInt
+  /// Shared by all of the teacher's students in this slot: they're one batch in one video room.
+  batchCode     String
+  createdAt     DateTime @default(now())
+
+  student User           @relation(fields: [studentUserId], references: [id], onDelete: Cascade)
+  teacher TeacherProfile @relation(fields: [teacherId], references: [id], onDelete: Restrict)
+  classes TutorClass[]
+
+  @@index([teacherId, weekday, startHour])
+  @@map("student_teachers")
+}
+
+/// One weekly class for a student with their chosen teacher: ₹100, paid before the class.
+model TutorClass {
+  id               String       @id @default(uuid()) @db.Uuid
+  linkId           String       @db.Uuid
+  studentUserId    String       @db.Uuid
+  teacherId        String       @db.Uuid
+  teacherUserId    String       @db.Uuid
+  subject          String
+  startsAt         DateTime
+  /// SCHEDULED, CANCELLED (by the teacher) or MISSED (not paid before it ended; not charged)
+  classStatus      String       @default("SCHEDULED")
+  price            Int
+  platformShare    Int
+  teacherShare     Int
+  status           ChargeStatus @default(DUE)
+  paidAt           DateTime?
+  /// TEACHER: student paid the teacher's own QR.
+  paidVia          String?
+  markedById       String?      @db.Uuid
+  proofUrl         String?
+  proofRef         String?
+  proofSubmittedAt DateTime?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @default(now()) @updatedAt
+
+  link StudentTeacher @relation(fields: [linkId], references: [id], onDelete: Cascade)
+
+  @@unique([linkId, startsAt])
+  @@index([teacherId, status])
+  @@index([studentUserId, startsAt])
+  @@map("tutor_classes")
 }

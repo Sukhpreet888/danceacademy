@@ -5,7 +5,7 @@ import { cn, formatMoney } from "@/lib/utils";
 const perks = [
   "Unlimited class posts",
   "Live online classes with a weekly timetable",
-  `Keep ₹${MARKET.teacherShare / 100} of every ₹${MARKET.classPrice / 100} class fee`,
+  `Keep the full ₹${MARKET.classPrice / 100} class fee`,
 ];
 
 export function PlanCards({ current, action }: { current?: PlanInterval; action?: (p: PlanInterval) => React.ReactNode }) {

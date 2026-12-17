@@ -4,9 +4,10 @@ export const MARKET = {
   subscriptionPrice: 20000, // ₹200 per month (teacher, monthly plan)
   yearlyPrice: 200000, // ₹2,000 per year (teacher, yearly plan: 2 months free)
   chatQuota: 200, // legacy: stored on subscription rows (chat feature removed 2026-12-17)
-  classPrice: 10000, // ₹100 one-off per student per class joined
-  platformShare: 3000, // ₹30 of each ₹100 to the platform
-  teacherShare: 7000, // ₹70 of each ₹100 to the teacher
+  classPrice: 10000, // ₹100 per student per class
+  // Since 17 Dec 2026 the teacher keeps the whole class fee (was ₹30 platform / ₹70 teacher; old charge rows keep their split).
+  platformShare: 0,
+  teacherShare: 10000,
   graceDays: 7, // a new period's subscription counts as active while unpaid for this many days
   affiliateRateBps: 2000, // affiliates earn 20% of every paid subscription from each teacher they referred (no time limit)
   referralCookieDays: 60, // how long a referral link visit is remembered

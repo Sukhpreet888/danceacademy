@@ -28,12 +28,12 @@ export default async function EarningsPage() {
       <SubscriptionPay pay={pay} />
       <div className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-4">
         <StatCard label="Paid to you directly" value={formatMoney(balance.collectedDirect)} hint="Students who paid your QR" tone="green" />
-        <StatCard label="Earned via Nexora Tutors" value={formatMoney(balance.earned)} hint={`Your 70% of fees the platform collected · ${formatMoney(balance.paidOut)} paid out`} />
+        <StatCard label="Earned via Nexora Tutors" value={formatMoney(balance.earned)} hint={`Your share of fees the platform collected · ${formatMoney(balance.paidOut)} paid out`} />
         <StatCard label="Pending (unpaid fees)" value={formatMoney(balance.pending)} tone="amber" />
         <StatCard label={balance.balance < 0 ? "You owe Nexora Tutors" : "Balance owed to you"} value={formatMoney(Math.abs(balance.balance))} hint={balance.platformFeeOwed ? `after ${formatMoney(balance.platformFeeOwed)} platform fee on direct payments` : undefined} tone={balance.balance < 0 ? "amber" : "blue"} />
       </div>
       <Section title="Your payment QR for class fees" className="mt-6" description={teacher.paymentQrUrl
-        ? `Students who join your classes see this QR, pay you ${formatMoney(MARKET.classPrice)} directly and upload a screenshot. Confirm it under My posts → Students. You keep the full fee; the ${formatMoney(MARKET.platformShare)} platform share is deducted from your balance.`
+        ? `Students who join your classes see this QR, pay you ${formatMoney(MARKET.classPrice)} directly and upload a screenshot. Confirm it under My posts → Students. You keep the full fee.`
         : "Required: add your UPI QR. You can't publish classes or take students until you do — students pay their class fee straight to it."}>
         <div className="flex flex-wrap items-start gap-6">
           {teacher.paymentQrUrl && <div className="w-64"><PayQr to={{ qrUrl: teacher.paymentQrUrl, upiId: teacher.paymentUpi ?? "", payee: teacher.displayName }} amountLabel={formatMoney(MARKET.classPrice)} caption="What students see" /></div>}
@@ -49,7 +49,7 @@ export default async function EarningsPage() {
       <Section title="Class fees" className="mt-6" flush>
         {charges.length === 0 ? <EmptyState title="No students have joined yet" /> : (
           <Table>
-            <THead><TR><TH>Date</TH><TH>Student</TH><TH>Class</TH><TH className="text-right">Fee</TH><TH className="text-right">Platform 30%</TH><TH className="text-right">You 70%</TH><TH>Status</TH></TR></THead>
+            <THead><TR><TH>Date</TH><TH>Student</TH><TH>Class</TH><TH className="text-right">Fee</TH><TH className="text-right">Platform fee</TH><TH className="text-right">You</TH><TH>Status</TH></TR></THead>
             <TBody>{charges.map((c) => (
               <TR key={c.id}><TD>{fmtDate(c.createdAt)}</TD><TD>{names.get(c.studentUserId) ?? "Student"}</TD><TD className="max-w-[220px] truncate">{c.post.title}</TD>
                 <TD className="text-right">{formatMoney(c.price)}</TD><TD className="text-right text-muted-foreground">{formatMoney(c.platformShare)}</TD><TD className="text-right font-medium">{formatMoney(c.teacherShare)}</TD><TD><StatusBadge status={c.status} />{c.status === "PAID" && <div className="text-[11px] text-muted-foreground">{c.paidVia === "TEACHER" ? "Paid to you" : "Via Nexora Tutors"}</div>}{c.status === "DUE" && c.proofSubmittedAt && <div className="text-[11px] text-amber-700">Screenshot to check</div>}</TD></TR>

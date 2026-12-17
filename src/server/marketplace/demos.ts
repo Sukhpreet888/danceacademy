@@ -44,6 +44,14 @@ export async function setStudentPreference(actor: Actor, raw: unknown) {
   return asPlatform(async (tx) => {
     const existing = await tx.studentPreference.findUnique({ where: { userId } });
     if (existing && existing.subject !== subject) throw badRequest(`Your subject is ${existing.subject}. It can't be changed.`, { subject: "Can't be changed" });
+    if (existing) {
+      // After all 3 demos the board and time are fixed too: the chosen teacher's classes are at that time.
+      const done = (await tx.demoBooking.findMany({ where: { studentUserId: userId, status: "BOOKED" }, select: { startsAt: true } })).filter((d) => demoDone(d)).length;
+      const chosen = await tx.studentTeacher.count({ where: { studentUserId: userId } });
+      if ((chosen || done >= DEMOS.perStudent) && (existing.board !== i.board || existing.weekday !== i.weekday || existing.startHour !== i.startHour)) {
+        throw badRequest("Your demos are done, so your board and class time can't be changed now.");
+      }
+    }
     const data = { subject, board: i.board, weekday: i.weekday, startHour: i.startHour };
     const pref = await tx.studentPreference.upsert({ where: { userId }, create: { userId, ...data }, update: data });
     await audit(tx, actor, { action: existing ? "student.preference.update" : "student.preference.set", entityType: "user", entityId: userId, summary: `${subject} · ${i.board} · ${slotName(i.weekday, i.startHour)}` });

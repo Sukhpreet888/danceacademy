@@ -3,7 +3,7 @@
 Permanent instructions for any Claude session working in this repository. Read this first, then `PROJECT_CONTEXT.md`, `DECISIONS.md` and `PENDING_WORK.md`. The full handover from the original build session (28 Nov – 16 Dec 2026) is preserved verbatim in `docs/handover-2026-12-16/`.
 
 ## What this is
-A live marketplace for independent tutors: teachers post classes and pay a subscription (₹200/month or ₹2,000/year), students join classes for ₹100 (split ₹30 platform / ₹70 teacher), affiliates earn 20% of referred teachers' subscriptions. Payments are UPI QR + screenshot + manual approval; there is no payment gateway.
+A live marketplace for independent tutors: teachers post classes and pay a subscription (₹200/month or ₹2,000/year), students join classes for ₹100 (all to the teacher since 17 Dec; was ₹30 platform / ₹70 teacher), affiliates earn 20% of referred teachers' subscriptions. Payments are UPI QR + screenshot + manual approval; there is no payment gateway.
 
 ## Where things live
 | Thing | Value |

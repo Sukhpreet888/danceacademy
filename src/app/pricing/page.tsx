@@ -16,7 +16,7 @@ export default function PricingPage() {
         <PlanCards action={(k) => <Button asChild className="w-full" variant={k === "YEARLY" ? "default" : "outline"}><Link href={`/signup/teacher?plan=${k}`}>Choose {k === "YEARLY" ? "yearly" : "monthly"}</Link></Button>} />
         <div className="mt-10 grid gap-4 text-sm sm:grid-cols-3">
           <div className="rounded-xl border bg-card p-4"><div className="font-medium">Students</div><p className="mt-1 text-muted-foreground">Free to browse. ₹{MARKET.classPrice / 100} per class joined.</p></div>
-          <div className="rounded-xl border bg-card p-4"><div className="font-medium">Your share</div><p className="mt-1 text-muted-foreground">₹{MARKET.teacherShare / 100} of every ₹{MARKET.classPrice / 100}; ₹{MARKET.platformShare / 100} platform fee.</p></div>
+          <div className="rounded-xl border bg-card p-4"><div className="font-medium">Your share</div><p className="mt-1 text-muted-foreground">All of every ₹{MARKET.classPrice / 100} class fee. No platform fee.</p></div>
           <div className="rounded-xl border bg-card p-4"><div className="font-medium">Grace period</div><p className="mt-1 text-muted-foreground">You have {MARKET.graceDays} days to pay each new period.</p></div>
         </div>
       </div>

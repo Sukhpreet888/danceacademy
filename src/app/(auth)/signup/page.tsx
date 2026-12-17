@@ -4,7 +4,7 @@ import { GraduationCap, Presentation, Handshake } from "lucide-react";
 export const metadata = { title: "Sign up" };
 
 const options = [
-  { href: "/signup/teacher", icon: Presentation, title: "I'm a teacher", text: "Post your classes, teach live online, and earn ₹70 for every student who joins. ₹200/month or ₹2,000/year." },
+  { href: "/signup/teacher", icon: Presentation, title: "I'm a teacher", text: "Post your classes, teach live online, and earn ₹100 for every student, every class. ₹200/month or ₹2,000/year." },
   { href: "/signup/student", icon: GraduationCap, title: "I'm a student", text: "Find classes by subject and join for ₹100 per class." },
   { href: "/affiliates", icon: Handshake, title: "I want to refer teachers", text: "Become an affiliate and earn 20% of every subscription your referred teachers buy." },
 ];

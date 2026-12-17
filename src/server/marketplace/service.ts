@@ -410,20 +410,29 @@ export async function setSubscriptionStatus(actor: Actor, id: string, status: "D
 
 /**
  * Earnings from class fees.
- * - Collected by the platform (paidVia PLATFORM or unset): the teacher's 70% is owed to them.
+ * (Since 17 Dec 2026 new fees have no platform share; older rows keep their ₹30/₹70 split.)
+ * - Collected by the platform (paidVia PLATFORM or unset): the teacher's share is owed to them.
  * - Paid straight to the teacher's QR (paidVia TEACHER): the teacher already has the full fee and owes
- *   the platform its 30%, which is deducted from the balance.
+ *   the platform its share (₹0 for new fees), which is deducted from the balance.
  * balance = platform-collected teacher share − platform share owed on direct payments − payouts.
  */
 export async function teacherBalance(tx: Tx, teacherId: string) {
-  const [viaPlatform, direct, paidOut, pending] = await Promise.all([
+  const [viaPlatform, direct, paidOut, pending, weeklyDirect, weeklyPending] = await Promise.all([
     tx.postEnrollment.aggregate({ _sum: { teacherShare: true }, where: { teacherId, status: "PAID", OR: [{ paidVia: null }, { paidVia: { not: "TEACHER" } }] } }),
     tx.postEnrollment.aggregate({ _sum: { price: true, platformShare: true }, where: { teacherId, status: "PAID", paidVia: "TEACHER" } }),
     tx.teacherPayout.aggregate({ _sum: { amount: true }, where: { teacherId } }),
     tx.postEnrollment.aggregate({ _sum: { teacherShare: true }, where: { teacherId, status: "DUE" } }),
+    // Weekly classes with a chosen teacher: always paid to the teacher's own QR.
+    tx.tutorClass.aggregate({ _sum: { price: true, platformShare: true }, where: { teacherId, status: "PAID" } }),
+    tx.tutorClass.aggregate({ _sum: { teacherShare: true }, where: { teacherId, status: "DUE", classStatus: "SCHEDULED" } }),
   ]);
-  const e = viaPlatform._sum.teacherShare ?? 0, p = paidOut._sum.amount ?? 0, owed = direct._sum.platformShare ?? 0;
-  return { earned: e, paidOut: p, balance: e - owed - p, pending: pending._sum.teacherShare ?? 0, collectedDirect: direct._sum.price ?? 0, platformFeeOwed: owed };
+  const e = viaPlatform._sum.teacherShare ?? 0, p = paidOut._sum.amount ?? 0;
+  const owed = (direct._sum.platformShare ?? 0) + (weeklyDirect._sum.platformShare ?? 0);
+  return {
+    earned: e, paidOut: p, balance: e - owed - p,
+    pending: (pending._sum.teacherShare ?? 0) + (weeklyPending._sum.teacherShare ?? 0),
+    collectedDirect: (direct._sum.price ?? 0) + (weeklyDirect._sum.price ?? 0), platformFeeOwed: owed,
+  };
 }
 
 export const payoutSchema = z.object({

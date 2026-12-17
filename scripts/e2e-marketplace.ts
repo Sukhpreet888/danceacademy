@@ -12,6 +12,7 @@ import * as SS from "../src/server/marketplace/student-signup";
 import { setAdapterForTests } from "../src/server/notify/adapters";
 import { normalizeIndianPhone, nextSlotStart } from "../src/lib/tutoring";
 import * as DM from "../src/server/marketplace/demos";
+import * as MT from "../src/server/marketplace/my-teacher";
 import { randomBytes } from "node:crypto";
 import { readFaqs } from "../src/lib/faq";
 
@@ -137,10 +138,10 @@ async function main() {
     ok((await M.subscriptionFor(teacher.teacher.id)).active, "active once paid");
   });
 
-  await step("Joining a class: ₹100 due, split ₹30 platform / ₹70 teacher; no double charge", async () => {
+  await step("Joining a class: ₹100 due, all of it to the teacher (no platform share); no double charge", async () => {
     const r = await M.joinPost(actor(s1), postId);
     enrollmentId = r.enrollment.id;
-    eq(r.enrollment.price, 10000); eq(r.enrollment.platformShare, 3000); eq(r.enrollment.teacherShare, 7000); eq(r.enrollment.status, "DUE");
+    eq(r.enrollment.price, 10000); eq(r.enrollment.platformShare, 0); eq(r.enrollment.teacherShare, 10000); eq(r.enrollment.status, "DUE");
     const again = await M.joinPost(actor(s1), postId);
     eq(again.enrollment.id, enrollmentId); ok(!again.created, "no second charge");
     await rejects(M.joinPost(actor(teacher.user), postId), /own class/, "teacher can't join own class");
@@ -262,16 +263,16 @@ async function main() {
 
   await step("Earnings count only PAID fees; payouts can't exceed the balance", async () => {
     let bal = await asPlatform((tx) => M.teacherBalance(tx, teacher.teacher.id));
-    eq(bal.earned, 0); eq(bal.pending, 7000);
+    eq(bal.earned, 0); eq(bal.pending, 10000);
     await rejects(M.setEnrollmentStatus(actor(s1), enrollmentId, "PAID"), /Super Admin/, "non-admin");
     await M.setEnrollmentStatus(actor(admin, true), enrollmentId, "PAID");
     await M.joinPost(actor(s2), postId).then((r) => M.setEnrollmentStatus(actor(admin, true), r.enrollment.id, "PAID"));
     bal = await asPlatform((tx) => M.teacherBalance(tx, teacher.teacher.id));
-    eq(bal.earned, 14000, "2 × ₹70");
-    await rejects(M.recordPayout(actor(admin, true), teacher.teacher.id, { amount: 150 }), /exceeds/, "over balance");
+    eq(bal.earned, 20000, "2 × ₹100");
+    await rejects(M.recordPayout(actor(admin, true), teacher.teacher.id, { amount: 250 }), /exceeds/, "over balance");
     await M.recordPayout(actor(admin, true), teacher.teacher.id, { amount: 100, method: "UPI", reference: "UTR123" });
     bal = await asPlatform((tx) => M.teacherBalance(tx, teacher.teacher.id));
-    eq(bal.paidOut, 10000); eq(bal.balance, 4000, "₹140 − ₹100");
+    eq(bal.paidOut, 10000); eq(bal.balance, 10000, "₹200 − ₹100");
   });
 
   await step("A new month starts automatically when the period ends", async () => {
@@ -435,7 +436,7 @@ async function main() {
     const bal1 = await asPlatform((tx) => M.teacherBalance(tx, teacher.teacher.id));
     eq(bal1.collectedDirect - bal0.collectedDirect, 10000, "₹100 paid to the teacher");
     eq(bal1.earned, bal0.earned, "not counted as platform-collected");
-    eq(bal0.balance - bal1.balance, 3000, "₹30 platform share deducted from the balance");
+    eq(bal0.balance - bal1.balance, 0, "no platform share to deduct");
     await rejects(PAY.setTeacherQr(t, { paymentQrUrl: "", paymentUpi: "" }), /required/, "QR can't be removed");
   });
 
@@ -583,6 +584,94 @@ async function main() {
     const listed = await DM.matchingTeachers(stu.id);
     eq(listed.teachers.filter((t) => t.demo === "upcoming").length, 3, "booked teachers marked and listed first");
     ok(listed.teachers.slice(0, 3).every((t) => t.demo === "upcoming"), "booked first");
+  });
+
+  await step("After 3 demos the student chooses one teacher for good; weekly ₹100 classes, paid first, all to the teacher", async () => {
+    const proofFor = async (userId: string) => {
+      const key = `proof/2026/12/${randomBytes(12).toString("hex")}.png`;
+      await prisma.storedFile.create({ data: { key, contentType: "image/png", size: 4, data: new Uint8Array([1, 2, 3, 4]), uploadedById: userId } });
+      return `/api/files/${key}`;
+    };
+    const mkT = async (n: string, batchSize: number) => {
+      const r = await M.registerTeacher({ name: `${n} Weekly ${k}`, email: `${n.toLowerCase()}-wk-${k}@realschool.test`, password: "Password1" }, { ip: ip() });
+      await TU.updateTeaching(actor(r.user), { subjects: ["Biology"], boards: ["CBSE"], batchSize });
+      await TU.setTeacherSlots(actor(r.user), { slots: [{ weekday: 2, startHour: 18 }] });
+      return r;
+    };
+    const tA = await mkT("Juhi", 5), tB = await mkT("Kiran", 1), tC = await mkT("Lata", 5), tX = await mkT("Mona", 5);
+    const mkS = async (n: string) => {
+      const u = (await M.registerLearner({ name: `${n} Weekly`, email: `${n.toLowerCase()}-wk-${k}@realschool.test`, password: "Password1" }, { ip: ip() })).user;
+      await DM.setStudentPreference(actor(u), { subject: "Biology", board: "CBSE", weekday: 2, startHour: 18 });
+      return u;
+    };
+    // Demos that already happened (inserted directly: booking always looks ahead).
+    const pastDemo = (u: { id: string }, t: typeof tA, weeksAgo: number) => asPlatform((tx) => tx.demoBooking.create({ data: {
+      studentUserId: u.id, teacherId: t.teacher.id, teacherUserId: t.user.id, subject: "Biology", board: "CBSE",
+      startsAt: new Date(Date.now() - weeksAgo * 7 * 86_400_000 - 2 * 3_600_000), roomCode: randomBytes(9).toString("base64url"),
+    } }));
+    const nia = await mkS("Nina"), omar = await mkS("Omar"), pooja = await mkS("Pooja");
+
+    await pastDemo(nia, tA, 3); await pastDemo(nia, tB, 2);
+    eq((await MT.myTeacher(nia.id)).choices.length, 0, "no choice before all 3 demos");
+    await rejects(MT.chooseTeacher(actor(nia), { teacherId: tA.teacher.id }), /all 3 demo classes/, "only after all 3");
+    await pastDemo(nia, tC, 1);
+    const view = await MT.myTeacher(nia.id);
+    eq(view.choices.map((c) => c.id).sort().join(), [tA, tB, tC].map((t) => t.teacher.id).sort().join(), "choose from the 3 demo teachers");
+    await rejects(MT.chooseTeacher(actor(nia), { teacherId: tX.teacher.id }), /had a demo with/, "not a demo teacher");
+
+    // Kiran's batch (size 1) fills up.
+    await pastDemo(omar, tB, 3); await pastDemo(omar, tA, 2); await pastDemo(omar, tC, 1);
+    await MT.chooseTeacher(actor(omar), { teacherId: tB.teacher.id });
+    ok((await MT.myTeacher(nia.id)).choices.find((c) => c.id === tB.teacher.id)?.full, "shown as full");
+    await rejects(MT.chooseTeacher(actor(nia), { teacherId: tB.teacher.id }), /batch at your time is full/, "batch size respected");
+
+    const link = await MT.chooseTeacher(actor(nia), { teacherId: tA.teacher.id });
+    await rejects(MT.chooseTeacher(actor(nia), { teacherId: tC.teacher.id }), /final/, "choice is final");
+    await rejects(DM.setStudentPreference(actor(nia), { subject: "Biology", board: "ICSE", weekday: 2, startHour: 18 }), /can't be changed now/, "board and time fixed after the demos");
+    let mine = await MT.myTeacher(nia.id);
+    eq(mine.upcoming.length, MT.WEEKLY.weeksAhead, "next 4 weekly classes ready");
+    const c1 = mine.upcoming[0]!;
+    eq(c1.startsAt.getTime(), nextSlotStart(2, 18, new Date(), 0).getTime(), "at the student's slot");
+    eq(c1.price, 10000); eq(c1.teacherShare, 10000); eq(c1.platformShare, 0, "teacher keeps all ₹100");
+
+    // Same batch room for students of the same teacher at the same time.
+    await pastDemo(pooja, tA, 3); await pastDemo(pooja, tB, 2); await pastDemo(pooja, tC, 1);
+    const link2 = await MT.chooseTeacher(actor(pooja), { teacherId: tA.teacher.id });
+    eq(link2.batchCode, link.batchCode, "one batch room");
+
+    // RLS.
+    eq(await withScope({ userId: pooja.id }, (tx) => tx.tutorClass.count({ where: { id: c1.id } })), 0, "other students can't see");
+    eq(await withScope({ userId: tA.user.id }, (tx) => tx.tutorClass.count({ where: { id: c1.id } })), 1, "teacher sees");
+    await rejects(withScope({ userId: nia.id }, (tx) => tx.tutorClass.update({ where: { id: c1.id }, data: { status: "PAID" } })), /not found|row-level security/, "students can't mark paid (RLS)");
+
+    // Pay first: no joining until paid; teacher confirms.
+    const atStart = c1.startsAt;
+    const j0 = await MT.joinTutorClass(actor(nia), c1.id, atStart);
+    ok(!j0.ok && j0.reason === "unpaid", "must pay before joining");
+    await rejects(MT.submitClassProof(actor(nia), c1.id, { proofUrl: await proofFor(nia.id) }), /payment QR/, "teacher needs a QR");
+    await PAY.setTeacherQr(actor(tA.user), { paymentQrUrl: "/api/files/img/2026/12/abcdef.png" });
+    await rejects(MT.submitClassProof(actor(pooja), c1.id, { proofUrl: await proofFor(pooja.id) }), /not found/, "only that student pays");
+    await MT.submitClassProof(actor(nia), c1.id, { proofUrl: await proofFor(nia.id) });
+    ok((await MT.joinTutorClass(actor(nia), c1.id, atStart)).ok, "can join once paid (screenshot sent)");
+    let bal = await asPlatform((tx) => M.teacherBalance(tx, tA.teacher.id));
+    eq(bal.pending, 2 * MT.WEEKLY.weeksAhead * 10000, "8 unpaid classes pending");
+    await rejects(MT.confirmClassPayment(actor(tB.user), c1.id, true), /not found/, "other teachers can't confirm");
+    await MT.confirmClassPayment(actor(tA.user), c1.id, true);
+    bal = await asPlatform((tx) => M.teacherBalance(tx, tA.teacher.id));
+    eq(bal.collectedDirect, 10000, "₹100 to the teacher"); eq(bal.platformFeeOwed, 0, "no platform share"); eq(bal.balance, 0);
+    await rejects(MT.cancelTutorClass(actor(tA.user), c1.id), /already paid/, "paid classes can't be cancelled");
+
+    // Teacher cancels an unpaid class; an unpaid class that ended is missed (not charged).
+    const c2 = mine.upcoming[1]!;
+    await MT.cancelTutorClass(actor(tA.user), c2.id);
+    ok(!(await MT.joinTutorClass(actor(nia), c2.id, c2.startsAt)).ok, "cancelled class can't be joined");
+    const c3 = mine.upcoming[2]!;
+    await asPlatform((tx) => MT.ensureClasses(tx, link, new Date(c3.startsAt.getTime() + 61 * 60_000)));
+    eq((await asPlatform((tx) => tx.tutorClass.findUniqueOrThrow({ where: { id: c3.id } }))).classStatus, "MISSED", "unpaid + ended → missed");
+    mine = await MT.myTeacher(nia.id);
+    ok(mine.upcoming.every((c) => c.id !== c2.id), "cancelled class off the list");
+    const tw = await MT.teacherWeekly(actor(tA.user));
+    eq(tw.links.length, 2, "teacher sees both students");
   });
 
   await step("Suspending a teacher hides their posts", async () => {
