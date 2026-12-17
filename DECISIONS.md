@@ -1,0 +1,41 @@
+# Decisions
+
+"User" = the owner's explicit instruction; "Claude" = an implementation choice reported to the user and not objected to. Add new decisions at the bottom with a date. Original record: `docs/handover-2026-12-16/03_CLAUDE_HISTORY/IMPORTANT_DECISIONS.md`.
+
+## Product
+1. **Marketplace only; organisation/academy system removed** (User, 02 Dec). Don't reintroduce it.
+2. **Students create their own logins; teachers never set or see student passwords** (User, 02 Dec).
+3. **Chatbot = teacher-written quick questions; AI optional and off** (User, 02 Dec).
+4. **Rebrand to Nexora Tutors, "Where Tutors Meet Learners."** (User, 10 Dec). Internal `batchwise` names and `admin@batchwise.app` kept so nothing breaks.
+
+## Money
+5. **Prices:** ₹200/month (200 chats), ₹2,000/year (Claude's plan), ₹100 per class, split ₹30/₹70 (User).
+6. **Affiliates: 20% of every subscription, no time limit** (User); only while approved, no self-referral (Claude).
+7. **UPI QR + screenshot + manual approval, no gateway** (User, 10 Dec). Platform QR is the owner's own.
+8. **Class fees go to the teacher's QR; platform ₹30 netted from the teacher balance** (Claude, 10 Dec).
+9. **Teacher QR mandatory, replaceable but not removable** (User, 10 Dec); demo teachers use a placeholder QR (Claude).
+10. **Teacher-added students pay the normal ₹100** (Claude, 03 Dec; free option offered, unanswered).
+11. **Unpaid students can still join live sessions** (Claude, 03 Dec; restriction offered, unanswered).
+
+## Features / UX
+12. "My posts" label; fee answer "₹100 per class." (User).
+13. Add-student dropdown shows all platform students, masked emails; request authors shown as first name + last initial (User + Claude).
+14. Jitsi Meet (free) in a new tab (Claude).
+15. Email not configured (User: "leave this", 01 Dec).
+
+## Infrastructure
+16. Repo `Sukhpreet888/danceacademy` reused (a new repo couldn't be created, 28 Nov).
+17. Shared Supabase project, schema `batchwise` (free plan blocked a new project).
+18. Custom auth + Postgres RLS via `app.user_id` / `app.platform`, runtime role `batchwise_app`.
+19. Files stored in Postgres; payment proofs always private in the DB.
+20. Vercel Hobby → cron once a day; region Seoul next to the DB.
+21. Production migrations via Supabase MCP `apply_migration`, never `prisma migrate deploy`.
+
+## Working rules
+- Never ask for secrets in chat; the user adds them in Vercel.
+- Push to `main` = deploy; DB migration before dependent code.
+- Report what was verified locally vs live.
+
+## 2026-12-17 (takeover)
+22. **No deploy without explicit approval** (User, takeover instructions). Even doc-only commits to `main` trigger a production deploy, so they wait for approval too.
+23. **Project memory lives in the repo root** (`CLAUDE.md`, `PROJECT_CONTEXT.md`, `DEVELOPMENT_CHANGELOG.md`, `PENDING_WORK.md`, `DECISIONS.md`); the original handover package is preserved unchanged in `docs/handover-2026-12-16/` (User, takeover instructions).

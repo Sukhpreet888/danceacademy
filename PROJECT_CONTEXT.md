@@ -1,0 +1,46 @@
+# Project context — Nexora Tutors
+
+Last reviewed: 2026-12-17 (takeover by a new Claude account). Detailed reference docs: `docs/handover-2026-12-16/` (02_PROJECT_DOCUMENTATION for features, business logic, architecture, UI and API; 05_SUPABASE for the schema).
+
+## Product
+**Nexora Tutors** — "Where Tutors Meet Learners." A marketplace for independent tutors. Internal code name **Batchwise**.
+
+| Role | Becomes it by | Home |
+|---|---|---|
+| Visitor | — | `/`, `/classes`, `/pricing`, `/affiliates` |
+| Student | `/signup/student` | `/learn` (classes & chats, calendar, requirements) |
+| Teacher | `/signup/teacher` or "become a teacher" | `/t` (dashboard, My posts, calendar, chats, posts by students, earnings & billing, profile) |
+| Affiliate | apply at `/affiliates`, Super Admin approves | `/affiliate` |
+| Super Admin | `users.isSuperAdmin` (`admin@batchwise.app`) | `/admin` (payment approvals, teachers, class fees, subscriptions, payouts, affiliates, audit, settings) |
+
+## Money model (tracked, not processed)
+| Item | Rule |
+|---|---|
+| Teacher subscription | ₹200/month or ₹2,000/year, paid to the platform UPI QR; teacher uploads a screenshot; Super Admin approves → PAID. Renewal opens 7 days before period end. 200 AI chats/month, 7-day grace. |
+| Class fee | ₹100 per student per class, paid to the **teacher's** QR; student uploads proof; teacher confirms (`paidVia=TEACHER`). Split ₹30 platform / ₹70 teacher; the ₹30 is netted from the teacher's balance. |
+| Teacher QR | Mandatory to publish a post, add students or be joined. Can be replaced, not removed. |
+| Affiliates | 20% of every PAID subscription of referred teachers, no time limit, only while APPROVED, no self-referral. 60-day first-click referral cookie via `/r/<code>`. |
+| Payouts | Recorded manually by the Super Admin. |
+
+## Features (all live)
+Accounts & custom auth · teacher posts with FAQs and timetable · post chats with quick-question buttons (optional Claude AI) · enrolment with QR fee proof · teacher roster (dropdown of all students, masked emails) · calendar with Jitsi rooms and weekly timetables · student requirements with teacher replies · subscriptions via platform QR with admin approval · affiliate programme · Super Admin console · teacher earnings/balance · in-app notifications (email/SMS/WhatsApp adapters set to `log`) · Nexora branding · daily cron tick · private payment-proof uploads.
+
+## Tech stack
+Next.js 15 (App Router, Server Actions) · React 19 · TypeScript 5.9 · Tailwind 3 + Radix · Prisma 6 · Supabase Postgres 17 with RLS · zod · bcryptjs · Anthropic SDK (optional) · Jitsi Meet.
+
+## Infrastructure
+| Service | Details |
+|---|---|
+| GitHub | `Sukhpreet888/danceacademy` (public), `main` only; push = deploy |
+| Vercel | `danceacademy`, team `sukhpreets-projects`, Hobby, `icn1`, Node 26.x; cron `30 2 * * *`; Vercel Authentication on for preview/generated URLs, production alias public |
+| Supabase | `lqhyqkhlwlsxoazousif` (Seoul), shared with other apps; app uses schema `batchwise` only; no storage buckets, no edge functions, no Supabase Auth |
+| Env vars (Vercel, 12) | DATABASE_URL, DIRECT_URL, SESSION_SECRET (unread), CRON_SECRET, APP_URL, EMAIL/SMS/WHATSAPP_PROVIDER=log, STORAGE_PROVIDER=database, ALLOW_DEMO_BOOTSTRAP=false, BOOTSTRAP_TOKEN (unused), STUDENT_PASSWORD_KEY (unused) |
+
+## Database (schema `batchwise`)
+22 tables, 242 columns, RLS on 15 tables, 34 policies, 2 own functions (`app_user_id`, `app_platform`) plus 47 functions owned by the `citext` extension, 0 triggers, 0 views. 12 Prisma migrations locally; 10 hand-applied migration entries in production (same resulting schema). Full DDL: `docs/handover-2026-12-16/05_SUPABASE/COMPLETE_SCHEMA.sql`.
+
+## State at takeover (verified 2026-12-17)
+- `main` HEAD `e6feb87` "Rebrand to Nexora Tutors…"; the repo matches the handover source copy file-for-file.
+- Production deployment `dpl_6o8QNQekyV9ktC3eMUCHZoU6MJwS` READY on `e6feb87`; no runtime errors in the last 7 days.
+- Production data: 14 users (all created 28 Nov), 1 teacher (no QR), 1 post, 1 enrolment, 1 subscription, 1 session, 0 affiliates, 0 requests, `platform_settings` empty.
+- Locally: `npm run test:market` 27/27 passed; typecheck and build clean.
