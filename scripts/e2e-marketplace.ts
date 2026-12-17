@@ -572,6 +572,10 @@ async function main() {
     const p2 = await DM.setStudentPreference(actor(stu2), { subject: "Physics", board: "CBSE", grade: 8, weekday: 1, startHour: 17 });
     await asPlatform((tx) => tx.studentPreference.update({ where: { id: p2.id }, data: { feeStatus: "PAID" } }));
     await DM.bookDemo(actor(stu2), { teacherId: tB.teacher.id }); // fills Bela's 1 place this week
+    const m2 = await DM.matchingTeachers(stu.id);
+    ok(!m2.teachers.some((t) => t.id === tB.teacher.id), "teacher booked on that day and time is replaced…");
+    eq(m2.teachers.length, 5, "…by the next teacher free then");
+    ok(m2.teachers.every((t) => t.nextStart?.getTime() === first.getTime()), "all shown teachers are free on the student's day");
     const b1 = await DM.bookDemo(me, { teacherId: tA.teacher.id });
     eq(b1.startsAt.getTime(), first.getTime(), "first demo this week");
     await rejects(DM.bookDemo(me, { teacherId: tA.teacher.id }), /already have a demo with this teacher/, "one demo per teacher");

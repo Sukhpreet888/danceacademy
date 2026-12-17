@@ -2,6 +2,10 @@
 
 Newest first. Record every significant change: date, what changed, why (the user's request), what was verified locally and live. The detailed history before 2026-12-17 (25 commits, 28 Nov – 10 Dec 2026) is in `docs/handover-2026-12-16/03_CLAUDE_HISTORY/DEVELOPMENT_CHANGELOG.md` and `04_GITHUB/COMMIT_HISTORY.md`.
 
+## 2026-12-18 — A teacher already booked at the student's day and time makes way for the next free teacher
+- **Change (user: "if any teacher is booked for a particular day and slot, the next teacher available at that slot should be visible"):** on the student's list of up to 5 teachers, a teacher whose batch is already full on the student's next demo date (same day and time) no longer takes a place; the next matching teacher who is free then is shown instead. Full teachers only appear (with their later date) if fewer than 5 teachers are free. Teachers the student already booked or had a demo with stay at the top as before.
+- **Verified locally:** `test:market` 24/24 (new checks: after another student fills a teacher's only place, that teacher drops off the list, 5 teachers are still shown and all are free on the student's day); typecheck and build pass.
+
 ## 2026-12-18 — Same-day demos, even after the class has started
 - **Change (user: "if i am booking a demo for same day and the class time has already started then just for one time demo check allow me to enter that class"):** a demo can now be booked for today's slot with no notice, and even up to 50 minutes after it started; Join works straight away (the join window already runs until the end of the hour). Before, a demo needed 2 hours' notice, otherwise it went to next week. Weekly classes unchanged.
 - **Verified locally:** `test:market` 24/24 (new checks: today's 5 pm slot bookable at 3:30 pm; a 3 pm class that started 30 min ago is bookable; a 2 pm class nearly over goes to next week; a student booking 20 min after the start gets today's class and can join at once); typecheck and build pass.

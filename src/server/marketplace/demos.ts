@@ -199,17 +199,25 @@ export async function matchingTeachers(userId: string, requestId?: string | null
     };
     // Teachers the student already had or booked a demo with stay on the list first.
     const ordered = [...eligible.filter((t) => state(t.id) !== "none"), ...eligible.filter((t) => state(t.id) === "none")];
-    const teachers = [];
+    const rows = [];
     for (const t of ordered) {
-      if (teachers.length >= DEMOS.teachersShown) break;
       const open = state(t.id) === "none" ? await nextOpenStart(tx, t, pref, now, busy) : null;
       if (state(t.id) === "none" && !open) continue; // fully booked for the next few weeks
-      teachers.push({
+      rows.push({
         id: t.id, slug: t.slug, displayName: t.displayName, headline: t.headline,
         subjects: t.subjects, boards: t.boards, grades: t.grades, batchSize: t.batchSize, demo: state(t.id),
         nextStart: open?.startsAt ?? null, placesLeft: open?.placesLeft ?? null,
       });
     }
+    // The student's next free date at their slot. A teacher whose batch is already booked on that date
+    // gives their place on the list to the next teacher who is free then (they come back only if too few are free).
+    let soonest: number | null = null;
+    for (let w = 0; w < 6 && soonest === null; w++) {
+      const at = nextSlotStart(pref.weekday, pref.startHour, now, undefined, w).getTime();
+      if (!busy.has(at)) soonest = at;
+    }
+    const freeSoonest = (r: { demo: DemoState; nextStart: Date | null }) => r.demo !== "none" || r.nextStart?.getTime() === soonest;
+    const teachers = [...rows.filter(freeSoonest), ...rows.filter((r) => !freeSoonest(r))].slice(0, DEMOS.teachersShown);
     return { pref, teachers };
   });
 }
