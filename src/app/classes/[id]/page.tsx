@@ -78,6 +78,13 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
             <div className="mt-1 font-medium">{post.teacher.displayName}</div>
             {post.teacher.headline && <p className="text-sm text-muted-foreground">{post.teacher.headline}</p>}
             {post.teacher.bio && <p className="mt-2 line-clamp-6 text-sm">{post.teacher.bio}</p>}
+            {(post.teacher.boards.length > 0 || post.teacher.batchSize) && (
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {post.teacher.boards.map((b) => <Badge key={b} tone="blue">{b}</Badge>)}
+                {post.teacher.batchSize && <Badge>Up to {post.teacher.batchSize} per batch</Badge>}
+              </div>
+            )}
+            <Link href={`/teachers/${post.teacher.slug}`} className="mt-3 inline-block text-sm text-primary hover:underline">View teacher profile →</Link>
           </div>
         </aside>
       </main>

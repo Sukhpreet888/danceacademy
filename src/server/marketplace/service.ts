@@ -120,7 +120,11 @@ export async function updateTeacherProfile(actor: Actor, raw: unknown) {
   const i = teacherProfileSchema.parse(raw);
   return withScope({ userId: actor.userId }, (tx) => tx.teacherProfile.update({
     where: { id: t.id },
-    data: { displayName: i.displayName, headline: i.headline || null, bio: i.bio || null, subjects: (i.subjects ?? "").split(",").map((s) => s.trim()).filter(Boolean).slice(0, 10) },
+    data: {
+      displayName: i.displayName, headline: i.headline || null, bio: i.bio || null,
+      // Subjects are normally set with the teaching details (updateTeaching); only change them here if sent.
+      ...(i.subjects !== undefined ? { subjects: i.subjects.split(",").map((s) => s.trim()).filter(Boolean).slice(0, 10) } : {}),
+    },
   }));
 }
 

@@ -1,0 +1,39 @@
+/** Tutoring catalogue: subjects, school boards and weekly 1-hour slots (Indian time). */
+
+/** Default subject list; the Super Admin can edit it (platform setting "subjects"). */
+export const DEFAULT_SUBJECTS = [
+  "Maths", "Science", "Physics", "Chemistry", "Biology", "English", "Hindi",
+  "Social Studies", "Computer Science", "Accountancy", "Economics",
+] as const;
+
+export const BOARDS = ["CBSE", "ICSE", "State Board", "IB", "IGCSE"] as const;
+export type Board = (typeof BOARDS)[number];
+
+/** Start hours a teacher can offer: 6 am to 9 pm (last slot 9–10 pm). */
+export const SLOT_HOURS = Array.from({ length: 16 }, (_, i) => i + 6);
+/** Monday first, as Indian timetables are usually written. 0 = Sunday. */
+export const WEEKDAYS = [1, 2, 3, 4, 5, 6, 0] as const;
+export const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
+export const WEEKDAY_LONG = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
+
+export const MAX_BATCH_SIZE = 100;
+
+function hourLabel(h: number, withSuffix = true) {
+  const x = h % 12 === 0 ? 12 : h % 12;
+  return withSuffix ? `${x} ${h < 12 ? "am" : "pm"}` : `${x}`;
+}
+
+/** 17 → "5–6 pm"; 11 → "11 am–12 pm". */
+export function slotLabel(startHour: number) {
+  const end = startHour + 1;
+  const sameHalf = (startHour < 12) === (end < 12) && end !== 24;
+  return sameHalf ? `${hourLabel(startHour, false)}–${hourLabel(end)}` : `${hourLabel(startHour)}–${hourLabel(end % 24)}`;
+}
+
+/** "Mon 5–6 pm" */
+export function slotName(weekday: number, startHour: number) {
+  return `${WEEKDAY_SHORT[weekday] ?? "?"} ${slotLabel(startHour)}`;
+}
+
+export type Slot = { weekday: number; startHour: number };
+export const slotKey = (s: Slot) => `${s.weekday}-${s.startHour}`;

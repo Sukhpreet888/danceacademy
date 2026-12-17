@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Wallet, Megaphone, Users } from "lucide-react";
 import { getTeacherPage, teacherOverview } from "@/server/marketplace/pages";
+import { profileGaps, teacherSlots } from "@/server/marketplace/tutoring";
 import { PageHeader, Section, StatCard, StatusBadge } from "@/components/app/page";
 import { PostEditor } from "@/components/market/post-actions";
 import { fmtDate, formatMoney } from "@/lib/utils";
@@ -17,6 +18,7 @@ export default async function TeacherHome() {
     tx.postEnrollment.count({ where: { teacherId: teacher.id, status: "DUE", proofSubmittedAt: { not: null } } }),
   ]));
   const sub = subscription.sub;
+  const gaps = profileGaps(teacher, (await teacherSlots(teacher.id)).length);
   return (
     <>
       <PageHeader title={`Welcome, ${teacher.displayName.split(" ")[0]}`} description="Post classes, manage your students and track what you've earned." actions={<PostEditor hasQr={!!teacher.paymentQrUrl} />} />
@@ -32,6 +34,12 @@ export default async function TeacherHome() {
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-blue-300 bg-blue-50 px-4 py-3 text-sm text-blue-900 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-200">
           <span>{toConfirm} student payment{toConfirm === 1 ? "" : "s"} to confirm — students paid your QR and uploaded a screenshot.</span>
           <Link href="/t/posts" className="font-medium underline">Open My posts → Students</Link>
+        </div>
+      )}
+      {gaps.length > 0 && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+          <span><b>Finish your profile so students can find you:</b> add your {gaps.join(", ")}.</span>
+          <Link href="/t/profile" className="font-medium underline">Complete profile →</Link>
         </div>
       )}
       {!teacher.paymentQrUrl && (

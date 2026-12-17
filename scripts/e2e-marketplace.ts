@@ -7,6 +7,7 @@ import * as AF from "../src/server/affiliates/service";
 import * as SE from "../src/server/marketplace/sessions";
 import { occurrences } from "../src/lib/schedule";
 import * as PAY from "../src/server/marketplace/payments";
+import * as TU from "../src/server/marketplace/tutoring";
 import { randomBytes } from "node:crypto";
 import { readFaqs } from "../src/lib/faq";
 
@@ -403,10 +404,46 @@ async function main() {
     ok(j.created, "joinable once the QR is added");
   });
 
+  await step("Teacher profile: subjects, boards, batch size and weekly slots — public, and only the teacher can change them", async () => {
+    const t = actor(teacher.user);
+    eq(TU.profileGaps({ subjects: [], boards: [], batchSize: null }, 0).join(","), "subjects,boards,batch size,time slots", "gaps listed");
+    await rejects(TU.updateTeaching(actor(s1), { subjects: ["Maths"] }), /Teacher account required/, "students can't");
+    await rejects(TU.updateTeaching(t, { subjects: ["Astrology"], boards: [] }), /from the list/, "subject must be on the list");
+    await rejects(TU.updateTeaching(t, { subjects: ["Maths"], boards: ["Oxford"] }), /from the list/, "board must be on the list");
+    await rejects(TU.updateTeaching(t, { subjects: ["Maths"], boards: ["CBSE"], batchSize: 0 }), /1 to 100/, "batch size at least 1");
+    await rejects(TU.updateTeaching(t, { subjects: ["Maths"], boards: ["CBSE"], batchSize: 101 }), /1 to 100/, "batch size at most 100");
+    const saved = await TU.updateTeaching(t, { subjects: ["Maths", "Science", "Dance"], boards: ["CBSE", "ICSE"], batchSize: "8" });
+    eq(saved.subjects.join(), "Maths,Science,Dance", "list subjects + the teacher's older subject kept");
+    eq(saved.boards.join(), "CBSE,ICSE"); eq(saved.batchSize, 8);
+    eq((await TU.updateTeaching(t, { subjects: ["Maths"], boards: ["CBSE"], batchSize: "" })).batchSize, null, "batch size can be cleared");
+    await rejects(TU.updateTeaching(t, { subjects: ["Maths", "Dance"], boards: [] }), /from the list/, "an older subject can't be re-added once removed");
+    await TU.updateTeaching(t, { subjects: ["Maths", "Science"], boards: ["CBSE", "ICSE"], batchSize: 8 });
+
+    await rejects(TU.setTeacherSlots(actor(s1), { slots: [] }), /Teacher account required/, "students can't set slots");
+    await rejects(TU.setTeacherSlots(t, { slots: [{ weekday: 1, startHour: 23 }] }), /between 6 am and 10 pm/, "outside the allowed hours");
+    await rejects(TU.setTeacherSlots(t, { slots: [{ weekday: 7, startHour: 17 }] }), /aren't valid/, "bad weekday");
+    eq((await TU.setTeacherSlots(t, { slots: [{ weekday: 1, startHour: 17 }, { weekday: 1, startHour: 17 }, { weekday: 3, startHour: 17 }, { weekday: 6, startHour: 10 }] })).count, 3, "duplicates ignored");
+    eq((await TU.setTeacherSlots(t, { slots: [{ weekday: 1, startHour: 17 }, { weekday: 3, startHour: 17 }] })).count, 2, "saving replaces the old slots");
+    eq((await TU.teacherSlots(teacher.teacher.id)).map((x) => `${x.weekday}-${x.startHour}`).join(), "1-17,3-17");
+    eq(await withScope({ userId: s1.id }, (tx) => tx.teacherSlot.count({ where: { teacherId: teacher.teacher.id } })), 2, "students can read availability (RLS)");
+    await rejects(withScope({ userId: teacher.user.id }, (tx) => tx.teacherSlot.create({ data: { teacherId: teacher.teacher.id, teacherUserId: teacher.user.id, weekday: 2, startHour: 9 } })), /row-level security/, "direct writes blocked (RLS)");
+    const pub = await TU.publicTeacher(teacher.teacher.slug);
+    eq(pub.boards.join(), "CBSE,ICSE"); eq(pub.batchSize, 8); eq(pub.slots.length, 2, "public page shows slots");
+    eq(TU.profileGaps(pub, pub.slots.length).length, 0, "profile complete");
+
+    await rejects(TU.setSubjectList(t, { subjects: "Maths" }), /Super Admin/, "only the Super Admin edits the subject list");
+    await rejects(TU.setSubjectList(actor(admin, true), { subjects: " \n , " }), /at least one/, "list can't be empty");
+    eq((await TU.setSubjectList(actor(admin, true), { subjects: "Maths\nmaths\nSanskrit, Music" })).join(), "Maths,Sanskrit,Music", "de-duplicated");
+    eq((await TU.updateTeaching(t, { subjects: ["Sanskrit"], boards: ["CBSE"], batchSize: 8 })).subjects.join(), "Sanskrit", "new subject usable");
+    await asPlatform((tx) => tx.platformSetting.delete({ where: { key: "subjects" } }));
+    eq((await TU.subjectList()).length, 11, "default list when not set");
+  });
+
   await step("Suspending a teacher hides their posts", async () => {
     await M.setTeacherStatus(actor(admin, true), teacher.teacher.id, "SUSPENDED");
     eq(await withScope({ userId: s1.id }, (tx) => tx.marketPost.count({ where: { id: postId } })), 0, "post hidden");
     await rejects(M.upsertPost(actor(teacher.user), null, { title: "New class here", body: "x".repeat(40) }), /suspended/, "can't post");
+    await rejects(TU.publicTeacher(teacher.teacher.slug), /not found/, "suspended teacher's page is hidden");
   });
 
   console.log(`\n${passed} passed, ${failed} failed\n`);

@@ -1,17 +1,36 @@
+import Link from "next/link";
 import { getTeacherPage } from "@/server/marketplace/pages";
 import { PageHeader, Section } from "@/components/app/page";
-import { TeacherProfileForm } from "@/components/market/teacher-forms";
+import { AvailabilityGrid, TeacherProfileForm, TeachingForm } from "@/components/market/teacher-forms";
+import { profileGaps, subjectList, teacherSlots } from "@/server/marketplace/tutoring";
 
 export const metadata = { title: "Profile" };
 
 export default async function ProfilePage() {
   const { teacher } = await getTeacherPage();
+  const [subjects, slots] = await Promise.all([subjectList(), teacherSlots(teacher.id)]);
+  // Keep subjects saved before the platform list existed, so they aren't silently dropped.
+  const subjectOptions = [...subjects, ...teacher.subjects.filter((s) => !subjects.includes(s))];
+  const gaps = profileGaps(teacher, slots.length);
   return (
     <>
-      <PageHeader title="Public profile" description="Shown to students on every class you post." />
-      <Section className="max-w-2xl">
-        <TeacherProfileForm initial={{ displayName: teacher.displayName, headline: teacher.headline ?? "", bio: teacher.bio ?? "", subjects: teacher.subjects.join(", ") }} />
-      </Section>
+      <PageHeader title="Public profile" description={<>Students see this on your <Link href={`/teachers/${teacher.slug}`} className="text-primary hover:underline">teacher page</Link> and on every class you post.</>} />
+      {gaps.length > 0 && (
+        <div className="mb-4 max-w-3xl rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+          <b>Finish your profile so students can find you:</b> add your {gaps.join(", ")}.
+        </div>
+      )}
+      <div className="flex max-w-3xl flex-col gap-6">
+        <Section title="About you">
+          <TeacherProfileForm initial={{ displayName: teacher.displayName, headline: teacher.headline ?? "", bio: teacher.bio ?? "" }} />
+        </Section>
+        <Section title="What you teach" description="Subjects, school boards and how many students fit in one batch.">
+          <TeachingForm initial={{ subjects: teacher.subjects, boards: teacher.boards, batchSize: teacher.batchSize }} subjectOptions={subjectOptions} />
+        </Section>
+        <Section title="When you're available" description="Tick the 1-hour slots you can teach every week (Indian time). Students pick a time slot and are shown teachers free at that time.">
+          <AvailabilityGrid initial={slots} />
+        </Section>
+      </div>
     </>
   );
 }

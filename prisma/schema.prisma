@@ -9,9 +9,9 @@ generator client {
 }
 
 datasource db {
-  provider   = "postgresql"
-  url        = env("DATABASE_URL")
-  directUrl  = env("DIRECT_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 // ───────────────────────────── Enums ─────────────────────────────
@@ -53,35 +53,35 @@ enum RecipientType {
 // ───────────────────────────── Platform & identity ─────────────────────────────
 
 model User {
-  id            String     @id @default(uuid()) @db.Uuid
-  email         String     @unique @db.Citext
-  phone         String?
-  name          String
-  passwordHash  String?
-  isSuperAdmin  Boolean    @default(false)
-  avatarUrl     String?
-  status        UserStatus @default(ACTIVE)
-  lastLoginAt   DateTime?
-  createdAt     DateTime   @default(now())
-  updatedAt     DateTime   @updatedAt
+  id           String     @id @default(uuid()) @db.Uuid
+  email        String     @unique @db.Citext
+  phone        String?
+  name         String
+  passwordHash String?
+  isSuperAdmin Boolean    @default(false)
+  avatarUrl    String?
+  status       UserStatus @default(ACTIVE)
+  lastLoginAt  DateTime?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
 
-  sessions      AuthSession[]
-  resetTokens   PasswordResetToken[]
-  affiliate     Affiliate?
+  sessions    AuthSession[]
+  resetTokens PasswordResetToken[]
+  affiliate   Affiliate?
 
   @@map("users")
 }
 
 model AuthSession {
-  id            String    @id @default(uuid()) @db.Uuid
-  userId        String    @db.Uuid
-  tokenHash     String    @unique
-  expiresAt     DateTime
-  ip            String?
-  userAgent     String?
-  createdAt     DateTime  @default(now())
-  lastSeenAt    DateTime  @default(now())
-  revokedAt     DateTime?
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @db.Uuid
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  ip         String?
+  userAgent  String?
+  createdAt  DateTime  @default(now())
+  lastSeenAt DateTime  @default(now())
+  revokedAt  DateTime?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -157,31 +157,31 @@ model JobRun {
 // ───────────────────────────── Notifications ─────────────────────────────
 
 model Notification {
-  id                 String               @id @default(uuid()) @db.Uuid
-  channel            NotificationChannel
-  category           NotificationCategory @default(ESSENTIAL)
-  status             NotificationStatus   @default(QUEUED)
-  templateKey        String
-  recipientType      RecipientType
-  recipientUserId    String?              @db.Uuid
-  recipientName      String?
-  toAddress          String?
-  subject            String?
-  body               String
-  data               Json?
-  dedupeKey          String               @unique
-  attempts           Int                  @default(0)
-  maxAttempts        Int                  @default(5)
-  nextAttemptAt      DateTime             @default(now())
-  lastError          String?
-  provider           String?
-  providerMessageId  String?
-  sentAt             DateTime?
-  readAt             DateTime?
-  relatedType        String?
-  relatedId          String?              @db.Uuid
-  createdAt          DateTime             @default(now())
-  updatedAt          DateTime             @updatedAt
+  id                String               @id @default(uuid()) @db.Uuid
+  channel           NotificationChannel
+  category          NotificationCategory @default(ESSENTIAL)
+  status            NotificationStatus   @default(QUEUED)
+  templateKey       String
+  recipientType     RecipientType
+  recipientUserId   String?              @db.Uuid
+  recipientName     String?
+  toAddress         String?
+  subject           String?
+  body              String
+  data              Json?
+  dedupeKey         String               @unique
+  attempts          Int                  @default(0)
+  maxAttempts       Int                  @default(5)
+  nextAttemptAt     DateTime             @default(now())
+  lastError         String?
+  provider          String?
+  providerMessageId String?
+  sentAt            DateTime?
+  readAt            DateTime?
+  relatedType       String?
+  relatedId         String?              @db.Uuid
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
 
   @@index([status, nextAttemptAt])
   @@index([recipientUserId, channel, readAt])
@@ -189,20 +189,20 @@ model Notification {
 }
 
 model AuditLog {
-  id             String   @id @default(uuid()) @db.Uuid
-  actorUserId    String?  @db.Uuid
-  actorName      String?
-  action         String
-  entityType     String
-  entityId       String?
-  summary        String?
-  before         Json?
-  after          Json?
-  meta           Json?
-  ip             String?
-  userAgent      String?
-  supportMode    Boolean  @default(false)
-  createdAt      DateTime @default(now())
+  id          String   @id @default(uuid()) @db.Uuid
+  actorUserId String?  @db.Uuid
+  actorName   String?
+  action      String
+  entityType  String
+  entityId    String?
+  summary     String?
+  before      Json?
+  after       Json?
+  meta        Json?
+  ip          String?
+  userAgent   String?
+  supportMode Boolean  @default(false)
+  createdAt   DateTime @default(now())
 
   @@index([entityType, entityId])
   @@map("audit_logs")
@@ -251,59 +251,64 @@ enum ChatRole {
 }
 
 model TeacherProfile {
-  id          String        @id @default(uuid()) @db.Uuid
-  userId      String        @unique @db.Uuid
-  displayName String
-  slug        String        @unique
-  headline    String?
-  bio         String?
-  subjects    String[]      @default([])
-  status      TeacherStatus @default(ACTIVE)
+  id              String          @id @default(uuid()) @db.Uuid
+  userId          String          @unique @db.Uuid
+  displayName     String
+  slug            String          @unique
+  headline        String?
+  bio             String?
+  subjects        String[]        @default([])
+  status          TeacherStatus   @default(ACTIVE)
   /// Plan used for the next subscription period (the current one too while it is unpaid).
   billingInterval BillingInterval @default(MONTHLY)
   /// Affiliate who referred this teacher (earns 20% of every subscription they pay for).
-  affiliateId String?       @db.Uuid
-  referredAt  DateTime?
+  affiliateId     String?         @db.Uuid
+  referredAt      DateTime?
   /// UPI QR image students scan to pay this teacher's class fees directly.
-  paymentQrUrl String?
+  paymentQrUrl    String?
   /// UPI ID / payee note shown under the QR.
-  paymentUpi   String?
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
+  paymentUpi      String?
+  /// School boards taught, e.g. CBSE, ICSE (see BOARDS in src/lib/tutoring.ts).
+  boards          String[]        @default([])
+  /// Maximum students in one batch (shown to students).
+  batchSize       Int?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
 
-  affiliate     Affiliate?  @relation(fields: [affiliateId], references: [id], onDelete: SetNull)
+  affiliate     Affiliate?            @relation(fields: [affiliateId], references: [id], onDelete: SetNull)
   subscriptions TeacherSubscription[]
   posts         MarketPost[]
   payouts       TeacherPayout[]
+  slots         TeacherSlot[]
 
   @@map("teacher_profiles")
 }
 
 model TeacherSubscription {
-  id            String       @id @default(uuid()) @db.Uuid
-  teacherId     String       @db.Uuid
-  teacherUserId String       @db.Uuid
-  periodStart   DateTime
-  periodEnd     DateTime
-  interval      BillingInterval @default(MONTHLY)
-  amount        Int          // paise
+  id               String          @id @default(uuid()) @db.Uuid
+  teacherId        String          @db.Uuid
+  teacherUserId    String          @db.Uuid
+  periodStart      DateTime
+  periodEnd        DateTime
+  interval         BillingInterval @default(MONTHLY)
+  amount           Int // paise
   /// AI chats per month (a yearly period gets this many in each month)
-  chatQuota     Int
-  status        ChargeStatus @default(DUE)
-  paidAt        DateTime?
-  markedById    String?      @db.Uuid
-  note          String?
+  chatQuota        Int
+  status           ChargeStatus    @default(DUE)
+  paidAt           DateTime?
+  markedById       String?         @db.Uuid
+  note             String?
   /// Teacher's payment screenshot (paid to the platform QR), waiting for Super Admin approval.
   proofUrl         String?
   proofRef         String?
   proofSubmittedAt DateTime?
   /// Why the last screenshot was rejected (cleared on approval / a new upload).
   reviewNote       String?
-  createdAt     DateTime     @default(now())
+  createdAt        DateTime        @default(now())
 
-  teacher     TeacherProfile       @relation(fields: [teacherId], references: [id], onDelete: Cascade)
-  chats       PostChat[]
-  commission  AffiliateCommission?
+  teacher    TeacherProfile       @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  chats      PostChat[]
+  commission AffiliateCommission?
 
   @@unique([teacherId, periodStart])
   @@index([teacherId, periodEnd])
@@ -319,9 +324,9 @@ model MarketPost {
   summary       String?
   body          String
   schedule      String?
-  mode          String?    // ONLINE | IN_PERSON | HYBRID
+  mode          String? // ONLINE | IN_PERSON | HYBRID
   location      String?
-  price         Int        // paise, fixed at creation
+  price         Int // paise, fixed at creation
   /// Teacher-written quick questions [{ q, a }] that students tap for an instant answer.
   faqs          Json       @default("[]")
   status        PostStatus @default(DRAFT)
@@ -329,7 +334,7 @@ model MarketPost {
   createdAt     DateTime   @default(now())
   updatedAt     DateTime   @updatedAt
 
-  teacher     TeacherProfile   @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  teacher     TeacherProfile    @relation(fields: [teacherId], references: [id], onDelete: Cascade)
   enrollments PostEnrollment[]
   chats       PostChat[]
   sessions    ClassSession[]
@@ -341,24 +346,24 @@ model MarketPost {
 }
 
 model PostEnrollment {
-  id            String       @id @default(uuid()) @db.Uuid
-  postId        String       @db.Uuid
-  teacherId     String       @db.Uuid
-  teacherUserId String       @db.Uuid
-  studentUserId String       @db.Uuid
-  price         Int
-  platformShare Int
-  teacherShare  Int
-  status        ChargeStatus @default(DUE)
-  paidAt        DateTime?
-  markedById    String?      @db.Uuid
+  id               String       @id @default(uuid()) @db.Uuid
+  postId           String       @db.Uuid
+  teacherId        String       @db.Uuid
+  teacherUserId    String       @db.Uuid
+  studentUserId    String       @db.Uuid
+  price            Int
+  platformShare    Int
+  teacherShare     Int
+  status           ChargeStatus @default(DUE)
+  paidAt           DateTime?
+  markedById       String?      @db.Uuid
   /// PLATFORM (collected by Batchwise) or TEACHER (student paid the teacher's own QR).
-  paidVia       String?
+  paidVia          String?
   /// Student's payment screenshot for the teacher's QR, waiting for the teacher to confirm.
   proofUrl         String?
   proofRef         String?
   proofSubmittedAt DateTime?
-  createdAt     DateTime     @default(now())
+  createdAt        DateTime     @default(now())
 
   post MarketPost @relation(fields: [postId], references: [id], onDelete: Restrict)
 
@@ -433,18 +438,18 @@ model TeacherPayout {
 // Money is tracked (not collected), like the rest of the marketplace.
 
 model Affiliate {
-  id             String          @id @default(uuid()) @db.Uuid
-  userId         String          @unique @db.Uuid
-  code           String          @unique
-  status         AffiliateStatus @default(PENDING)
-  pitch          String?
-  website        String?
-  payoutDetails  String?
-  reviewNote     String?
-  reviewedById   String?         @db.Uuid
-  approvedAt     DateTime?
-  createdAt      DateTime        @default(now())
-  updatedAt      DateTime        @updatedAt
+  id            String          @id @default(uuid()) @db.Uuid
+  userId        String          @unique @db.Uuid
+  code          String          @unique
+  status        AffiliateStatus @default(PENDING)
+  pitch         String?
+  website       String?
+  payoutDetails String?
+  reviewNote    String?
+  reviewedById  String?         @db.Uuid
+  approvedAt    DateTime?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
 
   user        User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
   teachers    TeacherProfile[]
@@ -461,9 +466,9 @@ model AffiliateCommission {
   affiliateUserId String   @db.Uuid
   teacherId       String   @db.Uuid
   subscriptionId  String   @unique @db.Uuid
-  baseAmount      Int      // subscription amount (paise)
-  rateBps         Int      // basis points, 2000 = 20%
-  amount          Int      // commission (paise)
+  baseAmount      Int // subscription amount (paise)
+  rateBps         Int // basis points, 2000 = 20%
+  amount          Int // commission (paise)
   createdAt       DateTime @default(now())
 
   affiliate    Affiliate           @relation(fields: [affiliateId], references: [id], onDelete: Cascade)
@@ -532,7 +537,7 @@ model StudentRequest {
   title         String
   subject       String?
   details       String
-  mode          String?       // ONLINE | IN_PERSON | EITHER
+  mode          String? // ONLINE | IN_PERSON | EITHER
   location      String?
   schedule      String?
   budget        String?
@@ -565,4 +570,20 @@ model RequestResponse {
   @@unique([requestId, teacherId])
   @@index([teacherId])
   @@map("request_responses")
+}
+
+/// A weekly 1-hour slot when a teacher is available (Indian time): weekday 0 = Sunday … 6 = Saturday, startHour 0–23.
+model TeacherSlot {
+  id            String   @id @default(uuid()) @db.Uuid
+  teacherId     String   @db.Uuid
+  teacherUserId String   @db.Uuid
+  weekday       Int      @db.SmallInt
+  startHour     Int      @db.SmallInt
+  createdAt     DateTime @default(now())
+
+  teacher TeacherProfile @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+
+  @@unique([teacherId, weekday, startHour])
+  @@index([weekday, startHour])
+  @@map("teacher_slots")
 }

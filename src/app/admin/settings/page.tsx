@@ -1,6 +1,7 @@
 import { asPlatform } from "@/server/db";
 import { KV, PageHeader, Section } from "@/components/app/page";
-import { PlatformSettingsForm, TestEmailForm } from "@/components/admin/dialogs";
+import { PlatformSettingsForm, SubjectListForm, TestEmailForm } from "@/components/admin/dialogs";
+import { subjectList } from "@/server/marketplace/tutoring";
 import { emailDeliveryConfigured } from "@/server/notify/adapters";
 import { ActionButton } from "@/components/app/form";
 import { runJobsNowAction } from "@/server/actions/admin";
@@ -19,7 +20,7 @@ export default async function SettingsPage() {
     tx.jobRun.findMany({ orderBy: { startedAt: "desc" }, take: 15 }),
     tx.notification.groupBy({ by: ["status", "channel"], _count: true }),
   ]));
-  const payTo = await platformPayTo();
+  const [payTo, subjects] = await Promise.all([platformPayTo(), subjectList()]);
   const v = (setting?.value ?? { supportEmail: "support@batchwise.app", allowSelfRegistration: true, defaultTrialDays: 30, maintenanceBanner: "" }) as Record<string, unknown>;
   return (
     <>
@@ -30,6 +31,9 @@ export default async function SettingsPage() {
         </Section>
         <Section title="Subscription payment QR" description="Teachers scan this to pay their subscription, then upload a screenshot for approval (Marketplace → Payment approvals)." actions={<PlatformQrForm initial={payTo} />}>
           <div className="max-w-64"><PayQr to={payTo} amountLabel={`${formatMoney(PLANS.MONTHLY.price)} / ${formatMoney(PLANS.YEARLY.price)}`} /></div>
+        </Section>
+        <Section title="Subjects" description="Teachers tick the subjects they teach from this list; students choose one." actions={<SubjectListForm subjects={subjects} />}>
+          <div className="flex flex-wrap gap-1.5">{subjects.map((s) => <Badge key={s}>{s}</Badge>)}</div>
         </Section>
         <Section title="Email delivery" description="Configured with server environment variables (EMAIL_PROVIDER, SMTP_*, EMAIL_FROM)." actions={<TestEmailForm />}>
           <KV items={[

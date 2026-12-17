@@ -4,6 +4,7 @@ import { actionAuth, getRequestMeta } from "../web/session";
 import * as M from "../marketplace/service";
 import * as S from "../marketplace/sessions";
 import * as P from "../marketplace/payments";
+import * as TU from "../marketplace/tutoring";
 import * as authSvc from "../services/auth";
 import { setSessionCookie } from "./auth";
 import { cookies } from "next/headers";
@@ -65,6 +66,15 @@ export async function setPostStatusAction(id: string, status: "DRAFT" | "PUBLISH
 }
 export async function updateTeacherProfileAction(input: In) {
   return run(async () => { const a = await actionAuth(); await M.updateTeacherProfile(a.actor, input); }, "Profile saved");
+}
+export async function updateTeachingAction(input: In) {
+  return run(async () => { const a = await actionAuth(); await TU.updateTeaching(a.actor, input); }, "Teaching details saved");
+}
+export async function setTeacherSlotsAction(slots: { weekday: number; startHour: number }[]) {
+  return run(async () => { const a = await actionAuth(); return TU.setTeacherSlots(a.actor, { slots }); }, "Time slots saved");
+}
+export async function setSubjectListAction(input: In) {
+  return run(async () => { const a = await actionAuth(); await TU.setSubjectList(a.actor, input); }, "Subject list saved");
 }
 
 // Live class sessions (teacher)
