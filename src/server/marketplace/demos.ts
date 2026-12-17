@@ -9,7 +9,7 @@ import type { Actor } from "../context";
 import { currentSubscription, subscriptionActive } from "./service";
 import { subjectList } from "./tutoring";
 import { SESSION_RULES } from "./sessions";
-import { BOARDS, DEMOS, SLOT_HOURS, demoWhen, nextSlotStart, slotName } from "@/lib/tutoring";
+import { BOARDS, DEMOS, SLOT_HOURS, demoWhen, istSlot, nextSlotStart, slotName } from "@/lib/tutoring";
 
 const ROOM_HOST = "https://meet.jit.si";
 export const demoRoomUrl = (d: { roomCode: string }) => `${ROOM_HOST}/NexoraTutors-demo-${d.roomCode}`;
@@ -33,7 +33,11 @@ export async function studentPreference(userId: string) {
   return asPlatform((tx) => tx.studentPreference.findUnique({ where: { userId } }));
 }
 
-/** Saves the student's subject, board and weekly slot. The subject is fixed once chosen; board and time can change. */
+/**
+ * Saves the student's subject, class, board and weekly slot.
+ * The subject can be changed until a teacher is chosen (not while a demo is booked); each subject has its own 3 demos.
+ * Once a subject's 3 demos are done, its class, board and time are fixed (the chosen teacher's classes are at that time).
+ */
 export async function setStudentPreference(actor: Actor, raw: unknown) {
   const userId = needUser(actor);
   const i = preferenceSchema.parse(raw);
@@ -44,13 +48,22 @@ export async function setStudentPreference(actor: Actor, raw: unknown) {
   if (!(SLOT_HOURS as readonly number[]).includes(i.startHour)) throw badRequest("Choose a time between 6 am and 10 pm.", { startHour: "Choose a time" });
   return asPlatform(async (tx) => {
     const existing = await tx.studentPreference.findUnique({ where: { userId } });
-    if (existing && existing.subject !== subject) throw badRequest(`Your subject is ${existing.subject}. It can't be changed.`, { subject: "Can't be changed" });
-    if (existing) {
-      // After all 3 demos the board and time are fixed too: the chosen teacher's classes are at that time.
-      const done = (await tx.demoBooking.findMany({ where: { studentUserId: userId, status: "BOOKED" }, select: { startsAt: true } })).filter((d) => demoDone(d)).length;
-      const chosen = await tx.studentTeacher.count({ where: { studentUserId: userId } });
-      if ((chosen || done >= DEMOS.perStudent) && (existing.board !== i.board || existing.weekday !== i.weekday || existing.startHour !== i.startHour || (existing.grade !== null && existing.grade !== i.grade))) {
-        throw badRequest("Your demos are done, so your class, board and time can't be changed now.");
+    const chosen = await tx.studentTeacher.findUnique({ where: { studentUserId: userId }, select: { subject: true } });
+    const booked = await tx.demoBooking.findMany({ where: { studentUserId: userId, status: "BOOKED" }, select: { subject: true, board: true, grade: true, startsAt: true }, orderBy: { startsAt: "asc" } });
+    if (existing && existing.subject !== subject) {
+      if (chosen) throw badRequest(`You've chosen your ${chosen.subject} teacher, so your subject can't be changed now.`, { subject: "Can't be changed" });
+      if (booked.some((d) => !demoDone(d))) throw badRequest("You have a demo class booked. Cancel it first (before it starts), then change your subject.", { subject: "Cancel your booked demo first" });
+    }
+    if (chosen && (existing?.board !== i.board || existing?.weekday !== i.weekday || existing?.startHour !== i.startHour || (existing?.grade !== null && existing?.grade !== i.grade))) {
+      throw badRequest("You've chosen your teacher, so your class, board and time can't be changed now.");
+    }
+    // A subject whose 3 demos are done keeps the class, board and time of those demos.
+    const done = booked.filter((d) => d.subject === subject && demoDone(d));
+    if (!chosen && done.length >= DEMOS.perStudent) {
+      const last = done[done.length - 1];
+      const slot = istSlot(last.startsAt);
+      if (last.board !== i.board || slot.weekday !== i.weekday || slot.startHour !== i.startHour || (last.grade !== null && last.grade !== i.grade)) {
+        throw badRequest(`Your ${subject} demos are done, so keep ${last.grade ? `Class ${last.grade}, ` : ""}${last.board}, ${slotName(slot.weekday, slot.startHour)} for ${subject}.`);
       }
     }
     const data = { subject, board: i.board, grade: i.grade, weekday: i.weekday, startHour: i.startHour };
@@ -108,8 +121,9 @@ export async function matchingTeachers(userId: string, now = new Date()) {
   if (!pref) return { pref: null, teachers: [] };
   return asPlatform(async (tx) => {
     const eligible = dailyShuffle(await eligibleTeachers(tx, pref, userId, now), userId, now);
-    const mine = await tx.demoBooking.findMany({ where: { studentUserId: userId, status: "BOOKED" }, select: { teacherId: true, startsAt: true } });
-    const busy = new Set(mine.map((m) => m.startsAt.getTime()));
+    const all = await tx.demoBooking.findMany({ where: { studentUserId: userId, status: "BOOKED" }, select: { teacherId: true, startsAt: true, subject: true } });
+    const busy = new Set(all.map((m) => m.startsAt.getTime()));
+    const mine = all.filter((m) => m.subject === pref.subject);
     const state = (id: string): DemoState => {
       const b = mine.find((m) => m.teacherId === id);
       return !b ? "none" : demoDone(b, now) ? "done" : "upcoming";
@@ -137,8 +151,9 @@ export const demoDone = (d: { startsAt: Date }, now = new Date()) => d.startsAt.
 
 /** The student's demos: done ones count against the 3; upcoming ones are held. */
 export async function demoSummary(userId: string, now = new Date()) {
+  const pref = await studentPreference(userId);
   const rows = await withScope({ userId }, (tx) => tx.demoBooking.findMany({
-    where: { studentUserId: userId, status: "BOOKED" }, orderBy: { startsAt: "asc" },
+    where: { studentUserId: userId, status: "BOOKED", ...(pref ? { subject: pref.subject } : {}) }, orderBy: { startsAt: "asc" },
     include: { teacher: { select: { displayName: true, slug: true } } },
   }));
   const done = rows.filter((r) => demoDone(r, now));
@@ -156,14 +171,16 @@ export async function bookDemo(actor: Actor, raw: unknown, now = new Date()) {
   return asPlatform(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"demo-student:" + userId}))`;
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"demo-teacher:" + teacherId}))`;
-    const mine = await tx.demoBooking.findMany({ where: { studentUserId: userId, status: "BOOKED" } });
+    const all = await tx.demoBooking.findMany({ where: { studentUserId: userId, status: "BOOKED" } });
+    if (all.some((m) => m.subject !== pref.subject && !demoDone(m, now))) throw badRequest("You have a demo booked for another subject. Cancel it first.");
+    const mine = all.filter((m) => m.subject === pref.subject);
     if (mine.length >= DEMOS.perStudent) {
-      throw badRequest(mine.every((m) => demoDone(m, now)) ? "You've used all 3 demo classes." : "You already have 3 demos booked. You can cancel one before it starts to book another.");
+      throw badRequest(mine.every((m) => demoDone(m, now)) ? `You've used all 3 demo classes for ${pref.subject}.` : "You already have 3 demos booked. You can cancel one before it starts to book another.");
     }
     if (mine.some((m) => m.teacherId === teacherId)) throw badRequest("You already have a demo with this teacher.");
     const teacher = (await eligibleTeachers(tx, pref, userId, now)).find((t) => t.id === teacherId);
     if (!teacher) throw badRequest("This teacher isn't available for your subject, board and time any more.");
-    const open = await nextOpenStart(tx, teacher, pref, now, new Set(mine.map((m) => m.startsAt.getTime())));
+    const open = await nextOpenStart(tx, teacher, pref, now, new Set(all.map((m) => m.startsAt.getTime())));
     if (!open) throw badRequest("This teacher's batch is full for the next few weeks. Try another teacher.");
     const student = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { name: true } });
     const booking = await tx.demoBooking.create({

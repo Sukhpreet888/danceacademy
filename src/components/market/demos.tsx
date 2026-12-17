@@ -1,6 +1,5 @@
 "use client";
 import { useState } from "react";
-import { Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ActionButton } from "@/components/app/form";
 import { useAction } from "@/components/app/use-action";
@@ -29,20 +28,23 @@ function StepTitle({ n, children }: { n: number; children: React.ReactNode }) {
 
 type Pref = { subject: string; board: string; grade: number | null; weekday: number; startHour: number };
 
-/** Subject → board → day and time. The subject is locked once saved. */
+/** Subject → class → board → day and time. Each subject has its own 3 demos. */
 export function PreferencePicker({ subjects, initial, onDone }: { subjects: string[]; initial: Pref | null; onDone?: () => void }) {
   const [v, setV] = useState<Partial<Pref>>(initial ? { ...initial, grade: initial.grade ?? undefined } : {});
-  const locked = !!initial;
+  const editing = !!initial;
   const { exec, pending, error } = useAction(setStudentPreferenceAction, { onSuccess: () => onDone?.() });
   const ready = v.subject && v.grade && v.board && v.weekday !== undefined && v.startHour !== undefined;
+  const switching = editing && v.subject !== initial.subject;
   return (
     <div className="flex flex-col gap-5">
       <div>
-        <StepTitle n={1}>Subject {locked && <span className="inline-flex items-center gap-1 text-xs font-normal text-muted-foreground"><Lock className="size-3" /> can&apos;t be changed</span>}</StepTitle>
-        {locked ? <div className="text-sm"><Chip on onClick={() => {}} disabled>{initial.subject}</Chip></div> : (
-          <div className="flex flex-wrap gap-2">{subjects.map((s) => <Chip key={s} on={v.subject === s} onClick={() => setV({ ...v, subject: s })}>{s}</Chip>)}</div>
-        )}
-        {!locked && <p className="mt-2 text-xs text-muted-foreground">You can choose one subject, and you get 3 free demo classes for it.</p>}
+        <StepTitle n={1}>Subject</StepTitle>
+        <div className="flex flex-wrap gap-2">{subjects.map((s) => <Chip key={s} on={v.subject === s} onClick={() => setV({ ...v, subject: s })}>{s}</Chip>)}</div>
+        <p className="mt-2 text-xs text-muted-foreground">
+          {switching
+            ? `You'll switch from ${initial.subject} to ${v.subject}. ${v.subject} has its own 3 free demo classes; your ${initial.subject} demos stay counted if you switch back.`
+            : "You learn one subject at a time, with 3 free demo classes for each subject. You can change the subject until you choose your teacher."}
+        </p>
       </div>
       <div>
         <StepTitle n={2}>Your class</StepTitle>
@@ -61,17 +63,17 @@ export function PreferencePicker({ subjects, initial, onDone }: { subjects: stri
       </div>
       {error && <div className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">{error}</div>}
       <div className="flex gap-2">
-        <Button disabled={!ready} loading={pending} onClick={() => exec(v as Record<string, unknown>)}>{locked ? "Save changes" : "Show me teachers"}</Button>
-        {locked && onDone && <Button variant="ghost" onClick={onDone}>Cancel</Button>}
+        <Button disabled={!ready} loading={pending} onClick={() => exec(v as Record<string, unknown>)}>{editing ? "Save changes" : "Show me teachers"}</Button>
+        {editing && onDone && <Button variant="ghost" onClick={onDone}>Cancel</Button>}
       </div>
     </div>
   );
 }
 
-/** "Change board or time" toggle around the picker. */
-export function ChangePreference({ subjects, initial }: { subjects: string[]; initial: Pref }) {
+/** "Change subject, class, board or time" toggle around the picker. */
+export function ChangePreference({ subjects, initial, label }: { subjects: string[]; initial: Pref; label?: string }) {
   const [open, setOpen] = useState(false);
-  if (!open) return <Button variant="outline" size="sm" onClick={() => setOpen(true)}>Change class, board or time</Button>;
+  if (!open) return <Button variant="outline" size="sm" onClick={() => setOpen(true)}>{label ?? "Change subject, class, board or time"}</Button>;
   return <div className="mt-4 w-full rounded-lg border p-4"><PreferencePicker subjects={subjects} initial={initial} onDone={() => setOpen(false)} /></div>;
 }
 

@@ -42,7 +42,7 @@ export default async function LearnHome() {
               {pref.grade !== null && <div><div className="text-xs text-muted-foreground">Class</div><div className="font-medium">{pref.grade}</div></div>}
               <div><div className="text-xs text-muted-foreground">Board</div><div className="font-medium">{pref.board}</div></div>
               <div><div className="text-xs text-muted-foreground">Time (IST)</div><div className="font-medium">{slotName(pref.weekday, pref.startHour)}</div></div>
-              {!settled && <div className="ml-auto"><ChangePreference subjects={subjects} initial={pref} /></div>}
+              {!mt.link && <div className="ml-auto"><ChangePreference subjects={subjects} initial={pref} label={settled ? "Change subject" : undefined} /></div>}
             </div>
             {mt.link ? (
               <div className="rounded-xl border bg-card p-4 md:min-w-56" data-testid="my-teacher">

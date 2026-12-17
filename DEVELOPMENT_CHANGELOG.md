@@ -2,12 +2,17 @@
 
 Newest first. Record every significant change: date, what changed, why (the user's request), what was verified locally and live. The detailed history before 2026-12-17 (25 commits, 28 Nov – 10 Dec 2026) is in `docs/handover-2026-12-16/03_CLAUDE_HISTORY/DEVELOPMENT_CHANGELOG.md` and `04_GITHUB/COMMIT_HISTORY.md`.
 
+## 2026-12-17 — Students can change their subject
+- **Change (user: "allow child to change the subject"):** the subject is no longer locked. A student can pick another subject (from the home page's "Change subject, class, board or time" button) until they choose their teacher. Each subject has its own 3 free demos; demos done in the old subject stay counted if they switch back. Not allowed while a demo is booked (cancel it first) or once a teacher is chosen. A subject whose 3 demos are done keeps the class, board and time of those demos. No database change (demos already store their subject).
+- **Verified locally:** `test:market` 24/24 (new checks: change before demos, blocked while a demo is booked, new subject gets 3 new demos, switching back keeps the finished demos and the teacher choice, blocked after choosing a teacher); typecheck and build pass.
+
 ## 2026-12-17 — Class (grade 1–12) for students and teachers; Gmail setting accepted
 - **Change (user: "Should students also pick a grade or class? yes"):** teachers tick the classes they teach (Class 1–12) on their profile (shown on the public page as e.g. "Class 8–10"; "classes" added to the "Finish your profile" list). Students pick their class as step 2 (subject → class → board → day and time); teachers are matched only if they teach that class. Students who chose before this see "Add your class" on their home page (subject kept). Class is locked with board and time once the 3 demos are done. Shown on teacher cards, demo and weekly-class lists, and the admin Students tab.
 - **Email:** the user set `EMAIL_PROVIDER=gmail` in Vercel; the app now accepts `gmail` as another name for `smtp` (default host `smtp.gmail.com`), so the sign-up email code switches on with this deploy.
 - **Database (additive):** `teacher_profiles.grades smallint[]` (default empty), `student_preferences.grade`, `demo_bookings.grade`, `student_teachers.grade` (nullable smallint). Migration `20261217200000_grades`.
 - **Verified locally:** `test:market` 24/24 (class required and 1–12; teacher classes saved sorted; non-matching class excluded; class locked after demos); typecheck and build pass; browser: new student must pick a class before "Show me teachers"; summary shows Class 8; teacher cards show "Class 8–10".
 - **Note:** live teachers must tick their classes, otherwise students won't see them.
+- **Live (17 Dec):** columns added to production, deploy READY, no runtime errors; demo student sees "Add your class"; a test sign-up on the live page reached the code screen (Gmail accepted the email).
 
 ## 2026-12-17 — Choosing a teacher after the demos; weekly ₹100 classes; no more ₹70/₹30 split
 - **Teacher keeps the whole class fee (user: "remove the 70-30 fees share ratio", "the teacher keeps it all").** `MARKET.platformShare` is now ₹0 and `teacherShare` ₹100 for every new class fee (class posts and weekly classes). Fees recorded before keep their stored ₹30/₹70 split, so past numbers don't change. All "₹70 / ₹30" wording removed (home, pricing, sign-up, teach, new-class dialog, teacher dashboard and earnings, admin). The platform now earns from teacher subscriptions only.

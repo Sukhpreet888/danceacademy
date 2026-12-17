@@ -80,9 +80,9 @@ export async function myTeacher(userId: string, now = new Date()) {
         choices: [] as TeacherChoice[],
       };
     }
-    const demos = await tx.demoBooking.findMany({ where: { studentUserId: userId, status: "BOOKED" }, include: { teacher: true }, orderBy: { startsAt: "asc" } });
-    const done = demos.filter((d) => demoDone(d, now));
     const pref = await tx.studentPreference.findUnique({ where: { userId } });
+    const demos = pref ? await tx.demoBooking.findMany({ where: { studentUserId: userId, status: "BOOKED", subject: pref.subject }, include: { teacher: true }, orderBy: { startsAt: "asc" } }) : [];
+    const done = demos.filter((d) => demoDone(d, now));
     if (done.length < DEMOS.perStudent || !pref) return { link: null, upcoming: [], past: [], choices: [] as TeacherChoice[] };
     const choices: TeacherChoice[] = [];
     for (const d of done) {
@@ -105,7 +105,7 @@ export async function chooseTeacher(actor: Actor, raw: unknown, now = new Date()
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"batch:" + teacherId}))`;
     if (await tx.studentTeacher.findUnique({ where: { studentUserId: userId } })) throw conflict("You've already chosen your teacher. The choice is final.");
     const pref = await tx.studentPreference.findUnique({ where: { userId } });
-    const demos = await tx.demoBooking.findMany({ where: { studentUserId: userId, status: "BOOKED" } });
+    const demos = pref ? await tx.demoBooking.findMany({ where: { studentUserId: userId, status: "BOOKED", subject: pref.subject } }) : [];
     const done = demos.filter((d) => demoDone(d, now));
     if (!pref || done.length < DEMOS.perStudent) throw badRequest("You can choose your teacher once all 3 demo classes are done.");
     if (!done.some((d) => d.teacherId === teacherId)) throw badRequest("Choose one of the teachers you had a demo with.");

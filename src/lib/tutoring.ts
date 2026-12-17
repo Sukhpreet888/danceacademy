@@ -73,6 +73,12 @@ export function nextSlotStart(weekday: number, startHour: number, now = new Date
   return new Date(t + skipWeeks * 7 * 86_400_000);
 }
 
+/** The weekly slot (weekday 0 = Sunday, hour) a time falls in, in IST. */
+export function istSlot(d: Date) {
+  const ist = new Date(d.getTime() + IST_OFFSET_MS);
+  return { weekday: ist.getUTCDay(), startHour: ist.getUTCHours() };
+}
+
 /** "Tue 23 Dec, 5–6 pm" in IST. */
 export function demoWhen(d: Date) {
   const day = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short" }).format(d);
