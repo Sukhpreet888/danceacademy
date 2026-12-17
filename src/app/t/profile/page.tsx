@@ -24,8 +24,8 @@ export default async function ProfilePage() {
         <Section title="About you">
           <TeacherProfileForm initial={{ displayName: teacher.displayName, headline: teacher.headline ?? "", bio: teacher.bio ?? "" }} />
         </Section>
-        <Section title="What you teach" description="Subjects, school boards and how many students fit in one batch.">
-          <TeachingForm initial={{ subjects: teacher.subjects, boards: teacher.boards, batchSize: teacher.batchSize }} subjectOptions={subjectOptions} />
+        <Section title="What you teach" description="Subjects, classes, school boards and how many students fit in one batch.">
+          <TeachingForm initial={{ subjects: teacher.subjects, boards: teacher.boards, grades: teacher.grades, batchSize: teacher.batchSize }} subjectOptions={subjectOptions} />
         </Section>
         <Section title="When you're available" description="Tick the 1-hour slots you can teach every week (Indian time). Students pick a time slot and are shown teachers free at that time.">
           <AvailabilityGrid initial={slots} />

@@ -3,7 +3,7 @@ import { asPlatform } from "../db";
 import { audit } from "../audit";
 import { badRequest, notFound } from "../errors";
 import type { Actor } from "../context";
-import { BOARDS, DEFAULT_SUBJECTS, MAX_BATCH_SIZE, SLOT_HOURS, slotKey, type Slot } from "@/lib/tutoring";
+import { GRADES, BOARDS, DEFAULT_SUBJECTS, MAX_BATCH_SIZE, SLOT_HOURS, slotKey, type Slot } from "@/lib/tutoring";
 import { assertSuper, requireTeacher } from "./service";
 
 // ───────────────────────── Subject list (Super Admin can edit) ─────────────────────────
@@ -46,6 +46,8 @@ const strList = z.union([z.array(z.string()), z.string()]).optional()
 export const teachingSchema = z.object({
   subjects: strList,
   boards: strList,
+  grades: z.union([z.array(z.union([z.string(), z.number()])), z.string()]).optional()
+    .transform((v) => (Array.isArray(v) ? v.map(String) : (v ?? "").split(",")).map((x) => x.trim()).filter(Boolean)),
   batchSize: z.preprocess((v) => (v === "" || v === null || v === undefined ? null : Number(v)), z.number().nullable())
     .refine((v) => v === null || (Number.isInteger(v) && v >= 1 && v <= MAX_BATCH_SIZE), `Enter a number from 1 to ${MAX_BATCH_SIZE}`),
 });
@@ -63,9 +65,11 @@ export async function updateTeaching(actor: Actor, raw: unknown) {
   if (subjects.length > 10) throw badRequest("Choose up to 10 subjects.", { subjects: "Up to 10" });
   const boards = [...new Set(i.boards)];
   if (boards.some((b) => !(BOARDS as readonly string[]).includes(b))) throw badRequest("Choose boards from the list.", { boards: "Choose from the list" });
+  const grades = [...new Set(i.grades.map(Number))].sort((a, b) => a - b);
+  if (grades.some((g) => !(GRADES as readonly number[]).includes(g))) throw badRequest("Choose classes from 1 to 12.", { grades: "Choose from the list" });
   return asPlatform(async (tx) => {
-    const updated = await tx.teacherProfile.update({ where: { id: t.id }, data: { subjects, boards, batchSize: i.batchSize } });
-    await audit(tx, actor, { action: "teacher.teaching", entityType: "teacher", entityId: t.id, summary: `${t.displayName} updated subjects, boards and batch size`, after: { subjects, boards, batchSize: i.batchSize } });
+    const updated = await tx.teacherProfile.update({ where: { id: t.id }, data: { subjects, boards, grades, batchSize: i.batchSize } });
+    await audit(tx, actor, { action: "teacher.teaching", entityType: "teacher", entityId: t.id, summary: `${t.displayName} updated subjects, classes, boards and batch size`, after: { subjects, boards, grades, batchSize: i.batchSize } });
     return updated;
   });
 }
@@ -95,9 +99,10 @@ export async function teacherSlots(teacherId: string): Promise<Slot[]> {
 }
 
 /** What a teacher still has to fill in before students can match with them. */
-export function profileGaps(t: { subjects: string[]; boards: string[]; batchSize: number | null }, slotCount: number) {
+export function profileGaps(t: { subjects: string[]; boards: string[]; grades: number[]; batchSize: number | null }, slotCount: number) {
   const gaps: string[] = [];
   if (!t.subjects.length) gaps.push("subjects");
+  if (!t.grades.length) gaps.push("classes");
   if (!t.boards.length) gaps.push("boards");
   if (!t.batchSize) gaps.push("batch size");
   if (!slotCount) gaps.push("time slots");
@@ -116,6 +121,6 @@ export async function publicTeacher(slug: string) {
   if (!t) throw notFound("Teacher");
   return {
     displayName: t.displayName, headline: t.headline, bio: t.bio,
-    subjects: t.subjects, boards: t.boards, batchSize: t.batchSize, slots: t.slots, posts: t.posts,
+    subjects: t.subjects, boards: t.boards, grades: t.grades, batchSize: t.batchSize, slots: t.slots, posts: t.posts,
   };
 }

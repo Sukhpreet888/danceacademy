@@ -41,7 +41,7 @@ class SmtpAdapter implements ChannelAdapter {
     if (!this.transporter) {
       const nodemailer = await import("nodemailer");
       this.transporter = nodemailer.createTransport({
-        host: process.env.SMTP_HOST,
+        host: process.env.SMTP_HOST || "smtp.gmail.com",
         port: Number(process.env.SMTP_PORT ?? 587),
         secure: Number(process.env.SMTP_PORT) === 465,
         auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS } : undefined,
@@ -119,7 +119,7 @@ export function getAdapter(channel: NotificationChannel): ChannelAdapter {
   let a = cache.get(key);
   if (a) return a;
   switch (key) {
-    case "email:smtp": a = new SmtpAdapter(); break;
+    case "email:smtp": case "email:gmail": a = new SmtpAdapter(); break;
     case "sms:twilio": a = new TwilioAdapter("sms"); break;
     case "wa:twilio": a = new TwilioAdapter("whatsapp"); break;
     case "wa:meta": a = new MetaWhatsAppAdapter(); break;
@@ -139,5 +139,6 @@ export function setAdapterForTests(channel: NotificationChannel, adapter: Channe
 /** True when emails actually leave the system (not just the development log). */
 export function emailDeliveryConfigured() {
   const p = process.env.EMAIL_PROVIDER ?? "log";
-  return (p === "smtp" && !!process.env.SMTP_HOST) || (p === "webhook" && !!process.env.NOTIFY_WEBHOOK_URL);
+  // "gmail" is accepted as another name for smtp (Gmail's SMTP server).
+  return ((p === "smtp" || p === "gmail") && !!(process.env.SMTP_HOST || p === "gmail")) || (p === "webhook" && !!process.env.NOTIFY_WEBHOOK_URL);
 }

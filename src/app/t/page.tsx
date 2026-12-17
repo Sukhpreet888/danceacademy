@@ -65,7 +65,7 @@ export default async function TeacherHome() {
         <StatCard label="Students joined" value={students} hint={`${posts} live class${posts === 1 ? "" : "es"}`} icon={<Users />} />
       </div>
       {weekly.links.length > 0 && (
-        <Section title="Weekly classes" description={`Your students: ${weekly.links.map((l) => `${l.student.name} (${slotName(l.weekday, l.startHour)})`).join(", ")}. Each class is ${formatMoney(MARKET.classPrice)}, paid to your QR before the class.`} className="mt-6" flush>
+        <Section title="Weekly classes" description={`Your students: ${weekly.links.map((l) => `${l.student.name} (${l.grade ? `Class ${l.grade}, ` : ""}${slotName(l.weekday, l.startHour)})`).join(", ")}. Each class is ${formatMoney(MARKET.classPrice)}, paid to your QR before the class.`} className="mt-6" flush>
           {weekly.classes.length === 0 ? <p className="px-5 py-4 text-sm text-muted-foreground">No upcoming classes.</p> : (
             <Table>
               <TBody>{weekly.classes.map((c) => (
@@ -84,11 +84,11 @@ export default async function TeacherHome() {
           <Table>
             <TBody>
               {demos.upcoming.map((d) => (
-                <TR key={d.id}><TD><div className="font-medium">{d.student.name}</div><div className="text-xs text-muted-foreground">{d.subject} · {d.board}</div></TD><TD>{demoWhen(d.startsAt)}</TD>
+                <TR key={d.id}><TD><div className="font-medium">{d.student.name}</div><div className="text-xs text-muted-foreground">{d.subject}{d.grade ? ` · Class ${d.grade}` : ""} · {d.board}</div></TD><TD>{demoWhen(d.startsAt)}</TD>
                   <TD><div className="flex justify-end gap-2"><Button asChild size="sm"><a href={`/meet/demo/${d.id}`} target="_blank" rel="noreferrer">Join</a></Button><CancelDemoButton id={d.id} who="teacher" /></div></TD></TR>
               ))}
               {demos.past.map((d) => (
-                <TR key={d.id} className="text-muted-foreground"><TD>{d.student.name}<div className="text-xs">{d.subject} · {d.board}</div></TD><TD>{demoWhen(d.startsAt)}</TD>
+                <TR key={d.id} className="text-muted-foreground"><TD>{d.student.name}<div className="text-xs">{d.subject}{d.grade ? ` · Class ${d.grade}` : ""} · {d.board}</div></TD><TD>{demoWhen(d.startsAt)}</TD>
                   <TD className="text-right">{d.status === "CANCELLED" ? <Badge tone="red">Cancelled{d.cancelledBy === "STUDENT" ? " by student" : ""}</Badge> : <Badge>Done</Badge>}</TD></TR>
               ))}
             </TBody>

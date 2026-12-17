@@ -457,18 +457,20 @@ async function main() {
 
   await step("Teacher profile: subjects, boards, batch size and weekly slots — public, and only the teacher can change them", async () => {
     const t = actor(teacher.user);
-    eq(TU.profileGaps({ subjects: [], boards: [], batchSize: null }, 0).join(","), "subjects,boards,batch size,time slots", "gaps listed");
+    eq(TU.profileGaps({ subjects: [], boards: [], grades: [], batchSize: null }, 0).join(","), "subjects,classes,boards,batch size,time slots", "gaps listed");
+    await rejects(TU.updateTeaching(t, { subjects: ["Maths"], boards: ["CBSE"], grades: ["13"] }), /classes from 1 to 12/, "class must be 1–12");
     await rejects(TU.updateTeaching(actor(s1), { subjects: ["Maths"] }), /Teacher account required/, "students can't");
     await rejects(TU.updateTeaching(t, { subjects: ["Astrology"], boards: [] }), /from the list/, "subject must be on the list");
     await rejects(TU.updateTeaching(t, { subjects: ["Maths"], boards: ["Oxford"] }), /from the list/, "board must be on the list");
     await rejects(TU.updateTeaching(t, { subjects: ["Maths"], boards: ["CBSE"], batchSize: 0 }), /1 to 100/, "batch size at least 1");
     await rejects(TU.updateTeaching(t, { subjects: ["Maths"], boards: ["CBSE"], batchSize: 101 }), /1 to 100/, "batch size at most 100");
-    const saved = await TU.updateTeaching(t, { subjects: ["Maths", "Science", "Dance"], boards: ["CBSE", "ICSE"], batchSize: "8" });
+    const saved = await TU.updateTeaching(t, { subjects: ["Maths", "Science", "Dance"], boards: ["CBSE", "ICSE"], grades: ["9", "8", "8"], batchSize: "8" });
+    eq(saved.grades.join(), "8,9", "classes saved, sorted, no duplicates");
     eq(saved.subjects.join(), "Maths,Science,Dance", "list subjects + the teacher's older subject kept");
     eq(saved.boards.join(), "CBSE,ICSE"); eq(saved.batchSize, 8);
     eq((await TU.updateTeaching(t, { subjects: ["Maths"], boards: ["CBSE"], batchSize: "" })).batchSize, null, "batch size can be cleared");
     await rejects(TU.updateTeaching(t, { subjects: ["Maths", "Dance"], boards: [] }), /from the list/, "an older subject can't be re-added once removed");
-    await TU.updateTeaching(t, { subjects: ["Maths", "Science"], boards: ["CBSE", "ICSE"], batchSize: 8 });
+    await TU.updateTeaching(t, { subjects: ["Maths", "Science"], boards: ["CBSE", "ICSE"], grades: [8, 9], batchSize: 8 });
 
     await rejects(TU.setTeacherSlots(actor(s1), { slots: [] }), /Teacher account required/, "students can't set slots");
     await rejects(TU.setTeacherSlots(t, { slots: [{ weekday: 1, startHour: 23 }] }), /between 6 am and 10 pm/, "outside the allowed hours");
@@ -500,40 +502,42 @@ async function main() {
     // Earlier test runs leave matching teachers behind in the local database: take them out of the search.
     const oldIds = (await prisma.user.findMany({ where: { email: { contains: "-demo-" }, NOT: { email: { contains: `-demo-${k}@` } } }, select: { id: true } })).map((u) => u.id);
     await asPlatform((tx) => tx.teacherSlot.deleteMany({ where: { teacherUserId: { in: oldIds } } }));
-    const mk = async (n: string, opts: { subjects?: string[]; boards?: string[]; batchSize?: number; slots?: { weekday: number; startHour: number }[] } = {}) => {
+    const mk = async (n: string, opts: { subjects?: string[]; boards?: string[]; grades?: number[]; batchSize?: number; slots?: { weekday: number; startHour: number }[] } = {}) => {
       const r = await M.registerTeacher({ name: `${n} Demo ${k}`, email: `${n.toLowerCase()}-demo-${k}@realschool.test`, password: "Password1" }, { ip: ip() });
-      await TU.updateTeaching(actor(r.user), { subjects: opts.subjects ?? ["Physics"], boards: opts.boards ?? ["CBSE", "ICSE"], batchSize: opts.batchSize ?? 5 });
+      await TU.updateTeaching(actor(r.user), { subjects: opts.subjects ?? ["Physics"], boards: opts.boards ?? ["CBSE", "ICSE"], grades: opts.grades ?? [8, 9, 10], batchSize: opts.batchSize ?? 5 });
       await TU.setTeacherSlots(actor(r.user), { slots: opts.slots ?? [{ weekday: 1, startHour: 17 }, { weekday: 3, startHour: 17 }] });
       return r;
     };
     const tA = await mk("Asha"), tB = await mk("Bela", { batchSize: 1 }), tC = await mk("Chet"), tD = await mk("Dev"), tE = await mk("Esha"), tF = await mk("Farah");
-    const wrongBoard = await mk("Gita", { boards: ["IB"] }), wrongTime = await mk("Hari", { slots: [{ weekday: 1, startHour: 18 }] }), wrongSubject = await mk("Isha", { subjects: ["Chemistry"] });
+    const wrongBoard = await mk("Gita", { boards: ["IB"] }), wrongTime = await mk("Hari", { slots: [{ weekday: 1, startHour: 18 }] }), wrongSubject = await mk("Isha", { subjects: ["Chemistry"] }), wrongGrade = await mk("Jai", { grades: [11, 12] });
     const stu = (await M.registerLearner({ name: "Dia Demo", email: `dia-${k}@realschool.test`, password: "Password1" }, { ip: ip() })).user;
     const stu2 = (await M.registerLearner({ name: "Eli Demo", email: `eli-${k}@realschool.test`, password: "Password1" }, { ip: ip() })).user;
     const me = actor(stu);
 
     eq((await DM.matchingTeachers(stu.id)).pref, null, "nothing chosen yet");
     await rejects(DM.bookDemo(me, { teacherId: tA.teacher.id }), /Choose your subject/, "must choose first");
-    await rejects(DM.setStudentPreference(me, { subject: "Physics", board: "Oxford", weekday: 1, startHour: 17 }), /board/, "board from the list");
-    await rejects(DM.setStudentPreference(me, { subject: "Astrology", board: "CBSE", weekday: 1, startHour: 17 }), /subject from the list/, "subject from the list");
-    await rejects(DM.setStudentPreference(me, { subject: "Physics", board: "CBSE", weekday: 1, startHour: 23 }), /6 am and 10 pm/, "time range");
-    await DM.setStudentPreference(me, { subject: "physics", board: "CBSE", weekday: 1, startHour: 17 });
-    await rejects(DM.setStudentPreference(me, { subject: "Maths", board: "CBSE", weekday: 1, startHour: 17 }), /can't be changed/, "one subject only");
-    eq((await DM.setStudentPreference(me, { subject: "Physics", board: "ICSE", weekday: 3, startHour: 17 })).board, "ICSE", "board and time can change");
-    await DM.setStudentPreference(me, { subject: "Physics", board: "CBSE", weekday: 1, startHour: 17 });
+    await rejects(DM.setStudentPreference(me, { subject: "Physics", board: "CBSE", weekday: 1, startHour: 17 }), /class/, "class required");
+    await rejects(DM.setStudentPreference(me, { subject: "Physics", board: "CBSE", grade: 13, weekday: 1, startHour: 17 }), /class/, "class 1–12");
+    await rejects(DM.setStudentPreference(me, { subject: "Physics", board: "Oxford", grade: 8, weekday: 1, startHour: 17 }), /board/, "board from the list");
+    await rejects(DM.setStudentPreference(me, { subject: "Astrology", board: "CBSE", grade: 8, weekday: 1, startHour: 17 }), /subject from the list/, "subject from the list");
+    await rejects(DM.setStudentPreference(me, { subject: "Physics", board: "CBSE", grade: 8, weekday: 1, startHour: 23 }), /6 am and 10 pm/, "time range");
+    await DM.setStudentPreference(me, { subject: "physics", board: "CBSE", grade: 8, weekday: 1, startHour: 17 });
+    await rejects(DM.setStudentPreference(me, { subject: "Maths", board: "CBSE", grade: 8, weekday: 1, startHour: 17 }), /can't be changed/, "one subject only");
+    eq((await DM.setStudentPreference(me, { subject: "Physics", board: "ICSE", grade: 9, weekday: 3, startHour: 17 })).board, "ICSE", "board and time can change");
+    await DM.setStudentPreference(me, { subject: "Physics", board: "CBSE", grade: 8, weekday: 1, startHour: 17 });
     await rejects(withScope({ userId: stu.id }, (tx) => tx.studentPreference.update({ where: { userId: stu.id }, data: { subject: "Maths" } })), /not found|row-level security/, "direct writes blocked (RLS)");
 
     const m1 = await DM.matchingTeachers(stu.id);
     const ours = new Set([tA, tB, tC, tD, tE, tF].map((t) => t.teacher.id));
     eq(m1.teachers.length, 5, "up to 5 shown");
     ok(m1.teachers.every((t) => ours.has(t.id)), "only matching teachers (board, time, subject)");
-    ok(![wrongBoard, wrongTime, wrongSubject].some((t) => m1.teachers.some((x) => x.id === t.teacher.id)), "non-matching excluded");
+    ok(![wrongBoard, wrongTime, wrongSubject, wrongGrade].some((t) => m1.teachers.some((x) => x.id === t.teacher.id)), "non-matching excluded");
     eq((await DM.matchingTeachers(stu.id)).teachers.map((t) => t.id).join(), m1.teachers.map((t) => t.id).join(), "same order all day");
     const first = nextSlotStart(1, 17);
     ok(m1.teachers.every((t) => t.nextStart?.getTime() === first.getTime()), "next demo time is the student's slot");
 
     // Booking: each demo lands in a different week; batch size is respected.
-    await DM.setStudentPreference(actor(stu2), { subject: "Physics", board: "CBSE", weekday: 1, startHour: 17 });
+    await DM.setStudentPreference(actor(stu2), { subject: "Physics", board: "CBSE", grade: 8, weekday: 1, startHour: 17 });
     await DM.bookDemo(actor(stu2), { teacherId: tB.teacher.id }); // fills Bela's 1 place this week
     const b1 = await DM.bookDemo(me, { teacherId: tA.teacher.id });
     eq(b1.startsAt.getTime(), first.getTime(), "first demo this week");
@@ -594,14 +598,14 @@ async function main() {
     };
     const mkT = async (n: string, batchSize: number) => {
       const r = await M.registerTeacher({ name: `${n} Weekly ${k}`, email: `${n.toLowerCase()}-wk-${k}@realschool.test`, password: "Password1" }, { ip: ip() });
-      await TU.updateTeaching(actor(r.user), { subjects: ["Biology"], boards: ["CBSE"], batchSize });
+      await TU.updateTeaching(actor(r.user), { subjects: ["Biology"], boards: ["CBSE"], grades: [7, 8], batchSize });
       await TU.setTeacherSlots(actor(r.user), { slots: [{ weekday: 2, startHour: 18 }] });
       return r;
     };
     const tA = await mkT("Juhi", 5), tB = await mkT("Kiran", 1), tC = await mkT("Lata", 5), tX = await mkT("Mona", 5);
     const mkS = async (n: string) => {
       const u = (await M.registerLearner({ name: `${n} Weekly`, email: `${n.toLowerCase()}-wk-${k}@realschool.test`, password: "Password1" }, { ip: ip() })).user;
-      await DM.setStudentPreference(actor(u), { subject: "Biology", board: "CBSE", weekday: 2, startHour: 18 });
+      await DM.setStudentPreference(actor(u), { subject: "Biology", board: "CBSE", grade: 8, weekday: 2, startHour: 18 });
       return u;
     };
     // Demos that already happened (inserted directly: booking always looks ahead).
@@ -627,7 +631,7 @@ async function main() {
 
     const link = await MT.chooseTeacher(actor(nia), { teacherId: tA.teacher.id });
     await rejects(MT.chooseTeacher(actor(nia), { teacherId: tC.teacher.id }), /final/, "choice is final");
-    await rejects(DM.setStudentPreference(actor(nia), { subject: "Biology", board: "ICSE", weekday: 2, startHour: 18 }), /can't be changed now/, "board and time fixed after the demos");
+    await rejects(DM.setStudentPreference(actor(nia), { subject: "Biology", board: "CBSE", grade: 7, weekday: 2, startHour: 18 }), /can't be changed now/, "class, board and time fixed after the demos");
     let mine = await MT.myTeacher(nia.id);
     eq(mine.upcoming.length, MT.WEEKLY.weeksAhead, "next 4 weekly classes ready");
     const c1 = mine.upcoming[0]!;

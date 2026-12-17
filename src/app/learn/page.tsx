@@ -12,7 +12,7 @@ import { demoSummary, matchingTeachers } from "@/server/marketplace/demos";
 import { subjectList } from "@/server/marketplace/tutoring";
 import { BookDemoButton, CancelDemoButton, ChangePreference, ChooseTeacherButton, PreferencePicker } from "@/components/market/demos";
 import { myTeacher } from "@/server/marketplace/my-teacher";
-import { DEMOS, demoWhen, slotName } from "@/lib/tutoring";
+import { DEMOS, demoWhen, gradeLabel, gradeRange, slotName } from "@/lib/tutoring";
 import { MARKET } from "@/lib/marketplace";
 import { Badge } from "@/components/ui/badge";
 
@@ -30,15 +30,16 @@ export default async function LearnHome() {
   return (
     <>
       <PageHeader title={`Hi ${auth.user.name.split(" ")[0]} 👋`} description={pref ? `Your ${pref.subject} teachers, demo classes and classes.` : "Tell us what you want to learn and when, and we'll show you teachers."} actions={<Button asChild variant="outline"><Link href="/classes"><Store className="size-4" /> Browse classes</Link></Button>} />
-      {!pref ? (
-        <Section title="Find your teacher" description="Choose a subject, your board and a weekly time. You'll see up to 5 teachers who match and get 3 free demo classes.">
-          <PreferencePicker subjects={subjects} initial={null} />
+      {!pref || (pref.grade === null && !settled) ? (
+        <Section title={pref ? "Add your class" : "Find your teacher"} description={pref ? "Teachers are now matched by class too. Pick your class (you can check the rest) to see your teachers." : "Choose a subject, your class, your board and a weekly time. You'll see up to 5 teachers who match and get 3 free demo classes."}>
+          <PreferencePicker subjects={subjects} initial={pref} />
         </Section>
       ) : (
         <>
           <div className="grid gap-3 md:grid-cols-[1fr_auto]">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border bg-card p-4">
               <div><div className="text-xs text-muted-foreground">Subject</div><div className="font-medium">{pref.subject}</div></div>
+              {pref.grade !== null && <div><div className="text-xs text-muted-foreground">Class</div><div className="font-medium">{pref.grade}</div></div>}
               <div><div className="text-xs text-muted-foreground">Board</div><div className="font-medium">{pref.board}</div></div>
               <div><div className="text-xs text-muted-foreground">Time (IST)</div><div className="font-medium">{slotName(pref.weekday, pref.startHour)}</div></div>
               {!settled && <div className="ml-auto"><ChangePreference subjects={subjects} initial={pref} /></div>}
@@ -100,7 +101,7 @@ export default async function LearnHome() {
               <Table>
                 <THead><TR><TH>Teacher</TH><TH>When (IST)</TH><TH /></TR></THead>
                 <TBody>{demos.upcoming.map((d) => (
-                  <TR key={d.id}><TD><Link href={`/teachers/${d.teacher.slug}`} className="font-medium hover:underline">{d.teacher.displayName}</Link><div className="text-xs text-muted-foreground">{d.subject} · {d.board}</div></TD>
+                  <TR key={d.id}><TD><Link href={`/teachers/${d.teacher.slug}`} className="font-medium hover:underline">{d.teacher.displayName}</Link><div className="text-xs text-muted-foreground">{d.subject}{d.grade ? ` · Class ${d.grade}` : ""} · {d.board}</div></TD>
                     <TD>{demoWhen(d.startsAt)}</TD>
                     <TD><div className="flex justify-end gap-2"><Button asChild size="sm"><a href={`/meet/demo/${d.id}`} target="_blank" rel="noreferrer">Join</a></Button><CancelDemoButton id={d.id} who="student" /></div></TD></TR>
                 ))}</TBody>
@@ -108,7 +109,7 @@ export default async function LearnHome() {
             </Section>
           )}
 
-          {!settled && <Section title={`Teachers for ${pref.subject}`} description={`Teaching ${pref.board} on ${slotName(pref.weekday, pref.startHour)}. Up to ${DEMOS.teachersShown} are shown.`} className="mt-6">
+          {!settled && <Section title={`Teachers for ${pref.subject}`} description={`Teaching ${pref.grade ? `${gradeLabel(pref.grade)}, ` : ""}${pref.board} on ${slotName(pref.weekday, pref.startHour)}. Up to ${DEMOS.teachersShown} are shown.`} className="mt-6">
             {teachers.length === 0 ? (
               <EmptyState title="No teachers match yet" description="Try another day or time, or another board. New teachers join every week." />
             ) : (
@@ -119,7 +120,7 @@ export default async function LearnHome() {
                       <div><Link href={`/teachers/${t.slug}`} className="font-medium hover:underline">{t.displayName}</Link>{t.headline && <div className="text-sm text-muted-foreground">{t.headline}</div>}</div>
                       {t.demo === "done" ? <Badge>Demo done</Badge> : t.demo === "upcoming" ? <Badge tone="blue">Demo booked</Badge> : null}
                     </div>
-                    <div className="flex flex-wrap gap-1">{t.boards.map((b) => <Badge key={b} tone="blue">{b}</Badge>)}{t.batchSize && <Badge>Up to {t.batchSize} per batch</Badge>}</div>
+                    <div className="flex flex-wrap gap-1">{t.grades.length > 0 && <Badge>{gradeRange(t.grades)}</Badge>}{t.boards.map((b) => <Badge key={b} tone="blue">{b}</Badge>)}{t.batchSize && <Badge>Up to {t.batchSize} per batch</Badge>}</div>
                     {t.demo === "none" && t.nextStart && (
                       <div className="mt-auto flex items-center justify-between gap-2 pt-1">
                         <div className="text-sm"><span className="text-muted-foreground">Next demo:</span> {demoWhen(t.nextStart)}</div>

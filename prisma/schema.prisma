@@ -275,6 +275,8 @@ model TeacherProfile {
   paymentUpi      String?
   /// School boards taught, e.g. CBSE, ICSE (see BOARDS in src/lib/tutoring.ts).
   boards          String[]        @default([])
+  /// School classes taught (1–12).
+  grades          Int[]           @default([]) @db.SmallInt
   /// Maximum students in one batch (shown to students).
   batchSize       Int?
   createdAt       DateTime        @default(now())
@@ -619,6 +621,8 @@ model StudentPreference {
   userId    String   @unique @db.Uuid
   subject   String
   board     String
+  /// School class 1–12 (null for students who chose before it was asked)
+  grade     Int?     @db.SmallInt
   weekday   Int      @db.SmallInt
   startHour Int      @db.SmallInt
   createdAt DateTime @default(now())
@@ -637,6 +641,7 @@ model DemoBooking {
   teacherUserId String    @db.Uuid
   subject       String
   board         String
+  grade         Int?      @db.SmallInt
   startsAt      DateTime
   /// Random, unguessable name of the video room.
   roomCode      String    @unique
@@ -663,6 +668,7 @@ model StudentTeacher {
   teacherUserId String   @db.Uuid
   subject       String
   board         String
+  grade         Int?     @db.SmallInt
   weekday       Int      @db.SmallInt
   startHour     Int      @db.SmallInt
   /// Shared by all of the teacher's students in this slot: they're one batch in one video room.

@@ -24,6 +24,7 @@ function needUser(actor: Actor) {
 export const preferenceSchema = z.object({
   subject: z.string().trim().min(1, "Choose a subject").max(60),
   board: z.string().trim().min(1, "Choose a board"),
+  grade: z.coerce.number({ invalid_type_error: "Choose your class" }).int().min(1, "Choose your class").max(12, "Choose your class"),
   weekday: z.coerce.number().int().min(0).max(6, "Choose a day"),
   startHour: z.coerce.number().int(),
 });
@@ -48,13 +49,13 @@ export async function setStudentPreference(actor: Actor, raw: unknown) {
       // After all 3 demos the board and time are fixed too: the chosen teacher's classes are at that time.
       const done = (await tx.demoBooking.findMany({ where: { studentUserId: userId, status: "BOOKED" }, select: { startsAt: true } })).filter((d) => demoDone(d)).length;
       const chosen = await tx.studentTeacher.count({ where: { studentUserId: userId } });
-      if ((chosen || done >= DEMOS.perStudent) && (existing.board !== i.board || existing.weekday !== i.weekday || existing.startHour !== i.startHour)) {
-        throw badRequest("Your demos are done, so your board and class time can't be changed now.");
+      if ((chosen || done >= DEMOS.perStudent) && (existing.board !== i.board || existing.weekday !== i.weekday || existing.startHour !== i.startHour || (existing.grade !== null && existing.grade !== i.grade))) {
+        throw badRequest("Your demos are done, so your class, board and time can't be changed now.");
       }
     }
-    const data = { subject, board: i.board, weekday: i.weekday, startHour: i.startHour };
+    const data = { subject, board: i.board, grade: i.grade, weekday: i.weekday, startHour: i.startHour };
     const pref = await tx.studentPreference.upsert({ where: { userId }, create: { userId, ...data }, update: data });
-    await audit(tx, actor, { action: existing ? "student.preference.update" : "student.preference.set", entityType: "user", entityId: userId, summary: `${subject} · ${i.board} · ${slotName(i.weekday, i.startHour)}` });
+    await audit(tx, actor, { action: existing ? "student.preference.update" : "student.preference.set", entityType: "user", entityId: userId, summary: `${subject} · Class ${i.grade} · ${i.board} · ${slotName(i.weekday, i.startHour)}` });
     return pref;
   });
 }
@@ -69,9 +70,10 @@ function dailyShuffle<T extends { id: string }>(items: T[], seed: string, now: D
 }
 
 /** Teachers who teach the subject, for the board, at the time — active and with a paid-up (or in-grace) subscription. */
-async function eligibleTeachers(tx: Tx, pref: { subject: string; board: string; weekday: number; startHour: number }, excludeUserId: string, now: Date) {
+async function eligibleTeachers(tx: Tx, pref: { subject: string; board: string; grade: number | null; weekday: number; startHour: number }, excludeUserId: string, now: Date) {
+  if (pref.grade === null) return [];
   const list = await tx.teacherProfile.findMany({
-    where: { status: "ACTIVE", boards: { has: pref.board }, userId: { not: excludeUserId }, slots: { some: { weekday: pref.weekday, startHour: pref.startHour } } },
+    where: { status: "ACTIVE", boards: { has: pref.board }, grades: { has: pref.grade }, userId: { not: excludeUserId }, slots: { some: { weekday: pref.weekday, startHour: pref.startHour } } },
   });
   const subject = pref.subject.toLowerCase();
   const out: TeacherProfile[] = [];
@@ -121,7 +123,7 @@ export async function matchingTeachers(userId: string, now = new Date()) {
       if (state(t.id) === "none" && !open) continue; // fully booked for the next few weeks
       teachers.push({
         id: t.id, slug: t.slug, displayName: t.displayName, headline: t.headline,
-        subjects: t.subjects, boards: t.boards, batchSize: t.batchSize, demo: state(t.id),
+        subjects: t.subjects, boards: t.boards, grades: t.grades, batchSize: t.batchSize, demo: state(t.id),
         nextStart: open?.startsAt ?? null, placesLeft: open?.placesLeft ?? null,
       });
     }
@@ -149,7 +151,8 @@ export async function bookDemo(actor: Actor, raw: unknown, now = new Date()) {
   const userId = needUser(actor);
   const { teacherId } = z.object({ teacherId: z.string().uuid() }).parse(raw);
   const pref = await studentPreference(userId);
-  if (!pref) throw badRequest("Choose your subject, board and time first.");
+  if (!pref) throw badRequest("Choose your subject, class, board and time first.");
+  if (pref.grade === null) throw badRequest("Choose your class first.");
   return asPlatform(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"demo-student:" + userId}))`;
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"demo-teacher:" + teacherId}))`;
@@ -165,7 +168,7 @@ export async function bookDemo(actor: Actor, raw: unknown, now = new Date()) {
     const student = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { name: true } });
     const booking = await tx.demoBooking.create({
       data: {
-        studentUserId: userId, teacherId, teacherUserId: teacher.userId, subject: pref.subject, board: pref.board,
+        studentUserId: userId, teacherId, teacherUserId: teacher.userId, subject: pref.subject, board: pref.board, grade: pref.grade,
         startsAt: open.startsAt, roomCode: randomBytes(9).toString("base64url"),
       },
     });
@@ -173,7 +176,7 @@ export async function bookDemo(actor: Actor, raw: unknown, now = new Date()) {
     const teacherUser = await tx.user.findUniqueOrThrow({ where: { id: teacher.userId }, select: { id: true, name: true, email: true } });
     await notify(tx, {
       templateKey: "message", dedupeKey: `demo-booked:${booking.id}`,
-      vars: { title: `New demo class: ${pref.subject}`, message: `${student.name} (${pref.board}) booked a free demo with you on ${demoWhen(open.startsAt)} (IST). It's on your dashboard, with the video room link.` },
+      vars: { title: `New demo class: ${pref.subject}`, message: `${student.name} (Class ${pref.grade}, ${pref.board}) booked a free demo with you on ${demoWhen(open.startsAt)} (IST). It's on your dashboard, with the video room link.` },
       recipients: [{ type: "USER", key: teacherUser.id, name: teacherUser.name, email: teacherUser.email, userId: teacherUser.id }],
       related: { type: "demo", id: booking.id },
     });

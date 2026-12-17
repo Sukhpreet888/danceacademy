@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { BookOpen, Clock, School, Users } from "lucide-react";
+import { BookOpen, Clock, GraduationCap, School, Users } from "lucide-react";
 import { PublicHeader } from "@/components/market/public-header";
 import { Badge } from "@/components/ui/badge";
 import { publicTeacher } from "@/server/marketplace/tutoring";
 import { AppError } from "@/server/errors";
 import { formatMoney } from "@/lib/utils";
-import { WEEKDAYS, WEEKDAY_LONG, slotLabel } from "@/lib/tutoring";
+import { WEEKDAYS, WEEKDAY_LONG, gradeRange, slotLabel } from "@/lib/tutoring";
 
 export const dynamic = "force-dynamic";
 
@@ -66,6 +66,10 @@ export default async function TeacherPage({ params }: { params: Promise<{ slug: 
               <li>
                 <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground"><BookOpen className="size-3.5" /> Subjects</div>
                 <div className="mt-1.5 flex flex-wrap gap-1.5">{t.subjects.length ? t.subjects.map((s) => <Badge key={s}>{s}</Badge>) : <span className="text-muted-foreground">Not added yet</span>}</div>
+              </li>
+              <li>
+                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground"><GraduationCap className="size-3.5" /> Classes</div>
+                <div className="mt-1.5">{t.grades.length ? gradeRange(t.grades) : <span className="text-muted-foreground">Not added yet</span>}</div>
               </li>
               <li>
                 <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground"><School className="size-3.5" /> Boards</div>

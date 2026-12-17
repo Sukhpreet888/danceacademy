@@ -79,3 +79,20 @@ export function demoWhen(d: Date) {
   const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", hour12: false }).format(d));
   return `${day}, ${slotLabel(hour)}`;
 }
+
+/** School classes students can pick and teachers can teach. */
+export const GRADES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as const;
+export const gradeLabel = (g: number) => `Class ${g}`;
+/** [1,2,3,6,7] → "Class 1–3, 6–7" */
+export function gradeRange(grades: number[]) {
+  const g = [...new Set(grades)].sort((a, b) => a - b);
+  if (!g.length) return "";
+  const parts: string[] = [];
+  for (let i = 0; i < g.length; i++) {
+    let j = i;
+    while (j + 1 < g.length && g[j + 1] === g[j]! + 1) j++;
+    parts.push(i === j ? `${g[i]}` : `${g[i]}–${g[j]}`);
+    i = j;
+  }
+  return `Class ${parts.join(", ")}`;
+}

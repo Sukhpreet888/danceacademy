@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { ActionButton } from "@/components/app/form";
 import { useAction } from "@/components/app/use-action";
 import { bookDemoAction, cancelDemoAction, cancelTutorClassAction, chooseTeacherAction, setStudentPreferenceAction } from "@/server/actions/market";
-import { BOARDS, SLOT_HOURS, WEEKDAYS, WEEKDAY_LONG, slotLabel } from "@/lib/tutoring";
+import { BOARDS, GRADES, SLOT_HOURS, WEEKDAYS, WEEKDAY_LONG, gradeLabel, slotLabel } from "@/lib/tutoring";
 import { cn } from "@/lib/utils";
 
 function Chip({ on, onClick, children, disabled }: { on: boolean; onClick: () => void; children: React.ReactNode; disabled?: boolean }) {
@@ -27,14 +27,14 @@ function StepTitle({ n, children }: { n: number; children: React.ReactNode }) {
   );
 }
 
-type Pref = { subject: string; board: string; weekday: number; startHour: number };
+type Pref = { subject: string; board: string; grade: number | null; weekday: number; startHour: number };
 
 /** Subject → board → day and time. The subject is locked once saved. */
 export function PreferencePicker({ subjects, initial, onDone }: { subjects: string[]; initial: Pref | null; onDone?: () => void }) {
-  const [v, setV] = useState<Partial<Pref>>(initial ?? {});
+  const [v, setV] = useState<Partial<Pref>>(initial ? { ...initial, grade: initial.grade ?? undefined } : {});
   const locked = !!initial;
   const { exec, pending, error } = useAction(setStudentPreferenceAction, { onSuccess: () => onDone?.() });
-  const ready = v.subject && v.board && v.weekday !== undefined && v.startHour !== undefined;
+  const ready = v.subject && v.grade && v.board && v.weekday !== undefined && v.startHour !== undefined;
   return (
     <div className="flex flex-col gap-5">
       <div>
@@ -45,11 +45,15 @@ export function PreferencePicker({ subjects, initial, onDone }: { subjects: stri
         {!locked && <p className="mt-2 text-xs text-muted-foreground">You can choose one subject, and you get 3 free demo classes for it.</p>}
       </div>
       <div>
-        <StepTitle n={2}>Board</StepTitle>
+        <StepTitle n={2}>Your class</StepTitle>
+        <div className="flex flex-wrap gap-2">{GRADES.map((g) => <Chip key={g} on={v.grade === g} onClick={() => setV({ ...v, grade: g })}>{gradeLabel(g)}</Chip>)}</div>
+      </div>
+      <div>
+        <StepTitle n={3}>Board</StepTitle>
         <div className="flex flex-wrap gap-2">{BOARDS.map((b) => <Chip key={b} on={v.board === b} onClick={() => setV({ ...v, board: b })}>{b}</Chip>)}</div>
       </div>
       <div>
-        <StepTitle n={3}>Day and time (IST)</StepTitle>
+        <StepTitle n={4}>Day and time (IST)</StepTitle>
         <div className="flex flex-wrap gap-2">{WEEKDAYS.map((d) => <Chip key={d} on={v.weekday === d} onClick={() => setV({ ...v, weekday: d })}>{WEEKDAY_LONG[d]}</Chip>)}</div>
         <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
           {SLOT_HOURS.map((h) => <Chip key={h} on={v.startHour === h} onClick={() => setV({ ...v, startHour: h })}>{slotLabel(h)}</Chip>)}
@@ -67,7 +71,7 @@ export function PreferencePicker({ subjects, initial, onDone }: { subjects: stri
 /** "Change board or time" toggle around the picker. */
 export function ChangePreference({ subjects, initial }: { subjects: string[]; initial: Pref }) {
   const [open, setOpen] = useState(false);
-  if (!open) return <Button variant="outline" size="sm" onClick={() => setOpen(true)}>Change board or time</Button>;
+  if (!open) return <Button variant="outline" size="sm" onClick={() => setOpen(true)}>Change class, board or time</Button>;
   return <div className="mt-4 w-full rounded-lg border p-4"><PreferencePicker subjects={subjects} initial={initial} onDone={() => setOpen(false)} /></div>;
 }
 

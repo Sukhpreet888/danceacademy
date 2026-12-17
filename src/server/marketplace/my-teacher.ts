@@ -115,7 +115,7 @@ export async function chooseTeacher(actor: Actor, raw: unknown, now = new Date()
     const sameBatch = await tx.studentTeacher.findFirst({ where: { teacherId, weekday: pref.weekday, startHour: pref.startHour }, select: { batchCode: true } });
     const link = await tx.studentTeacher.create({
       data: {
-        studentUserId: userId, teacherId, teacherUserId: t.userId, subject: pref.subject, board: pref.board,
+        studentUserId: userId, teacherId, teacherUserId: t.userId, subject: pref.subject, board: pref.board, grade: pref.grade,
         weekday: pref.weekday, startHour: pref.startHour, batchCode: sameBatch?.batchCode ?? randomBytes(9).toString("base64url"),
       },
     });
@@ -124,7 +124,7 @@ export async function chooseTeacher(actor: Actor, raw: unknown, now = new Date()
     const teacherUser = await tx.user.findUniqueOrThrow({ where: { id: t.userId }, select: { id: true, name: true, email: true } });
     await notify(tx, {
       templateKey: "message", dedupeKey: `teacher-chosen:${link.id}`,
-      vars: { title: `${student.name} chose you as their teacher`, message: `${student.name} (${pref.subject}, ${pref.board}) will take classes with you every ${slotName(pref.weekday, pref.startHour)} (IST). They pay you ${formatMoney(MARKET.classPrice)} before each class; confirm it on your dashboard.` },
+      vars: { title: `${student.name} chose you as their teacher`, message: `${student.name} (${pref.subject}, ${pref.grade ? `Class ${pref.grade}, ` : ""}${pref.board}) will take classes with you every ${slotName(pref.weekday, pref.startHour)} (IST). They pay you ${formatMoney(MARKET.classPrice)} before each class; confirm it on your dashboard.` },
       recipients: [{ type: "USER", key: teacherUser.id, name: teacherUser.name, email: teacherUser.email, userId: teacherUser.id }],
       related: { type: "student_teacher", id: link.id },
     });

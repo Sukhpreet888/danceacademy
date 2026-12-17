@@ -4,7 +4,7 @@ import { InlineForm, type Field } from "@/components/app/form";
 import { Button } from "@/components/ui/button";
 import { useAction } from "@/components/app/use-action";
 import { setTeacherSlotsAction, updateTeacherProfileAction, updateTeachingAction } from "@/server/actions/market";
-import { BOARDS, MAX_BATCH_SIZE, SLOT_HOURS, WEEKDAYS, WEEKDAY_SHORT, slotKey, slotLabel, type Slot } from "@/lib/tutoring";
+import { GRADES, gradeLabel, BOARDS, MAX_BATCH_SIZE, SLOT_HOURS, WEEKDAYS, WEEKDAY_SHORT, slotKey, slotLabel, type Slot } from "@/lib/tutoring";
 import { cn } from "@/lib/utils";
 
 const fields: Field[] = [
@@ -18,13 +18,14 @@ export function TeacherProfileForm({ initial }: { initial: Record<string, string
 }
 
 /** Subjects (from the platform list), boards and batch size. */
-export function TeachingForm({ initial, subjectOptions }: { initial: { subjects: string[]; boards: string[]; batchSize: number | null }; subjectOptions: string[] }) {
+export function TeachingForm({ initial, subjectOptions }: { initial: { subjects: string[]; boards: string[]; grades: number[]; batchSize: number | null }; subjectOptions: string[] }) {
   const teachingFields: Field[] = [
     { name: "subjects", label: "Subjects you teach", type: "multi", options: subjectOptions.map((s) => ({ value: s, label: s })), help: "Students choose one subject; you're shown to students who pick any of these." },
+    { name: "grades", label: "Classes you teach", type: "multi", options: GRADES.map((g) => ({ value: String(g), label: gradeLabel(g) })), help: "You're shown to students in these classes." },
     { name: "boards", label: "Boards", type: "multi", options: BOARDS.map((b) => ({ value: b, label: b })) },
     { name: "batchSize", label: "Students per batch", type: "number", min: 1, max: MAX_BATCH_SIZE, help: "The most students you teach together in one batch. Shown to students." },
   ];
-  return <InlineForm fields={teachingFields} initial={{ subjects: initial.subjects, boards: initial.boards, batchSize: initial.batchSize ?? "" }} action={updateTeachingAction} />;
+  return <InlineForm fields={teachingFields} initial={{ subjects: initial.subjects, grades: initial.grades.map(String), boards: initial.boards, batchSize: initial.batchSize ?? "" }} action={updateTeachingAction} />;
 }
 
 /** Weekly grid of 1-hour slots (Indian time). Tap to toggle, then save. */
