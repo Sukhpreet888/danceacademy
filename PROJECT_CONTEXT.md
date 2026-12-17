@@ -23,7 +23,7 @@ Last reviewed: 2026-12-17 (takeover by a new Claude account). Detailed reference
 | Payouts | Recorded manually by the Super Admin. |
 
 ## Features (all live)
-Accounts & custom auth · teacher profile with subjects, boards, batch size and weekly 1-hour slots, public at `/teachers/[slug]` · teacher posts with common questions and timetable · enrolment with QR fee proof · teacher roster (dropdown of all students, masked emails; teacher-added students join free) · calendar with Jitsi rooms and weekly timetables · subscriptions via platform QR with admin approval · affiliate programme · Super Admin console · teacher earnings/balance · in-app notifications (email/SMS/WhatsApp adapters set to `log`) · Nexora branding · daily cron tick · private payment-proof uploads.
+Accounts & custom auth (student sign-up with phone, parent's phone and an email code once Gmail is set up) · teacher profile with subjects, boards, batch size and weekly 1-hour slots, public at `/teachers/[slug]` · teacher posts with common questions and timetable · enrolment with QR fee proof · teacher roster (dropdown of all students, masked emails; teacher-added students join free) · calendar with Jitsi rooms and weekly timetables · subscriptions via platform QR with admin approval · affiliate programme · Super Admin console · teacher earnings/balance · in-app notifications (email/SMS/WhatsApp adapters set to `log`) · Nexora branding · daily cron tick · private payment-proof uploads.
 
 ## Tech stack
 Next.js 15 (App Router, Server Actions) · React 19 · TypeScript 5.9 · Tailwind 3 + Radix · Prisma 6 · Supabase Postgres 17 with RLS · zod · bcryptjs · Jitsi Meet.
@@ -37,7 +37,7 @@ Next.js 15 (App Router, Server Actions) · React 19 · TypeScript 5.9 · Tailwin
 | Env vars (Vercel, 12) | DATABASE_URL, DIRECT_URL, SESSION_SECRET (unread), CRON_SECRET, APP_URL, EMAIL/SMS/WHATSAPP_PROVIDER=log, STORAGE_PROVIDER=database, ALLOW_DEMO_BOOTSTRAP=false, BOOTSTRAP_TOKEN (unused), STUDENT_PASSWORD_KEY (unused) |
 
 ## Database (schema `batchwise`)
-*(Since takeover: + `teacher_slots` table and `teacher_profiles.boards` / `batchSize` — redesign step 2.)*
+*(Since takeover: + `teacher_slots` table and `teacher_profiles.boards` / `batchSize` — redesign step 2; + `signup_codes` table and `users.parentPhone` / `emailVerifiedAt` — step 3.)*
 22 tables, 242 columns, RLS on 15 tables, 34 policies, 2 own functions (`app_user_id`, `app_platform`) plus 47 functions owned by the `citext` extension, 0 triggers, 0 views. 12 Prisma migrations locally; 10 hand-applied migration entries in production (same resulting schema). Full DDL: `docs/handover-2026-12-16/05_SUPABASE/COMPLETE_SCHEMA.sql`.
 
 ## State at takeover (verified 2026-12-17)

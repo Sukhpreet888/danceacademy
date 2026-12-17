@@ -10,16 +10,17 @@ import { fmtDate, fmtDateTime, formatMoney } from "@/lib/utils";
 import { ReviewProofButtons } from "@/components/market/payments";
 import { Badge } from "@/components/ui/badge";
 import { MARKET, PLANS } from "@/lib/marketplace";
+import { formatPhone } from "@/lib/tutoring";
 
 export const metadata = { title: "Marketplace" };
 
-type Tab = "approvals" | "teachers" | "fees" | "subscriptions" | "payouts";
+type Tab = "approvals" | "teachers" | "students" | "fees" | "subscriptions" | "payouts";
 
 export default async function MarketplaceAdmin({ searchParams }: { searchParams: Promise<{ tab?: string; status?: string }> }) {
   await requireSuperAdmin();
   const sp = await searchParams;
   const pendingCount = await asPlatform((tx) => tx.teacherSubscription.count({ where: { status: "DUE", proofSubmittedAt: { not: null } } }));
-  const tab = (["approvals", "teachers", "fees", "subscriptions", "payouts"].includes(sp.tab ?? "") ? sp.tab : pendingCount ? "approvals" : "teachers") as Tab;
+  const tab = (["approvals", "teachers", "students", "fees", "subscriptions", "payouts"].includes(sp.tab ?? "") ? sp.tab : pendingCount ? "approvals" : "teachers") as Tab;
   const status = ["DUE", "PAID", "WAIVED", "REFUNDED"].includes(sp.status ?? "") ? sp.status as "DUE" | "PAID" | "WAIVED" | "REFUNDED" : undefined;
 
   const data = await asPlatform(async (tx) => {
@@ -57,6 +58,7 @@ export default async function MarketplaceAdmin({ searchParams }: { searchParams:
         <TabLinks base="/admin" current={tab} tabs={[
           { key: "approvals", label: "Payment approvals", count: pendingCount },
           { key: "teachers", label: "Teachers", count: data.rows.length },
+          { key: "students", label: "Students" },
           { key: "fees", label: "Class fees" },
           { key: "subscriptions", label: "Subscriptions" },
           { key: "payouts", label: "Payouts" },
@@ -65,6 +67,7 @@ export default async function MarketplaceAdmin({ searchParams }: { searchParams:
       <div className="mt-4">
         {tab === "approvals" && <Approvals />}
         {tab === "teachers" && <Teachers rows={data.rows} />}
+        {tab === "students" && <Students />}
         {tab === "fees" && <Fees status={status} />}
         {tab === "subscriptions" && <Subscriptions />}
         {tab === "payouts" && <Payouts />}
@@ -148,6 +151,36 @@ async function Approvals() {
               </TR>
             );
           })}</TBody>
+        </Table>
+      )}
+    </Section>
+  );
+}
+
+/** Student accounts (everyone who isn't a teacher or the Super Admin), newest first, with the family's phone numbers. */
+async function Students() {
+  const rows = await asPlatform(async (tx) => {
+    const teacherIds = (await tx.teacherProfile.findMany({ select: { userId: true } })).map((t) => t.userId);
+    return tx.user.findMany({
+      where: { isSuperAdmin: false, id: { notIn: teacherIds } },
+      select: { id: true, name: true, email: true, phone: true, parentPhone: true, emailVerifiedAt: true, status: true, createdAt: true },
+      orderBy: { createdAt: "desc" }, take: 500,
+    });
+  });
+  return (
+    <Section flush title="Students" description="Phone numbers are only shown here, to you.">
+      {rows.length === 0 ? <EmptyState title="No students yet" description="Students sign up at /signup/student." /> : (
+        <Table>
+          <THead><TR><TH>Student</TH><TH>Phone</TH><TH>Parent's phone</TH><TH>Email</TH><TH>Joined</TH></TR></THead>
+          <TBody>{rows.map((u) => (
+            <TR key={u.id}>
+              <TD><div className="font-medium">{u.name}</div><div className="text-[11px] text-muted-foreground">{u.email}</div></TD>
+              <TD className="whitespace-nowrap">{formatPhone(u.phone) || <span className="text-muted-foreground">—</span>}</TD>
+              <TD className="whitespace-nowrap">{formatPhone(u.parentPhone) || <span className="text-muted-foreground">—</span>}</TD>
+              <TD>{u.emailVerifiedAt ? <Badge tone="green">Confirmed</Badge> : <span className="text-xs text-muted-foreground">Not confirmed</span>}{u.status !== "ACTIVE" && <Badge tone="red" className="ml-1">Disabled</Badge>}</TD>
+              <TD className="whitespace-nowrap">{fmtDate(u.createdAt)}</TD>
+            </TR>
+          ))}</TBody>
         </Table>
       )}
     </Section>

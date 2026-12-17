@@ -5,6 +5,7 @@ import * as M from "../marketplace/service";
 import * as S from "../marketplace/sessions";
 import * as P from "../marketplace/payments";
 import * as TU from "../marketplace/tutoring";
+import * as SS from "../marketplace/student-signup";
 import * as authSvc from "../services/auth";
 import { setSessionCookie } from "./auth";
 import { cookies } from "next/headers";
@@ -35,13 +36,29 @@ export async function teacherSignupAction(input: In) {
   });
 }
 
+/** Student sign-up, step 1: details. Either emails a code ({ email }) or signs the student straight in ({ to }). */
 export async function learnerSignupAction(input: In & { next?: string }) {
   return run(async () => {
     const meta = await getRequestMeta();
-    const { user } = await M.registerLearner(input, meta);
-    await signIn(user.email, String(input.password));
+    const r = await SS.startStudentSignup(input, meta);
+    if (r.needsCode) return { codeSentTo: r.email };
+    const { token } = await authSvc.startSession(r.user, meta);
+    await setSessionCookie(token);
     return { to: safeNext(input.next) ?? "/learn" };
   });
+}
+/** Student sign-up, step 2: the 6-digit email code. */
+export async function verifyStudentCodeAction(input: { email: string; code: string; next?: string }) {
+  return run(async () => {
+    const meta = await getRequestMeta();
+    const user = await SS.verifyStudentSignup(input, meta);
+    const { token } = await authSvc.startSession(user, meta);
+    await setSessionCookie(token);
+    return { to: safeNext(input.next) ?? "/learn" };
+  });
+}
+export async function resendStudentCodeAction(email: string) {
+  return run(async () => { await SS.resendStudentCode(email, await getRequestMeta()); }, "New code sent");
 }
 
 // Teacher

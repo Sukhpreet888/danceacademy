@@ -16,7 +16,7 @@ export default async function AccountPage() {
     <div className="mx-auto max-w-3xl px-4 py-8">
       <Link href={home} className="text-xs text-muted-foreground hover:text-foreground">← Back to workspace</Link>
       <PageHeader title="Account & security" description={a.user.email} />
-      <AccountForms user={{ name: a.user.name, phone: a.user.phone ?? "", avatarUrl: a.user.avatarUrl ?? "" }} />
+      <AccountForms user={{ name: a.user.name, phone: a.user.phone ?? "", parentPhone: a.user.parentPhone ?? "", avatarUrl: a.user.avatarUrl ?? "" }} />
       <Section title="Active sessions" description="Devices currently signed in to your account." className="mt-6" flush>
         <ul className="divide-y">
           {sessions.map((s) => (

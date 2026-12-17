@@ -1,5 +1,6 @@
 import { asPlatform, prisma } from "../db";
 import { processNotificationQueue } from "../notify/dispatcher";
+import { purgeStaleSignupCodes } from "../marketplace/student-signup";
 
 async function recorded<T>(job: string, fn: () => Promise<T>) {
   const run = await asPlatform((tx) => tx.jobRun.create({ data: { job } }));
@@ -23,6 +24,7 @@ export async function runTick() {
   try {
     const out: Record<string, unknown> = {};
     out.queue = await recorded("notification-queue", () => processNotificationQueue(200));
+    out.signupCodes = await recorded("signup-code-cleanup", async () => ({ removed: (await purgeStaleSignupCodes()).count }));
     return out;
   } finally {
     await prisma.$queryRaw`SELECT pg_advisory_unlock(424242) AS ok`;

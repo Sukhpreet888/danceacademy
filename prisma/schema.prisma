@@ -56,6 +56,8 @@ model User {
   id           String     @id @default(uuid()) @db.Uuid
   email        String     @unique @db.Citext
   phone        String?
+  parentPhone  String?
+  emailVerifiedAt DateTime?
   name         String
   passwordHash String?
   isSuperAdmin Boolean    @default(false)
@@ -586,4 +588,22 @@ model TeacherSlot {
   @@unique([teacherId, weekday, startHour])
   @@index([weekday, startHour])
   @@map("teacher_slots")
+}
+
+/// A student sign-up waiting for the 6-digit email code. Deleted once the account is created.
+model SignupCode {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique @db.Citext
+  name         String
+  phone        String
+  parentPhone  String
+  passwordHash String
+  codeHash     String
+  attempts     Int      @default(0)
+  sends        Int      @default(1)
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @default(now()) @updatedAt
+
+  @@map("signup_codes")
 }

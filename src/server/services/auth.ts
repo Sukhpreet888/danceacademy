@@ -17,6 +17,11 @@ export async function login(email: string, password: string, meta: { ip?: string
   const ok = await verifyPassword(password, user?.passwordHash);
   if (!user || !ok) throw new AppError("Invalid email or password", "UNAUTHENTICATED");
   if (user.status !== "ACTIVE") throw new AppError("This account is disabled", "FORBIDDEN");
+  return startSession(user, meta);
+}
+
+/** Opens a session for a user who has just proved who they are (password or email code). */
+export async function startSession<U extends { id: string; name: string; email: string }>(user: U, meta: { ip?: string; userAgent?: string }) {
   const { token, hash } = createToken();
   const session = await prisma.authSession.create({
     data: { userId: user.id, tokenHash: hash, expiresAt: new Date(Date.now() + SESSION_TTL_DAYS * 86_400_000), ip: meta.ip, userAgent: meta.userAgent?.slice(0, 300) },

@@ -1,4 +1,6 @@
 "use server";
+import { normalizeIndianPhone } from "@/lib/tutoring";
+import { badRequest } from "../errors";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { run } from "../web/action";
@@ -55,13 +57,22 @@ export async function changePasswordAction(input: { current: string; next: strin
   }, "Password changed. Other sessions were signed out.");
 }
 
-export async function updateProfileAction(input: { name: string; phone?: string; avatarUrl?: string }) {
+export async function updateProfileAction(input: { name: string; phone?: string; parentPhone?: string; avatarUrl?: string }) {
   return run(async () => {
     const a = await getAuth();
     if (!a) throw new Error("Not signed in");
     const name = input.name.trim();
     if (name.length < 2 || name.length > 100) throw new Error("Enter your name");
-    await prisma.user.update({ where: { id: a.user.id }, data: { name, phone: input.phone?.trim() || null, avatarUrl: input.avatarUrl || null } });
+    const tidy = (v: string | undefined, field: string) => {
+      if (!v?.trim()) return null;
+      const p = normalizeIndianPhone(v);
+      if (!p) throw badRequest("Enter a 10-digit Indian mobile number", { [field]: "Enter a 10-digit Indian mobile number" });
+      return p;
+    };
+    // Phones saved before 17 Dec may be in any format: keep them as they are unless they change.
+    const phone = input.phone?.trim() === (a.user.phone ?? "") ? a.user.phone : tidy(input.phone, "phone");
+    const parentPhone = input.parentPhone === undefined ? a.user.parentPhone : tidy(input.parentPhone, "parentPhone");
+    await prisma.user.update({ where: { id: a.user.id }, data: { name, phone, parentPhone, avatarUrl: input.avatarUrl || null } });
     await asPlatform((tx) => audit(tx, a.actor, { action: "user.profile", entityType: "user", entityId: a.user.id }));
   }, "Profile saved");
 }

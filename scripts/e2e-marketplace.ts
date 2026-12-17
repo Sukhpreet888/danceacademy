@@ -8,6 +8,9 @@ import * as SE from "../src/server/marketplace/sessions";
 import { occurrences } from "../src/lib/schedule";
 import * as PAY from "../src/server/marketplace/payments";
 import * as TU from "../src/server/marketplace/tutoring";
+import * as SS from "../src/server/marketplace/student-signup";
+import { setAdapterForTests } from "../src/server/notify/adapters";
+import { normalizeIndianPhone } from "../src/lib/tutoring";
 import { randomBytes } from "node:crypto";
 import { readFaqs } from "../src/lib/faq";
 
@@ -44,6 +47,52 @@ async function main() {
     s1 = (await M.registerLearner({ name: "Sam Student", email: `sam-${k}@realschool.test`, password: "Password1" }, { ip: ip() })).user;
     s2 = (await M.registerLearner({ name: "Nia Student", email: `nia-${k}@realschool.test`, password: "Password1" }, { ip: ip() })).user;
     await rejects(M.registerLearner({ name: "Dup", email: `sam-${k}@realschool.test`, password: "Password1" }, { ip: ip() }), /already exists/, "dup");
+  });
+
+  await step("Student sign-up: phone + parent's phone; with email set up, a 6-digit code must be confirmed", async () => {
+    eq(normalizeIndianPhone("+91 98765-43210"), "+919876543210"); eq(normalizeIndianPhone("09876543210"), "+919876543210");
+    eq(normalizeIndianPhone("12345"), null); eq(normalizeIndianPhone("5876543210"), null, "Indian mobiles start 6–9");
+    const base = { name: "Oli Otp", email: `oli-${k}@realschool.test`, phone: "98765 43210", parentPhone: "+91 91234 56789", password: "Password1" };
+    await rejects(SS.startStudentSignup({ ...base, parentPhone: "123" }, { ip: ip() }), /Indian mobile/, "bad parent phone");
+    await rejects(SS.startStudentSignup({ ...base, email: `sam-${k}@realschool.test` }, { ip: ip() }), /already exists/, "taken email");
+
+    // Without real email delivery (today's live setting) the account is created straight away.
+    const direct = await SS.startStudentSignup({ ...base, email: `dee-${k}@realschool.test` }, { ip: ip() });
+    ok(!direct.needsCode && direct.user.parentPhone === "+919123456789" && direct.user.phone === "+919876543210" && !direct.user.emailVerifiedAt, "direct sign-up stores both phones");
+
+    // With Gmail SMTP set up: a code is emailed and the account only exists once it's confirmed.
+    const env = { p: process.env.EMAIL_PROVIDER, h: process.env.SMTP_HOST };
+    process.env.EMAIL_PROVIDER = "smtp"; process.env.SMTP_HOST = "smtp.test";
+    const sent: { to: string; subject?: string | null; body: string }[] = [];
+    setAdapterForTests("EMAIL", { name: "capture", send: async (m) => { sent.push(m); return { provider: "capture" }; } });
+    const codeIn = () => /code is (\d{6})/.exec(sent[sent.length - 1].body)![1];
+    try {
+      const r = await SS.startStudentSignup(base, { ip: ip() });
+      ok(r.needsCode, "code needed"); eq(sent.length, 1); eq(sent[0].to, base.email);
+      eq(await prisma.user.count({ where: { email: base.email } }), 0, "no account before the code");
+      eq(await withScope({ userId: s1.id }, (tx) => tx.signupCode.count()), 0, "pending sign-ups hidden from users (RLS)");
+      const first = codeIn();
+      const wrong = first === "000000" ? "111111" : "000000";
+      await rejects(SS.verifyStudentSignup({ email: base.email, code: wrong }, { ip: ip() }), /4 tries left/, "wrong code counted");
+      await SS.resendStudentCode(base.email, { ip: ip() });
+      eq(sent.length, 2, "new code sent");
+      const second = codeIn();
+      if (second !== first) await rejects(SS.verifyStudentSignup({ email: base.email, code: first }, { ip: ip() }), /isn't right/, "old code stops working");
+      for (let n = 0; n < 4; n++) await SS.verifyStudentSignup({ email: base.email, code: wrong }, { ip: ip() }).catch(() => {});
+      await rejects(SS.verifyStudentSignup({ email: base.email, code: second }, { ip: ip() }), /Too many wrong tries/, "locked after 5 wrong tries");
+      await SS.resendStudentCode(base.email, { ip: ip() });
+      await asPlatform((tx) => tx.signupCode.update({ where: { email: base.email }, data: { expiresAt: new Date(Date.now() - 1000) } }));
+      await rejects(SS.verifyStudentSignup({ email: base.email, code: codeIn() }, { ip: ip() }), /expired/, "expired code");
+      await SS.resendStudentCode(base.email, { ip: ip() });
+      const u = await SS.verifyStudentSignup({ email: base.email, code: codeIn() }, { ip: ip() });
+      ok(u.emailVerifiedAt, "email confirmed"); eq(u.phone, "+919876543210"); eq(u.parentPhone, "+919123456789");
+      eq(await asPlatform((tx) => tx.signupCode.count({ where: { email: base.email } })), 0, "pending row removed");
+      await rejects(SS.verifyStudentSignup({ email: base.email, code: codeIn() }, { ip: ip() }), /sign-up form again/, "code can't be reused");
+    } finally {
+      setAdapterForTests("EMAIL", null);
+      if (env.p === undefined) delete process.env.EMAIL_PROVIDER; else process.env.EMAIL_PROVIDER = env.p;
+      if (env.h === undefined) delete process.env.SMTP_HOST; else process.env.SMTP_HOST = env.h;
+    }
   });
 
   await step("Draft posts are private; published posts are public (RLS)", async () => {

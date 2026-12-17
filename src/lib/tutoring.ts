@@ -37,3 +37,18 @@ export function slotName(weekday: number, startHour: number) {
 
 export type Slot = { weekday: number; startHour: number };
 export const slotKey = (s: Slot) => `${s.weekday}-${s.startHour}`;
+
+/** Indian mobile number → "+91XXXXXXXXXX", or null if it isn't one. Accepts spaces, dashes, +91, 91 or a leading 0. */
+export function normalizeIndianPhone(raw: string): string | null {
+  let d = raw.replace(/[\s\-().]/g, "");
+  if (d.startsWith("+91")) d = d.slice(3);
+  else if (d.length === 12 && d.startsWith("91")) d = d.slice(2);
+  else if (d.length === 11 && d.startsWith("0")) d = d.slice(1);
+  return /^[6-9]\d{9}$/.test(d) ? `+91${d}` : null;
+}
+/** "+919876543210" → "98765 43210". */
+export function formatPhone(p: string | null | undefined) {
+  if (!p) return "";
+  const m = /^\+91(\d{5})(\d{5})$/.exec(p);
+  return m ? `${m[1]} ${m[2]}` : p;
+}

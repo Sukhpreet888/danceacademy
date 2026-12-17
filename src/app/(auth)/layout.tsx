@@ -18,7 +18,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
           <blockquote className="max-w-md text-xl font-medium leading-snug text-white/90">
             Post a class, teach live online classes, and earn from every student who joins.
           </blockquote>
-          <div className="mt-4 text-sm text-white/80">₹200/month or ₹2,000/year for teachers · free for students to ask</div>
+          <div className="mt-4 text-sm text-white/80">₹200/month or ₹2,000/year for teachers · free for students to sign up</div>
         </div>
       </div>
     </div>

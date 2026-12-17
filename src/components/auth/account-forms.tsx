@@ -3,12 +3,12 @@ import { InlineForm, ActionButton } from "@/components/app/form";
 import { Section } from "@/components/app/page";
 import { changePasswordAction, revokeSessionsAction, updateProfileAction } from "@/server/actions/auth";
 
-export function AccountForms({ user }: { user: { name: string; phone: string; avatarUrl: string } }) {
+export function AccountForms({ user }: { user: { name: string; phone: string; parentPhone: string; avatarUrl: string } }) {
   return (
     <div className="flex flex-col gap-6">
       <Section title="Profile">
-        <InlineForm initial={user} action={(v) => updateProfileAction({ name: String(v.name ?? ""), phone: String(v.phone ?? ""), avatarUrl: String(v.avatarUrl ?? "") })} fields={[
-          { name: "avatarUrl", label: "Photo", type: "image" }, { name: "name", label: "Name", required: true }, { name: "phone", label: "Phone", type: "tel" },
+        <InlineForm initial={user} action={(v) => updateProfileAction({ name: String(v.name ?? ""), phone: String(v.phone ?? ""), parentPhone: String(v.parentPhone ?? ""), avatarUrl: String(v.avatarUrl ?? "") })} fields={[
+          { name: "avatarUrl", label: "Photo", type: "image" }, { name: "name", label: "Name", required: true }, { name: "phone", label: "Phone", type: "tel" }, { name: "parentPhone", label: "Parent's phone", type: "tel", help: "For students" },
         ]} />
       </Section>
       <Section title="Change password" description="Other devices are signed out when you change your password.">
