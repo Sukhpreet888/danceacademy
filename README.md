@@ -50,23 +50,27 @@ npm run dev            # http://localhost:3000
 npm run worker         # background job: email/notification delivery
 ```
 
-### Demo accounts (after seeding)
+### Demo accounts (after seeding, local only)
 
-| Role | Email | Password |
-| --- | --- | --- |
-| Super Admin | admin@batchwise.app | `Admin@123` |
-| Teacher (monthly) | priya@example.com | `Password1` |
-| Teacher (yearly, referred by Meera) | rohan@example.com | `Password1` |
-| Student | student@example.com | `Password1` |
-| Affiliate (approved) | affiliate@example.com | `Password1` |
-| Affiliate (pending application) | applicant@example.com | `Password1` |
+The seed creates these accounts. Their shared demo password is printed at the end of `npm run db:seed` and shown on the local login page (never in production).
+
+| Role | Email |
+| --- | --- |
+| Super Admin | admin@batchwise.app |
+| Teacher (monthly) | priya@example.com |
+| Teacher (yearly, referred by Meera) | rohan@example.com |
+| Student | student@example.com |
+| Affiliate (approved) | affiliate@example.com |
+| Affiliate (pending application) | applicant@example.com |
+
+**Never run the seed against production:** it wipes the database first. Production passwords are not the demo ones.
 
 In development, email uses the **log** adapter: messages are written to the console and to `storage/outbox.log`, and password-reset links are shown on screen.
 
 ## Tests
 
 ```bash
-npm run test:market    # 20 checks: quota, AI/teacher chat, 30/70 split, monthly/yearly plans, affiliates, payouts, RLS
+npm run test:market    # 27 checks: chats & quick questions, 30/70 split, plans, affiliates, payouts, RLS, calendar, requests, QR payments
 ```
 
 ```bash
@@ -87,7 +91,7 @@ All credentials come from environment variables (`.env.example` lists them). No 
 | `SMS_PROVIDER` | `log` \| `twilio` \| `webhook` |
 | `WHATSAPP_PROVIDER` | `log` \| `twilio` \| `meta` \| `webhook` |
 | `ANTHROPIC_API_KEY` | Enables the marketplace class assistant (Claude). Without it, chats go to the teacher only. Optional `ANTHROPIC_MODEL` overrides the model. |
-| `STORAGE_PROVIDER` | `local` \| `supabase` (+ `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_STORAGE_BUCKET`) |
+| `STORAGE_PROVIDER` | `local` \| `database` (files in Postgres, used in production) \| `supabase` (+ `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_STORAGE_BUCKET`) |
 
 ### Deploying on Supabase + Vercel
 
@@ -117,12 +121,11 @@ Set these in Vercel (Project → Settings → Environment Variables), then redep
 | `EMAIL_PROVIDER` | `smtp` |
 | `SMTP_HOST` / `SMTP_PORT` | `smtp.gmail.com` / `587` (Gmail) · `smtp-relay.brevo.com` / `587` (Brevo) · `smtp.resend.com` / `465` (Resend) |
 | `SMTP_USER` / `SMTP_PASS` | the account login and an app password or SMTP key |
-| `EMAIL_FROM` | `Bright Academy <you@yourdomain.com>`. Must be an address the provider lets you send from |
+| `EMAIL_FROM` | `Nexora Tutors <you@yourdomain.com>`. Must be an address the provider lets you send from |
 
 Then use **Super Admin → Settings & jobs → Send test email**.
 
 - **Delivery timing:** messages are sent right after the action that created them, not only by the scheduler.
-- **Login emails:** login details go by email only, and the password is removed from the stored copy once it's sent.
 - **Stale messages:** anything queued more than 48 hours ago is skipped.
 - **Demo addresses:** the seeded demo domains are never emailed. Change the list with `EMAIL_BLOCKED_DOMAINS` (comma-separated).
 

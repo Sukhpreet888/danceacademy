@@ -2,6 +2,11 @@
 
 Newest first. Record every significant change: date, what changed, why (the user's request), what was verified locally and live. The detailed history before 2026-12-17 (25 commits, 28 Nov – 10 Dec 2026) is in `docs/handover-2026-12-16/03_CLAUDE_HISTORY/DEVELOPMENT_CHANGELOG.md` and `04_GITHUB/COMMIT_HISTORY.md`.
 
+## 2026-12-17 — README cleanup
+- **Change:** removed the demo passwords from `README.md` (emails kept; the seed still prints the password locally), corrected the test count (20 → 27), listed `STORAGE_PROVIDER=database`, dropped the outdated "login emails" note (feature removed 02 Dec) and the old "Bright Academy" example. No app code changed.
+- **Why:** user asked to push the docs and clean up the README (roadmap P0-1 / K3, K8).
+- **Note:** the old passwords stay visible in git history, so changing the Super Admin password at `/account` is still the real fix.
+
 ## 2026-12-17 — Takeover by a new Claude account
 - **Change:** no application code changed. Added project memory files (`CLAUDE.md`, `PROJECT_CONTEXT.md`, `DEVELOPMENT_CHANGELOG.md`, `PENDING_WORK.md`, `DECISIONS.md`) and preserved the handover package docs in `docs/handover-2026-12-16/`.
 - **Verified (read-only):** GitHub `main` at `e6feb87`, identical to the handover source; Supabase schema counts match the docs; Vercel latest production deployment READY on `e6feb87`; env var names match (not decrypted); no runtime errors in 7 days.
