@@ -59,7 +59,7 @@ export function ScheduleButton({ posts }: { posts: { id: string; title: string }
 function SessionCard({ s, viewer, now }: { s: CalendarSession; viewer: "TEACHER" | "STUDENT"; now: number }) {
   const start = new Date(s.startsAt);
   const end = new Date(start.getTime() + s.durationMin * 60_000);
-  const opens = start.getTime() - EARLY[viewer] * 60_000;
+  const opens = start.getTime() - (s.earlyMin ?? EARLY[viewer]) * 60_000;
   const closes = end.getTime() + LATE * 60_000;
   const cancelled = s.status === "CANCELLED";
   const live = !cancelled && now >= start.getTime() && now <= end.getTime();
@@ -81,11 +81,12 @@ function SessionCard({ s, viewer, now }: { s: CalendarSession; viewer: "TEACHER"
       {!cancelled && !over && (
         <div className="mt-3 flex flex-wrap items-center gap-2">
           {canJoin ? (
-            <Button asChild size="sm"><a href={`/meet/${s.id}`} target="_blank" rel="noopener"><Video className="size-4" /> {viewer === "TEACHER" ? "Start class" : "Join class"}{s.external && <ExternalLink className="size-3" />}</a></Button>
+            <Button asChild size="sm"><a href={s.joinHref} target="_blank" rel="noopener"><Video className="size-4" /> {viewer === "TEACHER" ? "Start class" : "Join class"}{s.external && <ExternalLink className="size-3" />}</a></Button>
           ) : (
             <span className="basis-full text-xs text-muted-foreground">Join opens at {time(new Date(opens))}{new Date(opens).toDateString() !== new Date(now).toDateString() ? `, ${new Date(opens).toLocaleDateString([], { day: "numeric", month: "short" })}` : ""}</span>
           )}
-          {viewer === "TEACHER" && (
+          {viewer === "TEACHER" && s.kind !== "session" && <Button asChild variant="ghost" size="sm"><Link href="/t">Manage on dashboard</Link></Button>}
+          {viewer === "TEACHER" && s.kind === "session" && (
             <>
               <FormDialog
                 wide title="Edit session" description="If you change the time, students are notified."

@@ -590,6 +590,14 @@ async function main() {
     await TU.updateMeetingLink(actor(tA.user), { meetingUrl: "" });
     ok((await DM.joinDemo(me, b1.id, first)).ok && (await DM.joinDemo(me, b1.id, first) as { url: string }).url.includes("NexoraTutors-demo-"), "no link → built-in room");
 
+    // Demos are in both calendars; Start class / Join go through the demo's join page.
+    const span = [new Date(first.getTime() - 86_400_000), new Date(first.getTime() + 86_400_000)] as const;
+    const tCal = (await SE.calendarFor(actor(tA.user), "TEACHER", ...span)).find((x) => x.id === b1.id);
+    ok(tCal?.kind === "demo" && tCal.joinHref === `/meet/demo/${b1.id}` && tCal.earlyMin === 60 && tCal.classTitle.includes(stu.name), "demo in the teacher's calendar with the student's name");
+    const sCal = (await SE.calendarFor(me, "STUDENT", ...span)).find((x) => x.id === b1.id);
+    ok(sCal?.kind === "demo" && sCal.earlyMin === 5, "demo in the student's calendar, Join 5 min before");
+    eq((await SE.calendarFor(actor(stu2), "STUDENT", ...span)).some((x) => x.id === b1.id), false, "not in other students' calendars");
+
     // Counted automatically after each demo's hour: 3 → 2 → 1 → none.
     const at = (weeks: number, extraMin: number) => new Date(first.getTime() + weeks * 7 * 86_400_000 + extraMin * 60_000);
     eq((await DM.demoSummary(stu.id, at(0, 30))).left, 3, "during the first demo");
@@ -686,6 +694,10 @@ async function main() {
     ok(!(await MT.joinTutorClass(actor(nia), c1.id, new Date(c1.startsAt.getTime() - 10 * 60_000))).ok, "weekly class: not 10 min before");
     ok((await MT.joinTutorClass(actor(nia), c1.id, new Date(c1.startsAt.getTime() - 5 * 60_000))).ok, "weekly class: from 5 min before");
     await TU.updateMeetingLink(actor(tA.user), { meetingUrl: "https://zoom.us/j/9998887776" });
+    const wspan = [new Date(c1.startsAt.getTime() - 86_400_000), new Date(c1.startsAt.getTime() + 86_400_000)] as const;
+    const wCal = (await SE.calendarFor(actor(tA.user), "TEACHER", ...wspan)).find((x) => x.id === c1.id);
+    ok(wCal?.kind === "weekly" && wCal.joinHref === `/meet/class/${c1.id}` && wCal.external, "weekly class in the teacher's calendar, Start opens Zoom");
+    ok((await SE.calendarFor(actor(nia), "STUDENT", ...wspan)).some((x) => x.id === c1.id && x.kind === "weekly"), "and in the student's calendar");
     const wz = await MT.joinTutorClass(actor(nia), c1.id, atStart);
     ok(wz.ok && wz.url === "https://zoom.us/j/9998887776", "weekly class Join opens the teacher's Zoom link");
     await TU.updateMeetingLink(actor(tA.user), { meetingUrl: "" });

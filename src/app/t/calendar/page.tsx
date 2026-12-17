@@ -15,7 +15,7 @@ export default async function TeacherCalendar({ searchParams }: { searchParams: 
   ]);
   return (
     <>
-      <PageHeader title="Calendar" description="Schedule live online classes. Students who joined a class see its sessions in their calendar and join the video room from there." actions={<ScheduleButton posts={posts} />} />
+      <PageHeader title="Calendar" description="Your demo classes, weekly classes and class sessions. Press Start class (from 1 hour before) to open your Zoom link or the video room." actions={<ScheduleButton posts={posts} />} />
       <ClassCalendar month={month} sessions={sessions} upcoming={upcoming} viewer="TEACHER" basePath="/t/calendar" />
     </>
   );

@@ -11,7 +11,7 @@ export default async function LearnerCalendar({ searchParams }: { searchParams: 
   const [sessions, upcoming] = await Promise.all([calendarFor(auth.actor, "STUDENT", from, to), upcomingFor(auth.actor, "STUDENT")]);
   return (
     <>
-      <PageHeader title="Calendar" description="Live classes from the classes you've joined. The Join button opens 15 minutes before each class." />
+      <PageHeader title="Calendar" description="Your demo classes, weekly classes and the classes you've joined. Join opens 5 minutes before demo and weekly classes (15 minutes for other classes) and takes you to your teacher's class link." />
       <ClassCalendar month={month} sessions={sessions} upcoming={upcoming} viewer="STUDENT" basePath="/learn/calendar" />
     </>
   );

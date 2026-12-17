@@ -9,6 +9,7 @@ import { notify } from "../notify/enqueue";
 import { audit } from "../audit";
 import type { Actor } from "../context";
 import { requireTeacher } from "./service";
+import { DEMOS, STUDENT_JOIN_EARLY_MIN } from "@/lib/tutoring";
 
 export const SESSION_RULES = {
   /** Students can enter this many minutes before the start… */
@@ -128,6 +129,12 @@ export interface CalendarSession {
   id: string; postId: string; classTitle: string; teacherName: string;
   startsAt: string; durationMin: number; status: "SCHEDULED" | "CANCELLED";
   notes: string | null; meetingUrl: string | null; external: boolean;
+  /** "session" = a class post's session; "demo" and "weekly" = the 1-to-1 tutoring flow (managed on the dashboard). */
+  kind: "session" | "demo" | "weekly";
+  /** Where Join / Start class goes (it checks the time and sends the viewer to the teacher's Zoom link or the built-in room). */
+  joinHref: string;
+  /** Minutes before the start that Join opens for this viewer. */
+  earlyMin: number;
 }
 
 /** Sessions visible to the viewer (RLS-scoped): as teacher, their own; as student, classes they joined. */
@@ -136,14 +143,53 @@ export async function calendarFor(actor: Actor, as: "TEACHER" | "STUDENT", from:
   if (!userId) throw new AppError("Please sign in", "UNAUTHENTICATED");
   const rows = await withScope({ userId }, (tx) => tx.classSession.findMany({
     where: { startsAt: { gte: from, lt: to }, teacherUserId: as === "TEACHER" ? userId : { not: userId } },
-    include: { post: { select: { title: true, teacher: { select: { displayName: true } } } } },
+    include: { post: { select: { title: true, teacher: { select: { displayName: true, meetingUrl: true } } } } },
     orderBy: { startsAt: "asc" }, take: 1000,
   }));
-  return rows.map((s) => ({
+  const sessions: CalendarSession[] = rows.map((s) => ({
     id: s.id, postId: s.postId, classTitle: s.post.title, teacherName: s.post.teacher.displayName,
     startsAt: s.startsAt.toISOString(), durationMin: s.durationMin, status: s.status, notes: s.notes,
-    meetingUrl: as === "TEACHER" ? s.meetingUrl : null, external: !!s.meetingUrl,
+    meetingUrl: as === "TEACHER" ? s.meetingUrl : null, external: !!(s.meetingUrl ?? s.post.teacher.meetingUrl),
+    kind: "session", joinHref: `/meet/${s.id}`,
+    earlyMin: as === "TEACHER" ? SESSION_RULES.teacherEarlyMin : SESSION_RULES.studentEarlyMin,
   }));
+  const all = [...sessions, ...(await tutoringCalendar(userId, as, from, to))];
+  return all.sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+}
+
+/** Demo classes and weekly classes in the viewer's calendar (teacher: theirs; student: their own). Always filtered by the viewer's id. */
+async function tutoringCalendar(userId: string, as: "TEACHER" | "STUDENT", from: Date, to: Date): Promise<CalendarSession[]> {
+  const who = as === "TEACHER" ? { teacherUserId: userId } : { studentUserId: userId };
+  const early = as === "TEACHER" ? SESSION_RULES.teacherEarlyMin : STUDENT_JOIN_EARLY_MIN;
+  return asPlatform(async (tx) => {
+    const demos = await tx.demoBooking.findMany({
+      where: { ...who, startsAt: { gte: from, lt: to } },
+      include: { teacher: { select: { displayName: true, meetingUrl: true } }, student: { select: { name: true } } },
+    });
+    const weekly = await tx.tutorClass.findMany({
+      where: { ...who, startsAt: { gte: from, lt: to }, classStatus: { not: "MISSED" } },
+      include: { link: { select: { student: { select: { name: true } }, teacher: { select: { displayName: true, meetingUrl: true } } } } },
+    });
+    return [
+      ...demos.map((d): CalendarSession => ({
+        id: d.id, postId: "", classTitle: as === "TEACHER" ? `${d.subject} demo · ${d.student.name}` : `${d.subject} demo class`,
+        teacherName: d.teacher.displayName, startsAt: d.startsAt.toISOString(), durationMin: DEMOS.durationMin,
+        status: d.status === "CANCELLED" ? "CANCELLED" : "SCHEDULED",
+        notes: `Free demo${d.grade ? ` · Class ${d.grade}` : ""} · ${d.board}`,
+        meetingUrl: null, external: !!d.teacher.meetingUrl, kind: "demo", joinHref: `/meet/demo/${d.id}`, earlyMin: early,
+      })),
+      ...weekly.map((c): CalendarSession => {
+        const paid = c.status === "PAID" || c.status === "WAIVED";
+        return {
+          id: c.id, postId: "", classTitle: as === "TEACHER" ? `${c.subject} class · ${c.link.student.name}` : `${c.subject} class`,
+          teacherName: c.link.teacher.displayName, startsAt: c.startsAt.toISOString(), durationMin: DEMOS.durationMin,
+          status: c.classStatus === "CANCELLED" ? "CANCELLED" : "SCHEDULED",
+          notes: paid ? "Paid" : c.proofSubmittedAt ? (as === "TEACHER" ? "Payment screenshot sent — confirm it on your dashboard" : "Payment screenshot sent") : (as === "TEACHER" ? "Not paid yet" : "Pay ₹100 on your home page before the class to join"),
+          meetingUrl: null, external: !!c.link.teacher.meetingUrl, kind: "weekly", joinHref: `/meet/class/${c.id}`, earlyMin: early,
+        };
+      }),
+    ];
+  });
 }
 
 export function joinWindow(s: Pick<ClassSession, "startsAt" | "durationMin">, role: "TEACHER" | "STUDENT") {
