@@ -11,8 +11,7 @@ import type { Actor } from "../context";
 import { MARKET, PLANS } from "@/lib/marketplace";
 import { attributeReferral, syncAffiliateCommission } from "../affiliates/service";
 import { formatMoney, slugify } from "@/lib/utils";
-import { aiConfigured, getAssistant } from "./ai";
-import { parseFaqText, readFaqs, type Faq } from "@/lib/faq";
+import { parseFaqText } from "@/lib/faq";
 
 // ───────────────────────── Sign-up ─────────────────────────
 const signupBase = {
@@ -125,7 +124,7 @@ export async function updateTeacherProfile(actor: Actor, raw: unknown) {
   }));
 }
 
-// ───────────────────────── Subscription & quota ─────────────────────────
+// ───────────────────────── Subscription ─────────────────────────
 export function addMonths(d: Date, n = 1) {
   const x = new Date(d);
   x.setUTCMonth(x.getUTCMonth() + n);
@@ -133,19 +132,9 @@ export function addMonths(d: Date, n = 1) {
 }
 export const periodEnd = (start: Date, interval: BillingInterval) => addMonths(start, interval === "YEARLY" ? 12 : 1);
 
-/** Start of the current monthly quota window inside a period (a yearly plan gets a fresh 200 chats each month). */
-export function quotaWindowStart(sub: TeacherSubscription, now = new Date()) {
-  let start = sub.periodStart;
-  while (addMonths(start) <= now && addMonths(start) < sub.periodEnd) start = addMonths(start);
-  return start;
-}
-export async function chatsUsed(tx: Tx, sub: TeacherSubscription, now = new Date()) {
-  return tx.postChat.count({ where: { subscriptionId: sub.id, countsTowardQuota: true, createdAt: { gte: quotaWindowStart(sub, now) } } });
-}
-
 /**
  * The subscription period covering `now`, creating missing periods on the teacher's plan
- * (monthly ₹200 or yearly ₹2,000; 200 AI chats a month either way, DUE until marked paid) as needed.
+ * (monthly ₹200 or yearly ₹2,000, DUE until marked paid) as needed.
  * Must run in platform scope; the teacher row is locked so concurrent calls don't create duplicates.
  */
 export async function currentSubscription(tx: Tx, teacher: TeacherProfile, now: Date): Promise<TeacherSubscription> {
@@ -168,14 +157,12 @@ export function subscriptionActive(sub: TeacherSubscription, now = new Date()) {
   return false;
 }
 
-export async function quotaFor(teacherId: string) {
+/** The teacher's current subscription period and whether it is active (paid, waived, or unpaid within the grace period). */
+export async function subscriptionFor(teacherId: string) {
   return asPlatform(async (tx) => {
     const teacher = await tx.teacherProfile.findUniqueOrThrow({ where: { id: teacherId } });
     const sub = await currentSubscription(tx, teacher, new Date());
-    const used = await chatsUsed(tx, sub);
-    const windowStart = quotaWindowStart(sub);
-    const resetsAt = addMonths(windowStart) < sub.periodEnd ? addMonths(windowStart) : sub.periodEnd;
-    return { sub, used, remaining: Math.max(0, sub.chatQuota - used), active: subscriptionActive(sub), resetsAt };
+    return { sub, active: subscriptionActive(sub) };
   });
 }
 
@@ -204,7 +191,7 @@ export const postSchema = z.object({
   title: z.string().trim().min(4, "Give your class a title").max(160),
   subject: z.string().trim().max(80).optional().or(z.literal("")),
   summary: z.string().trim().max(300).optional().or(z.literal("")),
-  body: z.string().trim().min(20, "Describe the class in a few sentences (this is what the assistant answers from)").max(20000),
+  body: z.string().trim().min(20, "Describe the class in a few sentences").max(20000),
   schedule: z.string().trim().max(300).optional().or(z.literal("")),
   mode: z.enum(["ONLINE", "IN_PERSON", "HYBRID"]).optional().or(z.literal("")),
   location: z.string().trim().max(200).optional().or(z.literal("")),
@@ -248,187 +235,6 @@ export async function setPostStatus(actor: Actor, id: string, status: "DRAFT" | 
     const p = await tx.marketPost.findFirst({ where: { id, teacherId: t.id } });
     if (!p) throw notFound("Post");
     await tx.marketPost.update({ where: { id }, data: { status, ...(status === "PUBLISHED" && !p.publishedAt ? { publishedAt: new Date() } : {}) } });
-  });
-}
-
-// ───────────────────────── Chats ─────────────────────────
-/**
- * A student opens (or reopens) a chat about a post. A new chat uses one of the teacher's monthly AI chats
- * when the subscription is active and quota remains; otherwise the chat is teacher-only.
- */
-export async function openChat(actor: Actor, postId: string) {
-  if (!actor.userId) throw new AppError("Please sign in to ask a question", "UNAUTHENTICATED");
-  const studentUserId = actor.userId;
-  return asPlatform(async (tx) => {
-    const post = await tx.marketPost.findFirst({ where: { id: postId, status: "PUBLISHED" }, include: { teacher: true } });
-    if (!post) throw notFound("Class");
-    if (post.teacherUserId === studentUserId) throw badRequest("This is your own class.");
-    const existing = await tx.postChat.findUnique({ where: { postId_studentUserId: { postId, studentUserId } } });
-    if (existing) return { chat: existing, created: false };
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"quota:" + post.teacherId}))`;
-    const sub = await currentSubscription(tx, post.teacher, new Date());
-    const used = await chatsUsed(tx, sub);
-    const ai = post.teacher.status === "ACTIVE" && subscriptionActive(sub) && used < sub.chatQuota;
-    let chat;
-    try {
-      chat = await tx.postChat.create({
-        data: { postId, teacherId: post.teacherId, teacherUserId: post.teacherUserId, studentUserId, aiEnabled: ai, countsTowardQuota: ai, subscriptionId: ai ? sub.id : null },
-      });
-    } catch (e) {
-      if (isUniqueViolation(e)) return { chat: (await tx.postChat.findUniqueOrThrow({ where: { postId_studentUserId: { postId, studentUserId } } })), created: false };
-      throw e;
-    }
-    await tx.postChatMessage.create({
-      data: {
-        chatId: chat.id, teacherUserId: post.teacherUserId, studentUserId, role: "SYSTEM",
-        body: ai && aiConfigured()
-          ? `Tap a question below for an instant answer, or type your own — the class assistant answers right away, and ${post.teacher.displayName} can see this chat and reply too.`
-          : `Tap a question below for an instant answer, or type your own and ${post.teacher.displayName} will reply here.`,
-      },
-    });
-    const student = await tx.user.findUniqueOrThrow({ where: { id: studentUserId } });
-    await notify(tx, {
-      templateKey: "message", channels: ["IN_APP"], dedupeKey: `market-chat:${chat.id}`,
-      vars: { title: `New chat on "${post.title}"`, message: `${student.name} opened a chat about your class.` },
-      recipients: [{ type: "USER", key: post.teacherUserId, name: post.teacher.displayName, userId: post.teacherUserId }],
-      related: { type: "post_chat", id: chat.id },
-    });
-    return { chat, created: true };
-  });
-}
-
-async function loadChat(tx: Tx, chatId: string, actor: Actor) {
-  const chat = await tx.postChat.findFirst({ where: { id: chatId }, include: { post: { include: { teacher: true } } } });
-  if (!chat) throw notFound("Chat");
-  const role = chat.studentUserId === actor.userId ? "STUDENT" : chat.teacherUserId === actor.userId ? "TEACHER" : actor.isSuperAdmin ? "ADMIN" : null;
-  if (!role) throw notFound("Chat");
-  return { chat, role };
-}
-
-export async function chatMessages(actor: Actor, chatId: string) {
-  return asPlatform(async (tx) => {
-    const { chat, role } = await loadChat(tx, chatId, actor);
-    const messages = await tx.postChatMessage.findMany({ where: { chatId }, orderBy: { createdAt: "asc" }, take: 500 });
-    if (role === "STUDENT") await tx.postChat.update({ where: { id: chatId }, data: { studentReadAt: new Date() } });
-    if (role === "TEACHER") await tx.postChat.update({ where: { id: chatId }, data: { teacherReadAt: new Date() } });
-    return { chat, role, messages };
-  });
-}
-
-// ───────────────────────── Quick questions (no AI key needed) ─────────────────────────
-type PostForQuestions = { faqs: unknown; price: number; schedule: string | null; mode: string | null; location: string | null };
-const MODE_LABEL: Record<string, string> = { ONLINE: "online", IN_PERSON: "in person", HYBRID: "hybrid (online and in person)" };
-
-/** The teacher's own questions first, then standard ones answered from the class details. Ids are stable per post content. */
-export function quickQuestions(post: PostForQuestions): (Faq & { id: string })[] {
-  const own = readFaqs(post.faqs).map((f, i) => ({ id: `t${i}`, ...f }));
-  const asked = new Set(own.map((f) => f.q.trim().toLowerCase()));
-  const std: (Faq & { id: string })[] = [
-    { id: "fee", q: "How much does it cost to join?", a: `${formatMoney(post.price)} per class.` },
-  ];
-  if (post.schedule) std.push({ id: "when", q: "When are the classes?", a: post.schedule });
-  if (post.mode) std.push({ id: "mode", q: post.mode === "ONLINE" ? "Is it online?" : "Where are the classes held?", a: `This class is ${MODE_LABEL[post.mode] ?? post.mode.toLowerCase()}${post.location ? ` — ${post.location}` : ""}.` });
-  else if (post.location) std.push({ id: "mode", q: "Where are the classes held?", a: post.location });
-  return [...own, ...std.filter((f) => !asked.has(f.q.toLowerCase()))];
-}
-
-/** Student taps a quick question: the question and the teacher's prepared answer are added to the chat instantly. */
-export async function askQuickQuestion(actor: Actor, chatId: string, questionId: string) {
-  await rateLimit(`chat:${actor.userId}`, 30, 60);
-  return asPlatform(async (tx) => {
-    const { chat, role } = await loadChat(tx, chatId, actor);
-    if (role !== "STUDENT") throw forbidden("Only the student can ask here.");
-    const f = quickQuestions(chat.post).find((x) => x.id === questionId);
-    if (!f) throw notFound("Question");
-    const ids = { chatId, teacherUserId: chat.teacherUserId, studentUserId: chat.studentUserId };
-    const now = Date.now();
-    await tx.postChatMessage.create({ data: { ...ids, role: "STUDENT", body: f.q, createdAt: new Date(now) } });
-    await tx.postChatMessage.create({ data: { ...ids, role: "AI", body: f.a, createdAt: new Date(now + 1) } });
-    await tx.postChat.update({ where: { id: chatId }, data: { lastMessageAt: new Date(now + 1), studentReadAt: new Date(now + 1) } });
-  });
-}
-
-const messageSchema = z.object({ body: z.string().trim().min(1, "Type a message").max(4000, "Keep messages under 4,000 characters") });
-
-/** Student asks a question; the assistant answers when the chat has AI enabled. */
-export async function sendStudentMessage(actor: Actor, chatId: string, raw: unknown) {
-  const { body } = messageSchema.parse(raw);
-  await rateLimit(`chat:${actor.userId}`, 20, 60);
-  const state = await asPlatform(async (tx) => {
-    const { chat, role } = await loadChat(tx, chatId, actor);
-    if (role !== "STUDENT") throw forbidden("Only the student can post here as the student.");
-    await tx.postChatMessage.create({ data: { chatId, teacherUserId: chat.teacherUserId, studentUserId: chat.studentUserId, role: "STUDENT", body } });
-    const now = new Date();
-    await tx.postChat.update({ where: { id: chatId }, data: { lastMessageAt: now, studentReadAt: now } });
-    const since = new Date(Date.now() - 86_400_000);
-    const aiToday = await tx.postChatMessage.count({ where: { chatId, role: "AI", createdAt: { gte: since } } });
-    const history = await tx.postChatMessage.findMany({ where: { chatId }, orderBy: { createdAt: "asc" }, take: 200 });
-    if (!chat.aiEnabled || !aiConfigured()) {
-      // No assistant for typed questions: they go straight to the teacher.
-      const student = await tx.user.findUnique({ where: { id: chat.studentUserId }, select: { name: true } });
-      await notify(tx, {
-        templateKey: "message", channels: ["IN_APP"], dedupeKey: `market-ask:${chatId}:${now.getTime()}`,
-        vars: { title: `${student?.name ?? "A student"} asked a question`, message: `About "${chat.post.title}": ${body.slice(0, 140)}` },
-        recipients: [{ type: "USER", key: chat.teacherUserId, name: chat.post.teacher.displayName, userId: chat.teacherUserId }],
-        related: { type: "post_chat", id: chatId },
-      });
-    }
-    return { chat, aiToday, history };
-  });
-  const { chat } = state;
-  if (!chat.aiEnabled || !aiConfigured()) return { ai: false as const };
-  if (state.aiToday >= MARKET.aiRepliesPerChatPerDay) {
-    await addSystem(chat, "The assistant has answered a lot of questions in this chat today — the teacher will pick up from here.");
-    return { ai: false as const };
-  }
-  try {
-    const reply = await getAssistant()({
-      teacherName: chat.post.teacher.displayName,
-      post: { title: chat.post.title, subject: chat.post.subject, summary: chat.post.summary, body: chat.post.body, schedule: chat.post.schedule, mode: chat.post.mode, location: chat.post.location, priceLabel: formatMoney(chat.post.price) },
-      history: state.history.map((m) => ({ role: m.role, body: m.body })),
-    });
-    await asPlatform(async (tx) => {
-      await tx.postChatMessage.create({ data: { chatId, teacherUserId: chat.teacherUserId, studentUserId: chat.studentUserId, role: "AI", body: reply.text.slice(0, 8000), inputTokens: reply.inputTokens, outputTokens: reply.outputTokens } });
-      await tx.postChat.update({ where: { id: chatId }, data: { lastMessageAt: new Date() } });
-    });
-    return { ai: true as const };
-  } catch (e) {
-    console.error("[assistant] failed", e);
-    await addSystem(chat, "The assistant couldn't answer just now — the teacher can see your question and will reply.");
-    return { ai: false as const };
-  }
-}
-
-async function addSystem(chat: { id: string; teacherUserId: string; studentUserId: string }, body: string) {
-  await asPlatform((tx) => tx.postChatMessage.create({ data: { chatId: chat.id, teacherUserId: chat.teacherUserId, studentUserId: chat.studentUserId, role: "SYSTEM", body } }));
-}
-
-export async function sendTeacherMessage(actor: Actor, chatId: string, raw: unknown) {
-  const { body } = messageSchema.parse(raw);
-  await rateLimit(`chat:${actor.userId}`, 40, 60);
-  return asPlatform(async (tx) => {
-    const { chat, role } = await loadChat(tx, chatId, actor);
-    if (role !== "TEACHER") throw forbidden("Only the teacher can reply as the teacher.");
-    await tx.postChatMessage.create({ data: { chatId, teacherUserId: chat.teacherUserId, studentUserId: chat.studentUserId, role: "TEACHER", body } });
-    const now = new Date();
-    await tx.postChat.update({ where: { id: chatId }, data: { lastMessageAt: now, teacherReadAt: now } });
-    await notify(tx, {
-      templateKey: "message", channels: ["IN_APP"], dedupeKey: `market-reply:${chatId}:${Date.now()}`,
-      vars: { title: `${chat.post.teacher.displayName} replied`, message: `New reply about "${chat.post.title}".` },
-      recipients: [{ type: "USER", key: chat.studentUserId, name: "Student", userId: chat.studentUserId }],
-      related: { type: "post_chat", id: chatId },
-    });
-  });
-}
-
-/** Teacher turns the assistant off (takes over) or back on for one chat. Re-enabling never consumes extra quota. */
-export async function setChatAi(actor: Actor, chatId: string, enabled: boolean) {
-  return asPlatform(async (tx) => {
-    const { chat, role } = await loadChat(tx, chatId, actor);
-    if (role !== "TEACHER") throw forbidden();
-    if (enabled && !chat.countsTowardQuota) throw conflict("This chat started without the assistant (quota or subscription), so it stays teacher-only.");
-    await tx.postChat.update({ where: { id: chatId }, data: { aiEnabled: enabled } });
-    await tx.postChatMessage.create({ data: { chatId, teacherUserId: chat.teacherUserId, studentUserId: chat.studentUserId, role: "SYSTEM", body: enabled ? "The class assistant is back on." : `${chat.post.teacher.displayName} has taken over this chat.` } });
   });
 }
 
@@ -490,15 +296,11 @@ export async function classRoster(actor: Actor, postId: string) {
   });
 }
 
-/** Students who are (or were) in one of the teacher's classes, or have chatted with them → a class title or "Chat" to tell them apart. */
+/** Students who are (or were) in one of the teacher's classes → the class title, to tell them apart. */
 async function teacherStudents(tx: Tx, teacherId: string) {
-  const [enrolments, chats] = await Promise.all([
-    tx.postEnrollment.findMany({ where: { teacherId, status: { not: "REFUNDED" } }, select: { studentUserId: true, post: { select: { title: true } } }, orderBy: { createdAt: "desc" }, take: 2000 }),
-    tx.postChat.findMany({ where: { teacherId }, select: { studentUserId: true, post: { select: { title: true } } }, orderBy: { createdAt: "desc" }, take: 2000 }),
-  ]);
+  const enrolments = await tx.postEnrollment.findMany({ where: { teacherId, status: { not: "REFUNDED" } }, select: { studentUserId: true, post: { select: { title: true } } }, orderBy: { createdAt: "desc" }, take: 2000 });
   const out = new Map<string, string>();
   for (const e of enrolments) if (!out.has(e.studentUserId)) out.set(e.studentUserId, e.post.title);
-  for (const c of chats) if (!out.has(c.studentUserId)) out.set(c.studentUserId, `Asked about ${c.post.title}`);
   return out;
 }
 

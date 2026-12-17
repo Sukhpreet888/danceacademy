@@ -8,25 +8,25 @@ Last reviewed: 2026-12-17 (takeover by a new Claude account). Detailed reference
 | Role | Becomes it by | Home |
 |---|---|---|
 | Visitor | — | `/`, `/classes`, `/pricing`, `/affiliates` |
-| Student | `/signup/student` | `/learn` (classes & chats, calendar, requirements) |
-| Teacher | `/signup/teacher` or "become a teacher" | `/t` (dashboard, My posts, calendar, chats, posts by students, earnings & billing, profile) |
+| Student | `/signup/student` | `/learn` (my classes, calendar) |
+| Teacher | `/signup/teacher` or "become a teacher" | `/t` (dashboard, My posts, calendar, earnings & billing, profile) |
 | Affiliate | apply at `/affiliates`, Super Admin approves | `/affiliate` |
 | Super Admin | `users.isSuperAdmin` (`admin@batchwise.app`) | `/admin` (payment approvals, teachers, class fees, subscriptions, payouts, affiliates, audit, settings) |
 
 ## Money model (tracked, not processed)
 | Item | Rule |
 |---|---|
-| Teacher subscription | ₹200/month or ₹2,000/year, paid to the platform UPI QR; teacher uploads a screenshot; Super Admin approves → PAID. Renewal opens 7 days before period end. 200 AI chats/month, 7-day grace. |
+| Teacher subscription | ₹200/month or ₹2,000/year, paid to the platform UPI QR; teacher uploads a screenshot; Super Admin approves → PAID. Renewal opens 7 days before period end. 7-day grace. |
 | Class fee | ₹100 per student per class, paid to the **teacher's** QR; student uploads proof; teacher confirms (`paidVia=TEACHER`). Split ₹30 platform / ₹70 teacher; the ₹30 is netted from the teacher's balance. |
 | Teacher QR | Mandatory to publish a post, add students or be joined. Can be replaced, not removed. |
 | Affiliates | 20% of every PAID subscription of referred teachers, no time limit, only while APPROVED, no self-referral. 60-day first-click referral cookie via `/r/<code>`. |
 | Payouts | Recorded manually by the Super Admin. |
 
 ## Features (all live)
-Accounts & custom auth · teacher posts with FAQs and timetable · post chats with quick-question buttons (optional Claude AI) · enrolment with QR fee proof · teacher roster (dropdown of all students, masked emails; teacher-added students join free) · calendar with Jitsi rooms and weekly timetables · student requirements with teacher replies · subscriptions via platform QR with admin approval · affiliate programme · Super Admin console · teacher earnings/balance · in-app notifications (email/SMS/WhatsApp adapters set to `log`) · Nexora branding · daily cron tick · private payment-proof uploads.
+Accounts & custom auth · teacher posts with common questions and timetable · enrolment with QR fee proof · teacher roster (dropdown of all students, masked emails; teacher-added students join free) · calendar with Jitsi rooms and weekly timetables · subscriptions via platform QR with admin approval · affiliate programme · Super Admin console · teacher earnings/balance · in-app notifications (email/SMS/WhatsApp adapters set to `log`) · Nexora branding · daily cron tick · private payment-proof uploads.
 
 ## Tech stack
-Next.js 15 (App Router, Server Actions) · React 19 · TypeScript 5.9 · Tailwind 3 + Radix · Prisma 6 · Supabase Postgres 17 with RLS · zod · bcryptjs · Anthropic SDK (optional) · Jitsi Meet.
+Next.js 15 (App Router, Server Actions) · React 19 · TypeScript 5.9 · Tailwind 3 + Radix · Prisma 6 · Supabase Postgres 17 with RLS · zod · bcryptjs · Jitsi Meet.
 
 ## Infrastructure
 | Service | Details |

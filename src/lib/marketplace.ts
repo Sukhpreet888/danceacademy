@@ -3,18 +3,17 @@
 export const MARKET = {
   subscriptionPrice: 20000, // ₹200 per month (teacher, monthly plan)
   yearlyPrice: 200000, // ₹2,000 per year (teacher, yearly plan: 2 months free)
-  chatQuota: 200, // AI chats included per month (on both plans)
+  chatQuota: 200, // legacy: stored on subscription rows (chat feature removed 2026-12-17)
   classPrice: 10000, // ₹100 one-off per student per class joined
   platformShare: 3000, // ₹30 of each ₹100 to the platform
   teacherShare: 7000, // ₹70 of each ₹100 to the teacher
-  graceDays: 7, // AI stays on while a new period's subscription is unpaid, for this many days
-  aiRepliesPerChatPerDay: 40, // cost guard per chat
+  graceDays: 7, // a new period's subscription counts as active while unpaid for this many days
   affiliateRateBps: 2000, // affiliates earn 20% of every paid subscription from each teacher they referred (no time limit)
   referralCookieDays: 60, // how long a referral link visit is remembered
 } as const;
 
 export const PLANS = {
-  MONTHLY: { label: "Monthly", price: MARKET.subscriptionPrice, per: "month", note: "200 AI chats every month" },
-  YEARLY: { label: "Yearly", price: MARKET.yearlyPrice, per: "year", note: "200 AI chats every month · 2 months free" },
+  MONTHLY: { label: "Monthly", price: MARKET.subscriptionPrice, per: "month", note: "Unlimited class posts" },
+  YEARLY: { label: "Yearly", price: MARKET.yearlyPrice, per: "year", note: "2 months free" },
 } as const;
 export type PlanInterval = keyof typeof PLANS;

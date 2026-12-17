@@ -2,6 +2,12 @@
 
 Nothing is partly built. Everything below is either a known issue or an item **offered but never approved** — ask the user before starting any of it. Originals: `docs/handover-2026-12-16/07_PENDING_WORK/`.
 
+## Redesign in progress (approved 17 Dec)
+1. ✅ Remove chats, quick questions, AI assistant and Posts by students (built 17 Dec).
+2. Teacher profile: subjects, boards (CBSE, ICSE, State Board, IB, IGCSE), weekly 1-hour slots, batch size — visible to students.
+3. Student sign-up: name, email, phone, parent's phone + email OTP (Gmail SMTP; user adds the Gmail app password in Vercel).
+4. Student picks one subject → board → slot; sees up to 5 matching teachers (shuffled, active subscription); books demos; 3 demos per student (one subject only), counted automatically once the demo time has passed. What happens after the demos is not decided yet.
+
 ## Known issues
 | # | Issue | Fix |
 |---|---|---|
@@ -12,23 +18,20 @@ Nothing is partly built. Everything below is either a known issue or an item **o
 | K5 | Public Jitsi needs the teacher to sign in (Google/GitHub/Facebook) to start a room | D4 |
 | K6 | Unpaid (DUE) students can join live sessions | D2 |
 | K7 | Cron runs once a day (Hobby) | Vercel Pro or an external pinger |
-| K9 | Marketing copy mentions "200 AI chats" while AI is off | D3 |
 
 ## Offered features (not approved)
 | ID | Feature | Effort |
 |---|---|---|
 | D2 | Only PAID students can join live sessions | XS |
-| D3 | Reword "AI chats" marketing text | XS |
 | D4 | Embedded video (JaaS / Daily.co, needs a key) | M |
 | D5 | Custom domain + `APP_URL` | XS (DNS by user) |
 | D6 | Email via SMTP | S + SMTP credentials |
-| D7 | Turn on AI assistant (`ANTHROPIC_API_KEY`) | XS (key by user) |
 | D8 | Delete unused env vars `STUDENT_PASSWORD_KEY`, `BOOTSTRAP_TOKEN` | XS (user, in Vercel) |
 
 ## Proposed roadmap (not approved)
 - **P0 (security):** P0-1 change Super Admin password (K3; README already cleaned 17 Dec) · P0-2 decide on the 13 demo accounts in production (needs explicit approval before deleting) · P0-3 delete unused secrets (D8).
 - **P1 (money loop):** P1-1 get teachers to add a QR; optional admin list of "teachers without QR" · P1-2 email (D6) · P1-3 decide D2 (D1 done 17 Dec).
-- **P2 (polish):** custom domain (D5) · AI text (D3) or enable AI (D7) .
+- **P2 (polish):** custom domain (D5) 
 - **P3 (tech debt):** separate preview DB · remove unused deps (exceljs, pdf-lib, recharts) and dead bootstrap route · ESLint config · embedded video (D4) · FKs for `*UserId` columns · internal rename only if wanted (high risk).
 
 ## Technical debt

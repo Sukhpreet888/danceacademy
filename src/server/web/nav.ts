@@ -18,7 +18,7 @@ export async function switcherFor(userId: string, current: Area, isSuperAdmin: b
   ]));
   const out: { label: string; href: string; sub: string; current: boolean }[] = [];
   if (isSuperAdmin) out.push({ label: "Platform Admin", href: "/admin", sub: "Super Admin", current: current === "admin" });
-  if (teacher) out.push({ label: "Teaching", href: "/t", sub: "My classes & chats", current: current === "teach" });
+  if (teacher) out.push({ label: "Teaching", href: "/t", sub: "My classes", current: current === "teach" });
   out.push({ label: "Learning", href: "/learn", sub: "Classes I joined", current: current === "learn" });
   out.push({ label: "Affiliate", href: "/affiliate", sub: affiliate ? `Referrals & earnings` : "Earn by referring teachers", current: current === "affiliate" });
   return out;

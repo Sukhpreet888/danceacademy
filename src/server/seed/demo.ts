@@ -5,7 +5,6 @@ import { hashPassword } from "../crypto";
 import type { Actor } from "../context";
 import * as M from "../marketplace/service";
 import { scheduleSessions } from "../marketplace/sessions";
-import { createRequest } from "../marketplace/requests";
 import { applyAffiliate, setAffiliateStatus } from "../affiliates/service";
 
 const PW = "Password1";
@@ -20,7 +19,7 @@ const POSTS: Record<string, { title: string; subject: string; summary: string; b
   priya: [
     { title: "Kathak for beginners (adults)", subject: "Kathak", summary: "Footwork, hand movements and your first short piece.", schedule: "Tue & Thu, 7–8 pm", mode: "IN_PERSON", location: "Koregaon Park, Pune",
       body: "An 8-week beginner course in Kathak for adults with no dance background. We cover tatkar (footwork), basic hastas, chakkars and a short composition you can perform at the end. Wear comfortable clothes; ghungroo are optional for the first month. Batch size is capped at 12.",
-      faqs: "Q: I've never danced before. Is that OK?\nA: Yes! This course is made for complete beginners.\n\nQ: What should I wear?\nA: Comfortable clothes you can move in. Ghungroo are optional for the first month.\n\nQ: Can I try a class first?\nA: Yes, your first class is a free trial.\n\nQ: What if I miss a class?\nA: Message me here and I'll share a practice video so you can catch up." },
+      faqs: "Q: I've never danced before. Is that OK?\nA: Yes! This course is made for complete beginners.\n\nQ: What should I wear?\nA: Comfortable clothes you can move in. Ghungroo are optional for the first month.\n\nQ: Can I try a class first?\nA: Yes, your first class is a free trial.\n\nQ: What if I miss a class?\nA: I'll share a practice video so you can catch up." },
     { title: "Bollywood dance workout", subject: "Dance fitness", summary: "High-energy, beginner-friendly choreography.", schedule: "Saturdays, 9–10 am", mode: "HYBRID", location: "Online + Koregaon Park studio",
       body: "A fun 60-minute workout set to Bollywood hits. No experience needed. Each week we learn one new routine. Join in person at the studio or live on Zoom. Bring water and a towel." },
   ],
@@ -55,7 +54,7 @@ export async function seedDemo(log: (m: string) => void = console.log) {
 
   log("Subscriptions (Rohan's yearly plan paid → affiliate commission)…");
   for (const t of [priya.teacher, rohan.teacher]) {
-    const q = await M.quotaFor(t.id);
+    const q = await M.subscriptionFor(t.id);
     await M.setSubscriptionStatus(admin, q.sub.id, "PAID");
   }
 
@@ -74,10 +73,5 @@ export async function seedDemo(log: (m: string) => void = console.log) {
     if (d.getUTCDay() === 2 || d.getUTCDay() === 4) starts.push(d.toISOString());
   }
   await scheduleSessions(actors.priya!, { postId: posts[0]!, starts, durationMin: 60, notes: "Wear comfortable clothes and keep some space to move." });
-  log("Posts by students…");
-  await createRequest(s2.actor, { title: "Bollywood dance for my wedding sangeet", subject: "Bollywood", mode: "IN_PERSON", location: "Baner, Pune",
-    schedule: "Weekends, Jan–Feb", budget: "Around ₹5,000 total", details: "Group of 6 friends, mostly beginners. We need 2–3 songs choreographed and practised over about 6 weekends before the wedding in February." });
-  await createRequest(s1.actor, { title: "Online spoken English coach", subject: "English", mode: "ONLINE", schedule: "Weekday evenings after 7 pm",
-    details: "I'm preparing for job interviews and want to speak more fluently and confidently. Intermediate level." });
   log("Done. Password for everyone: Password1 (Super Admin: Admin@123).");
 }

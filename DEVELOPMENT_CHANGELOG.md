@@ -2,6 +2,13 @@
 
 Newest first. Record every significant change: date, what changed, why (the user's request), what was verified locally and live. The detailed history before 2026-12-17 (25 commits, 28 Nov – 10 Dec 2026) is in `docs/handover-2026-12-16/03_CLAUDE_HISTORY/DEVELOPMENT_CHANGELOG.md` and `04_GITHUB/COMMIT_HISTORY.md`.
 
+## 2026-12-17 — Redesign step 1: chats and Posts by students removed
+- **Change:** removed student–teacher chats, quick-question buttons, the optional AI assistant and Posts by students (requirements): pages `/t/chats`, `/learn/chats/[id]`, `/t/requests`, `/learn/requests` (now 404), their menus, components, server actions and services (`ai.ts`, `requests.ts`), and all marketing text about chats/AI. Teacher dashboard, student home, admin console, pricing, sign-up and home pages updated. `quotaFor` replaced by `subscriptionFor` (subscription + active flag). Teacher "Quick questions" field kept as **Common questions**, shown on the class page. Fixed a small wrapping glitch on the teacher dashboard.
+- **Database:** no change. Old chat and requirement rows stay in `post_chats`, `post_chat_messages`, `student_requests`, `request_responses` (unused); subscription rows still store `chatQuota` (unused).
+- **Why:** user's redesign request (remove chat and related features; plan approved 17 Dec).
+- **Verified locally:** `test:market` 20/20 (the 7 chat/requirement checks removed with the features; subscription checks rewritten without chat quota); typecheck and build pass; browser check of home, classes, class page, pricing, sign-up, teacher dashboard, My posts, student home and admin tabs (no chat/AI wording; old chat and requirement URLs return 404).
+- **Not removed:** the `@anthropic-ai/sdk` package (now unused; can be removed later).
+
 ## 2026-12-17 — D1: students a teacher adds join free
 - **Change:** when a teacher adds a student (dropdown or email), the enrolment is recorded as WAIVED (no ₹100 fee, so no ₹30/₹70 split), marked by the teacher. The teacher can remove students they added free; students the Super Admin waived or who paid still can't be removed by the teacher. Students who join by themselves still owe ₹100. The student's notification says there's no fee; the class page shows "No fee for you ✓"; "My classes" shows "Free"; the roster badge says "Added free". The teacher QR is still required to add students (unchanged rule). No database change (uses the existing WAIVED status and `markedById`).
 - **Files:** `src/server/marketplace/service.ts` (`enrollStudent`, `removeStudent`, `classRoster`), `src/components/market/students.tsx`, `src/app/classes/[id]/page.tsx`, `src/app/learn/page.tsx`, `scripts/e2e-marketplace.ts`.

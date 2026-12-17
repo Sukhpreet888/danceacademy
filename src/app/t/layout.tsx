@@ -3,16 +3,12 @@ import { getTeacherPage } from "@/server/marketplace/pages";
 import { inboxFor, switcherFor } from "@/server/web/nav";
 
 export default async function TeacherLayout({ children }: { children: React.ReactNode }) {
-  const { auth, teacher, db } = await getTeacherPage();
-  const chats = await db((tx) => tx.postChat.findMany({ where: { teacherId: teacher.id }, select: { lastMessageAt: true, teacherReadAt: true }, take: 500 }));
-  const unread = chats.filter((c) => !c.teacherReadAt || c.lastMessageAt > c.teacherReadAt).length;
+  const { auth, teacher } = await getTeacherPage();
   const sections: NavSection[] = [
     { items: [
       { href: "/t", label: "Dashboard", icon: "LayoutDashboard", exact: true },
       { href: "/t/posts", label: "My posts", icon: "Megaphone" },
       { href: "/t/calendar", label: "Calendar", icon: "CalendarDays" },
-      { href: "/t/chats", label: "Student chats", icon: "MessagesSquare", badge: unread },
-      { href: "/t/requests", label: "Posts by students", icon: "GraduationCap" },
       { href: "/t/earnings", label: "Earnings & billing", icon: "Wallet" },
       { href: "/t/profile", label: "Profile", icon: "UserRound" },
     ] },

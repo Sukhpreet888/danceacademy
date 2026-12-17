@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Bot, MessagesSquare, Wallet, Handshake, Megaphone, GraduationCap } from "lucide-react";
+import { ArrowRight, CalendarDays, Wallet, Handshake, Megaphone, GraduationCap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PublicHeader } from "@/components/market/public-header";
 import { PlanCards } from "@/components/market/plan-cards";
@@ -7,10 +7,9 @@ import { MARKET } from "@/lib/marketplace";
 
 const features = [
   { icon: Megaphone, title: "Post a class in minutes", text: "Describe what you teach, when and where. Students find it on the classes page." },
-  { icon: Bot, title: "An assistant that knows your class", text: "Students ask questions any time; the AI assistant answers from your post, and you can step in whenever you like." },
-  { icon: MessagesSquare, title: "Talk to students directly", text: "Every question lands in your inbox. Reply yourself or let the assistant handle the routine ones." },
+  { icon: CalendarDays, title: "Live online classes", text: "Set a weekly timetable and teach in a video room. Your students see every session in their calendar." },
   { icon: Wallet, title: `Earn ₹${MARKET.teacherShare / 100} per student`, text: `Students pay ₹${MARKET.classPrice / 100} to join a class. You keep ₹${MARKET.teacherShare / 100}; ₹${MARKET.platformShare / 100} is the platform fee.` },
-  { icon: GraduationCap, title: "For students: ask before you join", text: "Browse classes, ask the teacher or the assistant anything, then join with one click." },
+  { icon: GraduationCap, title: "For students: find the right tutor", text: "Browse classes by subject, read the details and common questions, then join with one click." },
   { icon: Handshake, title: "Affiliates earn 20%", text: `Refer teachers and earn ${MARKET.affiliateRateBps / 100}% of every subscription they buy, for as long as they teach.` },
 ];
 
@@ -22,8 +21,8 @@ export default function Home() {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/logo-512.png" alt="Nexora Tutors" width={96} height={96} className="mx-auto mb-5 size-24 rounded-3xl shadow-lg" />
         <div className="mx-auto mb-5 inline-flex items-center gap-2 rounded-full border bg-muted/50 px-3 py-1 text-xs font-medium text-muted-foreground">Nexora Tutors · Where Tutors Meet Learners.</div>
-        <h1 className="mx-auto max-w-3xl text-4xl font-semibold tracking-tight sm:text-6xl">Post your class. Let students ask anything. Get paid.</h1>
-        <p className="mx-auto mt-5 max-w-2xl text-lg text-muted-foreground">Nexora Tutors gives every teacher a class page, an AI assistant that answers student questions, and a simple way to earn from every student who joins.</p>
+        <h1 className="mx-auto max-w-3xl text-4xl font-semibold tracking-tight sm:text-6xl">Post your class. Teach online. Get paid.</h1>
+        <p className="mx-auto mt-5 max-w-2xl text-lg text-muted-foreground">Nexora Tutors gives every teacher a class page, live online classes and a simple way to earn from every student who joins.</p>
         <div className="mt-8 flex flex-wrap justify-center gap-3">
           <Button asChild size="lg"><Link href="/signup/teacher">Start teaching <ArrowRight /></Link></Button>
           <Button asChild size="lg" variant="outline"><Link href="/classes">Find a class</Link></Button>

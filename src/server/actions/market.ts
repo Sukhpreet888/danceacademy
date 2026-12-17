@@ -3,7 +3,6 @@ import { run } from "../web/action";
 import { actionAuth, getRequestMeta } from "../web/session";
 import * as M from "../marketplace/service";
 import * as S from "../marketplace/sessions";
-import * as R from "../marketplace/requests";
 import * as P from "../marketplace/payments";
 import * as authSvc from "../services/auth";
 import { setSessionCookie } from "./auth";
@@ -67,12 +66,6 @@ export async function setPostStatusAction(id: string, status: "DRAFT" | "PUBLISH
 export async function updateTeacherProfileAction(input: In) {
   return run(async () => { const a = await actionAuth(); await M.updateTeacherProfile(a.actor, input); }, "Profile saved");
 }
-export async function teacherReplyAction(chatId: string, input: { body: string }) {
-  return run(async () => { const a = await actionAuth(); await M.sendTeacherMessage(a.actor, chatId, input); });
-}
-export async function setChatAiAction(chatId: string, enabled: boolean) {
-  return run(async () => { const a = await actionAuth(); await M.setChatAi(a.actor, chatId, enabled); }, enabled ? "Assistant switched back on" : "You've taken over this chat");
-}
 
 // Live class sessions (teacher)
 export async function scheduleSessionsAction(input: In) {
@@ -95,44 +88,9 @@ export async function removeStudentAction(enrollmentId: string) {
   return run(async () => { const a = await actionAuth(); await M.removeStudent(a.actor, enrollmentId); }, "Student removed");
 }
 
-// Posts by students (requirements)
-export async function createRequestAction(input: In) {
-  return run(async () => { const a = await actionAuth(); const r = await R.createRequest(a.actor, input); return { id: r.id }; }, "Posted — teachers can now see your requirement");
-}
-export async function updateRequestAction(id: string, input: In) {
-  return run(async () => { const a = await actionAuth(); await R.updateRequest(a.actor, id, input); }, "Requirement updated");
-}
-export async function setRequestStatusAction(id: string, status: "OPEN" | "CLOSED") {
-  return run(async () => { const a = await actionAuth(); await R.setRequestStatus(a.actor, id, status); }, status === "OPEN" ? "Reopened" : "Closed — teachers no longer see it");
-}
-export async function respondToRequestAction(id: string, input: In) {
-  return run(async () => { const a = await actionAuth(); const r = await R.respondToRequest(a.actor, id, input); return r; }, "Sent — the student has been notified");
-}
-
 // Student
-export async function openChatAction(postId: string) {
-  return run(async () => { const a = await actionAuth(); const r = await M.openChat(a.actor, postId); return { chatId: r.chat.id }; });
-}
-export async function studentMessageAction(chatId: string, input: { body: string }) {
-  return run(async () => { const a = await actionAuth(); return M.sendStudentMessage(a.actor, chatId, input); });
-}
-export async function quickQuestionAction(chatId: string, questionId: string) {
-  return run(async () => { const a = await actionAuth(); await M.askQuickQuestion(a.actor, chatId, questionId); });
-}
 export async function joinPostAction(postId: string) {
   return run(async () => { const a = await actionAuth(); const r = await M.joinPost(a.actor, postId); return { created: r.created }; }, "You've joined this class");
-}
-
-// Both parties: polling
-export async function chatMessagesAction(chatId: string) {
-  return run(async () => {
-    const a = await actionAuth();
-    const r = await M.chatMessages(a.actor, chatId);
-    return {
-      aiEnabled: r.chat.aiEnabled, canEnableAi: r.chat.countsTowardQuota, role: r.role,
-      messages: r.messages.map((m) => ({ id: m.id, role: m.role, body: m.body, at: m.createdAt.toISOString() })),
-    };
-  });
 }
 
 // Super Admin

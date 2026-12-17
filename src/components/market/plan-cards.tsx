@@ -3,10 +3,9 @@ import { MARKET, PLANS, type PlanInterval } from "@/lib/marketplace";
 import { cn, formatMoney } from "@/lib/utils";
 
 const perks = [
-  `${MARKET.chatQuota} AI-assisted student chats every month`,
   "Unlimited class posts",
+  "Live online classes with a weekly timetable",
   `Keep ₹${MARKET.teacherShare / 100} of every ₹${MARKET.classPrice / 100} class fee`,
-  "Reply to students yourself any time",
 ];
 
 export function PlanCards({ current, action }: { current?: PlanInterval; action?: (p: PlanInterval) => React.ReactNode }) {

@@ -1,9 +1,8 @@
 import Link from "next/link";
 import { requireSuperAdmin } from "@/server/web/session";
 import { asPlatform } from "@/server/db";
-import { chatsUsed, currentSubscription, subscriptionActive, teacherBalance } from "@/server/marketplace/service";
+import { currentSubscription, subscriptionActive, teacherBalance } from "@/server/marketplace/service";
 import { userNames } from "@/server/marketplace/pages";
-import { aiConfigured } from "@/server/marketplace/ai";
 import { EmptyState, PageHeader, Section, StatCard, StatusBadge, TabLinks } from "@/components/app/page";
 import { ChargeMenu, SubscriptionMenu, TeacherMenu } from "@/components/market/admin-actions";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
@@ -34,8 +33,7 @@ export default async function MarketplaceAdmin({ searchParams }: { searchParams:
     const rows = [];
     for (const t of teachers) {
       const sub = await currentSubscription(tx, t, now);
-      const used = await chatsUsed(tx, sub, now);
-      rows.push({ t, sub, used, active: subscriptionActive(sub, now), bal: await teacherBalance(tx, t.id) });
+      rows.push({ t, sub, active: subscriptionActive(sub, now), bal: await teacherBalance(tx, t.id) });
     }
     return { feeAgg, subAgg, paidOut: payoutAgg._sum.amount ?? 0, rows };
   });
@@ -48,12 +46,7 @@ export default async function MarketplaceAdmin({ searchParams }: { searchParams:
 
   return (
     <>
-      <PageHeader title="Teacher marketplace" description="Teacher subscriptions (₹200/month or ₹2,000/year · 200 AI chats a month) and class fees (₹100 per student: ₹30 platform, ₹70 teacher). Teachers pay subscriptions to your UPI QR and upload a screenshot for you to approve; students can pay teachers' own QRs directly." />
-      {!aiConfigured() && (
-        <div className="mb-4 rounded-lg border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
-          Chats run on <b>quick questions</b>: students tap a question and get the teacher&apos;s prepared answer instantly; anything they type goes to the teacher. Optional: add <code>ANTHROPIC_API_KEY</code> in Vercel to also have AI answer typed questions.
-        </div>
-      )}
+      <PageHeader title="Teacher marketplace" description="Teacher subscriptions (₹200/month or ₹2,000/year) and class fees (₹100 per student: ₹30 platform, ₹70 teacher). Teachers pay subscriptions to your UPI QR and upload a screenshot for you to approve; students can pay teachers' own QRs directly." />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label="Platform revenue (collected)" value={formatMoney(subPaid + platformFromFees)} hint={`${formatMoney(subPaid)} subscriptions + ${formatMoney(platformFromFees)} class-fee share`} tone="green" />
         <StatCard label="Outstanding to platform" value={formatMoney(subDue + (fee("DUE")?._sum.platformShare ?? 0))} hint={`${formatMoney(subDue)} subscriptions + ${formatMoney(fee("DUE")?._sum.platformShare ?? 0)} fee share`} tone="amber" />
@@ -80,18 +73,17 @@ export default async function MarketplaceAdmin({ searchParams }: { searchParams:
   );
 }
 
-function Teachers({ rows }: { rows: { t: { id: string; displayName: string; slug: string; status: string; createdAt: Date; _count: { posts: number }; affiliate: { code: string; status: string; user: { name: string } } | null }; sub: { status: string; periodEnd: Date; chatQuota: number }; used: number; active: boolean; bal: { earned: number; paidOut: number; balance: number; pending: number; collectedDirect: number; platformFeeOwed: number } }[] }) {
+function Teachers({ rows }: { rows: { t: { id: string; displayName: string; slug: string; status: string; createdAt: Date; _count: { posts: number }; affiliate: { code: string; status: string; user: { name: string } } | null }; sub: { status: string; periodEnd: Date }; active: boolean; bal: { earned: number; paidOut: number; balance: number; pending: number; collectedDirect: number; platformFeeOwed: number } }[] }) {
   if (!rows.length) return <EmptyState title="No teachers yet" description="Teachers sign up at /signup/teacher." />;
   return (
     <Section flush>
       <Table>
-        <THead><TR><TH>Teacher</TH><TH>Status</TH><TH>This month</TH><TH>AI chats</TH><TH className="text-right">Earned (70%)</TH><TH className="text-right">Paid out</TH><TH className="text-right">Balance</TH><TH /></TR></THead>
-        <TBody>{rows.map(({ t, sub, used, active, bal }) => (
+        <THead><TR><TH>Teacher</TH><TH>Status</TH><TH>Subscription</TH><TH className="text-right">Earned (70%)</TH><TH className="text-right">Paid out</TH><TH className="text-right">Balance</TH><TH /></TR></THead>
+        <TBody>{rows.map(({ t, sub, active, bal }) => (
           <TR key={t.id}>
             <TD><div className="font-medium">{t.displayName}</div><div className="text-xs text-muted-foreground">{t._count.posts} posts · joined {fmtDate(t.createdAt)}</div>{t.affiliate && <div className="text-[11px] text-violet-700 dark:text-violet-300">Referred by {t.affiliate.user.name} ({t.affiliate.code}){t.affiliate.status !== "APPROVED" && ` · affiliate ${t.affiliate.status.toLowerCase()}`}</div>}</TD>
             <TD><StatusBadge status={t.status} /></TD>
-            <TD><StatusBadge status={sub.status} />{!active && <div className="text-[11px] text-red-600">AI paused</div>}<div className="text-[11px] text-muted-foreground">until {fmtDate(sub.periodEnd)}</div></TD>
-            <TD>{used} / {sub.chatQuota}</TD>
+            <TD><StatusBadge status={sub.status} />{!active && <div className="text-[11px] text-red-600">Past grace period</div>}<div className="text-[11px] text-muted-foreground">until {fmtDate(sub.periodEnd)}</div></TD>
             <TD className="text-right">{formatMoney(bal.earned)}{bal.collectedDirect > 0 && <div className="text-[11px] text-muted-foreground">+{formatMoney(bal.collectedDirect)} paid to their QR</div>}{bal.pending > 0 && <div className="text-[11px] text-muted-foreground">+{formatMoney(bal.pending)} pending</div>}</TD>
             <TD className="text-right">{formatMoney(bal.paidOut)}</TD>
             <TD className="text-right font-semibold">{formatMoney(bal.balance)}</TD>
@@ -168,9 +160,9 @@ async function Subscriptions() {
     <Section flush title="Subscriptions">
       {rows.length === 0 ? <EmptyState title="No subscriptions" /> : (
         <Table>
-          <THead><TR><TH>Teacher</TH><TH>Period</TH><TH>Plan</TH><TH className="text-right">Amount</TH><TH>Chats / month</TH><TH>Status</TH><TH /></TR></THead>
+          <THead><TR><TH>Teacher</TH><TH>Period</TH><TH>Plan</TH><TH className="text-right">Amount</TH><TH>Status</TH><TH /></TR></THead>
           <TBody>{rows.map((s) => (
-            <TR key={s.id}><TD>{s.teacher.displayName}{s.teacher.affiliate && <div className="text-[11px] text-violet-700 dark:text-violet-300">via {s.teacher.affiliate.code}{s.commission ? ` · ${formatMoney(s.commission.amount)} commission` : ""}</div>}</TD><TD>{fmtDate(s.periodStart)} – {fmtDate(s.periodEnd)}</TD><TD>{s.interval === "YEARLY" ? "Yearly" : "Monthly"}</TD><TD className="text-right">{formatMoney(s.amount)}</TD><TD>{s.chatQuota}</TD>
+            <TR key={s.id}><TD>{s.teacher.displayName}{s.teacher.affiliate && <div className="text-[11px] text-violet-700 dark:text-violet-300">via {s.teacher.affiliate.code}{s.commission ? ` · ${formatMoney(s.commission.amount)} commission` : ""}</div>}</TD><TD>{fmtDate(s.periodStart)} – {fmtDate(s.periodEnd)}</TD><TD>{s.interval === "YEARLY" ? "Yearly" : "Monthly"}</TD><TD className="text-right">{formatMoney(s.amount)}</TD>
               <TD><StatusBadge status={s.status} />{s.status === "DUE" && s.proofSubmittedAt && <Badge tone="blue" className="ml-1">Screenshot</Badge>}{s.paidAt && <div className="text-[11px] text-muted-foreground">{fmtDate(s.paidAt)}</div>}</TD><TD><SubscriptionMenu id={s.id} status={s.status} /></TD></TR>
           ))}</TBody>
         </Table>

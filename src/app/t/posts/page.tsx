@@ -14,11 +14,11 @@ export default async function PostsPage({ searchParams }: { searchParams: Promis
   const { teacher, db } = await getTeacherPage();
   const posts = await db((tx) => tx.marketPost.findMany({
     where: { teacherId: teacher.id }, orderBy: { createdAt: "desc" },
-    include: { _count: { select: { chats: true, enrollments: true } } },
+    include: { _count: { select: { enrollments: true } } },
   }));
   return (
     <>
-      <PageHeader title="My posts" description="Each post is a class students can ask about and join. Add a timetable and its sessions appear in the calendar." actions={<PostEditor autoOpen={isNew} hasQr={!!teacher.paymentQrUrl} />} />
+      <PageHeader title="My posts" description="Each post is a class students can join. Add a timetable and its sessions appear in the calendar." actions={<PostEditor autoOpen={isNew} hasQr={!!teacher.paymentQrUrl} />} />
       {!teacher.paymentQrUrl && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-200">
           <span><b>Payment QR required.</b> Add your UPI QR to publish classes and take students.</span>
@@ -28,13 +28,12 @@ export default async function PostsPage({ searchParams }: { searchParams: Promis
       {posts.length === 0 ? <EmptyState title="No classes yet" description="Create your first class post." icon={<Megaphone />} action={<PostEditor hasQr={!!teacher.paymentQrUrl} />} /> : (
         <Section flush>
           <Table>
-            <THead><TR><TH>Class</TH><TH>Status</TH><TH className="text-right">Chats</TH><TH className="text-right">Joined</TH><TH>Price</TH><TH /></TR></THead>
+            <THead><TR><TH>Class</TH><TH>Status</TH><TH className="text-right">Joined</TH><TH>Price</TH><TH /></TR></THead>
             <TBody>
               {posts.map((p) => (
                 <TR key={p.id}>
                   <TD><div className="font-medium">{p.title}</div><div className="text-xs text-muted-foreground">{p.subject ?? "—"} · created {fmtDate(p.createdAt)}</div></TD>
                   <TD><StatusBadge status={p.status} /></TD>
-                  <TD className="text-right">{p._count.chats}</TD>
                   <TD className="text-right">{p._count.enrollments}</TD>
                   <TD>{formatMoney(p.price)}</TD>
                   <TD><div className="flex flex-wrap justify-end gap-1">

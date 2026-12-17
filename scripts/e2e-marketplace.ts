@@ -1,16 +1,14 @@
 /* Teacher marketplace: end-to-end business rules through the service layer and RLS.
- * Uses a deterministic stand-in for the Claude assistant (no API calls, no cost).
  * Run: npm run test:market */
 import { asPlatform, prisma, withScope } from "../src/server/db";
 import type { Actor } from "../src/server/context";
 import * as M from "../src/server/marketplace/service";
-import { setAssistantForTests, type AssistantInput } from "../src/server/marketplace/ai";
 import * as AF from "../src/server/affiliates/service";
 import * as SE from "../src/server/marketplace/sessions";
 import { occurrences } from "../src/lib/schedule";
-import * as RQ from "../src/server/marketplace/requests";
 import * as PAY from "../src/server/marketplace/payments";
 import { randomBytes } from "node:crypto";
+import { readFaqs } from "../src/lib/faq";
 
 let passed = 0, failed = 0;
 async function step(name: string, fn: () => Promise<void>) {
@@ -25,16 +23,6 @@ async function rejects(p: Promise<unknown>, re: RegExp, msg: string) {
 }
 const actor = (u: { id: string; name: string }, sa = false): Actor => ({ userId: u.id, name: u.name, isSuperAdmin: sa });
 
-const calls: AssistantInput[] = [];
-let failNext = false;
-const fakeAssistant = async (input: AssistantInput) => {
-  calls.push(input);
-  if (failNext) { failNext = false; throw new Error("simulated API outage"); }
-  const q = input.history.at(-1)?.body ?? "";
-  return { text: `Answer about "${input.post.title}": ${q.slice(0, 40)}`, inputTokens: 100, outputTokens: 20 };
-};
-setAssistantForTests(fakeAssistant);
-
 async function main() {
   console.log("\nNexora Tutors — teacher marketplace\n");
   const k = Date.now().toString(36);
@@ -42,13 +30,13 @@ async function main() {
   const admin = await prisma.user.findFirstOrThrow({ where: { isSuperAdmin: true } });
   let teacher!: Awaited<ReturnType<typeof M.registerTeacher>>;
   let s1!: { id: string; name: string }, s2!: { id: string; name: string };
-  let postId = "", chatId = "", enrollmentId = "";
+  let postId = "", enrollmentId = "";
 
-  await step("Teacher signs up → profile + first month (₹200, 200 AI chats) with grace period", async () => {
+  await step("Teacher signs up → profile + first month (₹200) with grace period", async () => {
     teacher = await M.registerTeacher({ name: `Tara Teacher ${k}`, email: `tara-${k}@realschool.test`, password: "Password1", headline: "Kathak & Bollywood", subjects: "Dance, Kathak" }, { ip: ip() });
     eq(teacher.teacher.subjects.join(), "Dance,Kathak");
-    const q = await M.quotaFor(teacher.teacher.id);
-    eq(q.sub.amount, 20000, "₹200"); eq(q.sub.chatQuota, 200); eq(q.sub.status, "DUE"); eq(q.used, 0); ok(q.active, "active during grace");
+    const q = await M.subscriptionFor(teacher.teacher.id);
+    eq(q.sub.amount, 20000, "₹200"); eq(q.sub.status, "DUE"); ok(q.active, "active during grace");
   });
 
   await step("Students sign up; duplicate email is refused", async () => {
@@ -74,116 +62,28 @@ async function main() {
     await rejects(M.upsertPost(actor(s1), null, { title: "Nope", body: "x".repeat(30) }), /Teacher account required/, "students can't post");
   });
 
-  await step("Student opens a chat → uses 1 of 200; reopening doesn't use another", async () => {
-    const r = await M.openChat(actor(s1), postId);
-    chatId = r.chat.id;
-    ok(r.created && r.chat.aiEnabled && r.chat.countsTowardQuota, "AI chat created");
-    const again = await M.openChat(actor(s1), postId);
-    eq(again.chat.id, chatId); ok(!again.created, "same chat");
-    eq((await M.quotaFor(teacher.teacher.id)).used, 1, "quota used once");
-  });
-
-  await step("Student asks → assistant answers from the post; teacher replies; assistant sees teacher's message", async () => {
-    await M.sendStudentMessage(actor(s1), chatId, { body: "Do I need dance shoes?" });
-    const call = calls.at(-1)!;
-    ok(call.post.body.includes("footwork") && call.post.priceLabel === "₹100" && call.teacherName.startsWith("Tara"), "post context passed");
-    await M.sendTeacherMessage(actor(teacher.user), chatId, { body: "Bare feet are fine!" });
-    await M.sendStudentMessage(actor(s1), chatId, { body: "Great, and is parking available?" });
-    const hist = calls.at(-1)!.history.map((h) => h.role).join(",");
-    ok(hist.includes("TEACHER"), `teacher message in history (${hist})`);
-    const { messages } = await M.chatMessages(actor(s1), chatId);
-    eq(messages.map((m) => m.role).join(","), "SYSTEM,STUDENT,AI,TEACHER,STUDENT,AI");
-  });
-
-  await step("Privacy: another student can't read or post in the chat (service + RLS)", async () => {
-    await rejects(M.chatMessages(actor(s2), chatId), /not found/, "service");
-    eq(await withScope({ userId: s2.id }, (tx) => tx.postChatMessage.count({ where: { chatId } })), 0, "RLS hides messages");
-    await rejects(withScope({ userId: s2.id }, (tx) => tx.postChatMessage.create({ data: { chatId, teacherUserId: teacher.user.id, studentUserId: s2.id, role: "STUDENT", body: "hi" } })), /row-level security/, "RLS blocks insert");
-    await rejects(withScope({ userId: s1.id }, (tx) => tx.postChatMessage.create({ data: { chatId, teacherUserId: teacher.user.id, studentUserId: s1.id, role: "TEACHER", body: "fake teacher" } })), /row-level security/, "student can't post as teacher");
-  });
-
-  await step("Quick questions: teacher's Q&A + standard ones answer instantly, no AI key needed", async () => {
+  await step("Common questions: teacher's Q&A is checked and saved on the post", async () => {
     const t = actor(teacher.user);
     const base = { title: "Kathak for beginners", subject: "Dance", body: "Eight Saturday sessions covering footwork, hastas and a short composition. No experience needed.", schedule: "Saturdays 10–11am from 6 Dec", mode: "IN_PERSON", location: "Studio 2, Indiranagar" };
     await rejects(M.upsertPost(t, postId, { ...base, faqs: "Do I need shoes?" }), /Q:/, "bad format refused");
     await rejects(M.upsertPost(t, postId, { ...base, faqs: "Q: Do I need shoes?" }), /Add an answer/, "answer required");
     await M.upsertPost(t, postId, { ...base, faqs: "Q: Do I need shoes?\nA: No, bare feet are fine.\nSocks are OK too.\n\nq: Is there a trial class?\na: Yes, the first class is a free trial." });
     const post = await asPlatform((tx) => tx.marketPost.findUniqueOrThrow({ where: { id: postId } }));
-    const qs = M.quickQuestions(post);
-    eq(qs.map((q) => q.id).join(","), "t0,t1,fee,when,mode", "teacher questions first, then standard");
+    const qs = readFaqs(post.faqs);
+    eq(qs.length, 2, "two questions saved");
     eq(qs[0]!.a, "No, bare feet are fine.\nSocks are OK too.", "multi-line answer");
-    ok(qs.find((q) => q.id === "fee")!.a.includes("₹100"), "fee answer");
-    ok(qs.find((q) => q.id === "mode")!.a.includes("Studio 2"), "location answer");
-
-    setAssistantForTests(null);
-    const key = process.env.ANTHROPIC_API_KEY; delete process.env.ANTHROPIC_API_KEY;
-    try {
-      const before = calls.length;
-      const s3 = (await M.registerLearner({ name: "Quinn Quick", email: `quinn-${k}@realschool.test`, password: "Password1" }, { ip: ip() })).user;
-      const c = (await M.openChat(actor(s3), postId)).chat;
-      await M.askQuickQuestion(actor(s3), c.id, "t1");
-      await M.askQuickQuestion(actor(s3), c.id, "fee");
-      await rejects(M.askQuickQuestion(actor(s3), c.id, "nope"), /not found/, "unknown question");
-      await rejects(M.askQuickQuestion(actor(teacher.user), c.id, "t0"), /Only the student/, "teacher can't tap");
-      const notesBefore = await asPlatform((tx) => tx.notification.count({ where: { recipientUserId: teacher.user.id } }));
-      const r = await M.sendStudentMessage(actor(s3), c.id, { body: "Can my sister join too?" });
-      eq(r.ai, false, "typed question goes to the teacher");
-      eq(calls.length, before, "no AI calls");
-      const notesAfter = await asPlatform((tx) => tx.notification.count({ where: { recipientUserId: teacher.user.id } }));
-      ok(notesAfter > notesBefore, "teacher notified of typed question");
-      const { messages } = await M.chatMessages(actor(s3), c.id);
-      eq(messages.map((m) => m.role).join(","), "SYSTEM,STUDENT,AI,STUDENT,AI,STUDENT");
-      eq(messages[2]!.body, "Yes, the first class is a free trial.");
-      ok(/Tap a question/.test(messages[0]!.body), "intro mentions quick questions");
-      await asPlatform((tx) => tx.postChat.delete({ where: { id: c.id } })); // keep later quota counts simple
-    } finally {
-      if (key) process.env.ANTHROPIC_API_KEY = key;
-      setAssistantForTests(fakeAssistant);
-    }
   });
 
-  await step("Teacher takes over → assistant stops answering; back on → answers again", async () => {
-    const before = calls.length;
-    await M.setChatAi(actor(teacher.user), chatId, false);
-    await M.sendStudentMessage(actor(s1), chatId, { body: "One more question" });
-    eq(calls.length, before, "no AI call while taken over");
-    await M.setChatAi(actor(teacher.user), chatId, true);
-    await M.sendStudentMessage(actor(s1), chatId, { body: "And another" });
-    eq(calls.length, before + 1);
-    eq((await M.quotaFor(teacher.teacher.id)).used, 1, "toggling never uses extra quota");
-  });
 
-  await step("Assistant outage → student gets a fallback note, nothing crashes", async () => {
-    failNext = true;
-    const r = await M.sendStudentMessage(actor(s1), chatId, { body: "Outage test" });
-    eq(r.ai, false);
-    const { messages } = await M.chatMessages(actor(s1), chatId);
-    ok(/couldn't answer just now/.test(messages.at(-1)!.body), "fallback system message");
-  });
-
-  await step("Quota exhausted → new chats are teacher-only", async () => {
-    const q = await M.quotaFor(teacher.teacher.id);
-    await asPlatform((tx) => tx.teacherSubscription.update({ where: { id: q.sub.id }, data: { chatQuota: 1 } }));
-    const r = await M.openChat(actor(s2), postId);
-    ok(r.created && !r.chat.aiEnabled && !r.chat.countsTowardQuota, "no AI beyond quota");
-    const before = calls.length;
-    await M.sendStudentMessage(actor(s2), r.chat.id, { body: "Hello?" });
-    eq(calls.length, before, "assistant not called");
-    await rejects(M.setChatAi(actor(teacher.user), r.chat.id, true), /teacher-only/, "can't switch AI on without quota");
-    await asPlatform((tx) => tx.teacherSubscription.update({ where: { id: q.sub.id }, data: { chatQuota: 200 } }));
-  });
-
-  await step("Unpaid after the 7-day grace → no AI for new chats; marking paid restores it", async () => {
-    const q = await M.quotaFor(teacher.teacher.id);
+  await step("Unpaid after the 7-day grace → subscription inactive; marking paid restores it", async () => {
+    const q = await M.subscriptionFor(teacher.teacher.id);
     const old = new Date(Date.now() - 10 * 86_400_000);
     const end = new Date(old); end.setUTCMonth(end.getUTCMonth() + 1);
     await asPlatform((tx) => tx.teacherSubscription.update({ where: { id: q.sub.id }, data: { periodStart: old, periodEnd: end } }));
-    ok(!(await M.quotaFor(teacher.teacher.id)).active, "inactive after grace");
-    const s3 = (await M.registerLearner({ name: "Ola", email: `ola-${k}@realschool.test`, password: "Password1" }, { ip: ip() })).user;
-    ok(!(await M.openChat(actor(s3), postId)).chat.aiEnabled, "teacher-only while unpaid");
+    ok(!(await M.subscriptionFor(teacher.teacher.id)).active, "inactive after grace");
     await rejects(M.setSubscriptionStatus(actor(teacher.user), q.sub.id, "PAID"), /Super Admin/, "teacher can't mark own subscription paid");
     await M.setSubscriptionStatus(actor(admin, true), q.sub.id, "PAID");
-    ok((await M.quotaFor(teacher.teacher.id)).active, "active once paid");
+    ok((await M.subscriptionFor(teacher.teacher.id)).active, "active once paid");
   });
 
   await step("Joining a class: ₹100 due, split ₹30 platform / ₹70 teacher; no double charge", async () => {
@@ -324,42 +224,30 @@ async function main() {
   });
 
   await step("A new month starts automatically when the period ends", async () => {
-    const q = await M.quotaFor(teacher.teacher.id);
+    const q = await M.subscriptionFor(teacher.teacher.id);
     const start = new Date(Date.now() - 40 * 86_400_000), end = new Date(Date.now() - 9 * 86_400_000);
     await asPlatform((tx) => tx.teacherSubscription.update({ where: { id: q.sub.id }, data: { periodStart: start, periodEnd: end } }));
-    const next = await M.quotaFor(teacher.teacher.id);
-    ok(next.sub.id !== q.sub.id && next.sub.status === "DUE" && next.used === 0, "fresh period, quota reset");
+    const next = await M.subscriptionFor(teacher.teacher.id);
+    ok(next.sub.id !== q.sub.id && next.sub.status === "DUE", "fresh period");
     ok(next.sub.periodStart <= new Date() && next.sub.periodEnd > new Date(), "covers today");
   });
 
-  await step("Yearly plan: ₹2,000 for 12 months, 200 AI chats every month", async () => {
+  await step("Yearly plan: ₹2,000 for 12 months", async () => {
     const y = await M.registerTeacher({ name: `Yash Yearly ${k}`, email: `yash-${k}@realschool.test`, password: "Password1", plan: "YEARLY" }, { ip: ip() });
-    const q = await M.quotaFor(y.teacher.id);
-    eq(q.sub.interval, "YEARLY"); eq(q.sub.amount, 200000, "₹2,000"); eq(q.sub.chatQuota, 200);
+    const q = await M.subscriptionFor(y.teacher.id);
+    eq(q.sub.interval, "YEARLY"); eq(q.sub.amount, 200000, "₹2,000");
     const months = Math.round((q.sub.periodEnd.getTime() - q.sub.periodStart.getTime()) / (30.4 * 86_400_000));
     eq(months, 12, "12-month period");
     await PAY.setTeacherQr(actor(y.user), { paymentQrUrl: "/api/files/img/2026/12/abcdef.png" });
-    const p = await M.upsertPost(actor(y.user), null, { title: "Yearly class", body: "A class for checking the yearly quota window.", publish: true });
-    const c = await M.openChat(actor(s2), p.id);
-    eq((await M.quotaFor(y.teacher.id)).used, 1, "chat counted this month");
-    // 40 days into the year: last month's chat no longer counts, a fresh 200 is available
-    const back = (d: number) => new Date(Date.now() - d * 86_400_000);
-    await asPlatform(async (tx) => {
-      await tx.teacherSubscription.update({ where: { id: q.sub.id }, data: { periodStart: back(40), periodEnd: new Date(back(40).getTime() + 365 * 86_400_000) } });
-      await tx.postChat.update({ where: { id: c.chat.id }, data: { createdAt: back(35) } });
-    });
-    const q2 = await M.quotaFor(y.teacher.id);
-    eq(q2.sub.id, q.sub.id, "same yearly period"); eq(q2.used, 0, "new month, quota reset"); eq(q2.remaining, 200);
-    ok(q2.resetsAt > new Date() && q2.resetsAt < new Date(Date.now() + 32 * 86_400_000), "resets within a month");
   });
 
   await step("Teacher switches plan: unpaid period switches now, paid period at renewal", async () => {
     const r1 = await M.setBillingInterval(actor(teacher.user), "YEARLY");
-    let q = await M.quotaFor(teacher.teacher.id);
+    let q = await M.subscriptionFor(teacher.teacher.id);
     ok(r1.switchedNow, "switched now"); eq(q.sub.interval, "YEARLY"); eq(q.sub.amount, 200000);
     await M.setSubscriptionStatus(actor(admin, true), q.sub.id, "PAID");
     const r2 = await M.setBillingInterval(actor(teacher.user), "MONTHLY");
-    q = await M.quotaFor(teacher.teacher.id);
+    q = await M.subscriptionFor(teacher.teacher.id);
     ok(!r2.switchedNow, "paid period kept"); eq(q.sub.interval, "YEARLY");
     eq((await M.teacherForUser(teacher.user.id))!.billingInterval, "MONTHLY", "monthly from next renewal");
   });
@@ -383,7 +271,7 @@ async function main() {
   await step("Approved link attributes a new teacher; 20% commission when their subscription is paid", async () => {
     referred = await M.registerTeacher({ name: `Ref Teacher ${k}`, email: `ref-${k}@realschool.test`, password: "Password1" }, { ip: ip(), ref: aff.code.toUpperCase() });
     eq(referred.teacher.affiliateId, aff.id, "attributed"); ok(referred.teacher.referredAt, "referral date");
-    const q = await M.quotaFor(referred.teacher.id);
+    const q = await M.subscriptionFor(referred.teacher.id);
     await M.setSubscriptionStatus(actor(admin, true), q.sub.id, "PAID");
     let bal = await asPlatform((tx) => AF.affiliateBalance(tx, aff.id));
     eq(bal.earned, 4000, "20% of ₹200");
@@ -402,10 +290,10 @@ async function main() {
     // a teacher referred long ago still earns the affiliate 20% on each purchase, including a yearly one
     await asPlatform((tx) => tx.teacherProfile.update({ where: { id: referred.teacher.id }, data: { referredAt: new Date(Date.now() - 800 * 86_400_000) } }));
     await M.setBillingInterval(actor(referred.user), "YEARLY");
-    const old = await M.quotaFor(referred.teacher.id);
+    const old = await M.subscriptionFor(referred.teacher.id);
     const start = new Date(Date.now() - 40 * 86_400_000), end = new Date(Date.now() - 9 * 86_400_000);
     await asPlatform((tx) => tx.teacherSubscription.update({ where: { id: old.sub.id }, data: { periodStart: start, periodEnd: end } }));
-    const q = await M.quotaFor(referred.teacher.id);
+    const q = await M.subscriptionFor(referred.teacher.id);
     ok(q.sub.id !== old.sub.id && q.sub.interval === "YEARLY", "renewed on the yearly plan");
     await M.setSubscriptionStatus(actor(admin, true), q.sub.id, "PAID");
     eq((await asPlatform((tx) => AF.affiliateBalance(tx, aff.id))).earned, 4000 + 40000, "20% of ₹200 + 20% of ₹2,000, years after referral");
@@ -426,44 +314,6 @@ async function main() {
     await rejects(withScope({ userId: affUser.id }, (tx) => tx.affiliateCommission.create({ data: { affiliateId: aff.id, affiliateUserId: affUser.id, teacherId: referred.teacher.id, subscriptionId: referred.teacher.id, baseAmount: 1, rateBps: 1, amount: 1 } })), /row-level security|violates/, "can't mint commission");
   });
 
-  await step("Posts by students: students post requirements; teachers see open ones and reply with a class", async () => {
-    await rejects(RQ.createRequest(actor(s1), { title: "Kathak", details: "short" }), /few words|details/i, "validated");
-    const r = await RQ.createRequest(actor(s1), { title: "Kathak teacher for weekend mornings", subject: "Kathak", mode: "EITHER", details: "Complete beginner, adult, want to learn basics and perform a short piece.", schedule: "Sat & Sun mornings" });
-    const t = actor(teacher.user);
-    const seen = await RQ.openRequests(t);
-    const mine = seen.find((x) => x.id === r.id)!;
-    ok(!!mine, "teacher sees the open requirement");
-    eq(mine.student, "Sam S.", "first name + last initial only");
-    ok(!("studentUserId" in mine), "no student id/email exposed");
-    eq((await RQ.openRequests(t, "weekend")).some((x) => x.id === r.id), true, "search works");
-    eq((await RQ.openRequests(t, "violin")).some((x) => x.id === r.id), false, "search filters");
-    await rejects(RQ.openRequests(actor(s2)), /Teacher account required/, "students can't browse others' requirements");
-    eq(await withScope({ userId: s2.id }, (tx) => tx.studentRequest.count({ where: { id: r.id } })), 0, "RLS hides it from other students");
-    eq(await withScope({ userId: teacher.user.id }, (tx) => tx.studentRequest.count({ where: { id: r.id } })), 1, "RLS lets active teachers read it");
-
-    await rejects(RQ.respondToRequest(actor(s2), r.id, { postId, message: "I can teach you!" }), /Teacher account required/, "students can't reply");
-    const notesBefore = await asPlatform((tx) => tx.notification.count({ where: { recipientUserId: s1.id } }));
-    eq((await RQ.respondToRequest(t, r.id, { postId, message: "My beginner Kathak batch is a great fit." })).updated, false);
-    ok((await asPlatform((tx) => tx.notification.count({ where: { recipientUserId: s1.id } }))) > notesBefore, "student notified");
-    eq((await RQ.respondToRequest(t, r.id, { postId, message: "Updated: weekend batch starts soon." })).updated, true, "second reply updates the first");
-    const other = await M.registerTeacher({ name: "Rival Teacher", email: `rival-${k}@realschool.test`, password: "Password1" }, { ip: ip() });
-    await rejects(RQ.respondToRequest(actor(other.user), r.id, { postId, message: "Try this class of someone else" }), /published classes/, "can only suggest own classes");
-    eq(await withScope({ userId: other.user.id }, (tx) => tx.requestResponse.count({ where: { requestId: r.id } })), 0, "teachers can't read others' replies (RLS)");
-
-    const list = await RQ.myRequests(actor(s1));
-    const got = list.find((x) => x.id === r.id)!;
-    eq(got.responses.length, 1); eq(got.responses[0]!.message, "Updated: weekend batch starts soon.");
-    eq(got.responses[0]!.post.id, postId, "links to the suggested class");
-    eq((await RQ.myRequests(actor(s2))).length, 0, "only your own requirements");
-
-    await rejects(RQ.setRequestStatus(actor(s2), r.id, "CLOSED"), /not found/, "others can't close it");
-    await RQ.setRequestStatus(actor(s1), r.id, "CLOSED");
-    eq((await RQ.openRequests(t)).some((x) => x.id === r.id), false, "closed requirements disappear for teachers");
-    await rejects(RQ.respondToRequest(t, r.id, { postId, message: "Still interested?" }), /not found/, "can't reply to closed");
-    await RQ.setRequestStatus(actor(s1), r.id, "OPEN");
-    eq((await RQ.openRequests(t)).some((x) => x.id === r.id), true, "reopened");
-  });
-
   await step("QR payments: teacher pays the platform QR, uploads a screenshot, Super Admin approves; affiliate earns 20%", async () => {
     const proof = async (userId: string) => {
       const key = `proof/2026/12/${randomBytes(12).toString("hex")}.png`;
@@ -480,20 +330,20 @@ async function main() {
     await rejects(PAY.submitSubscriptionProof(ta, { plan: "YEARLY", proofUrl: await proof(s1.id) }), /your own/, "someone else's upload");
     const r = await PAY.submitSubscriptionProof(ta, { plan: "YEARLY", proofUrl: await proof(t2.user.id), proofRef: "123456789012" });
     eq(r.amount, 200000, "switched to the yearly price");
-    let sub = (await M.quotaFor(t2.teacher.id)).sub;
+    let sub = (await M.subscriptionFor(t2.teacher.id)).sub;
     eq(sub.status, "DUE", "not active until approved"); ok(sub.proofSubmittedAt, "awaiting approval"); eq(sub.interval, "YEARLY");
 
     await rejects(PAY.reviewSubscriptionProof(ta, sub.id, true), /Super Admin/, "teacher can't approve");
     await rejects(PAY.reviewSubscriptionProof(actor(admin, true), sub.id, false, ""), /why/, "rejecting needs a reason");
     await PAY.reviewSubscriptionProof(actor(admin, true), sub.id, false, "Amount didn't match");
-    sub = (await M.quotaFor(t2.teacher.id)).sub;
+    sub = (await M.subscriptionFor(t2.teacher.id)).sub;
     eq(sub.status, "DUE"); eq(sub.proofSubmittedAt, null); eq(sub.reviewNote, "Amount didn't match");
     await rejects(PAY.reviewSubscriptionProof(actor(admin, true), sub.id, true), /no payment waiting/, "nothing to approve");
 
     await PAY.submitSubscriptionProof(ta, { plan: "YEARLY", proofUrl: await proof(t2.user.id) });
     const ok1 = await PAY.reviewSubscriptionProof(actor(admin, true), sub.id, true);
     eq(ok1.commission, 40000, "affiliate earns 20% of ₹2,000");
-    sub = (await M.quotaFor(t2.teacher.id)).sub;
+    sub = (await M.subscriptionFor(t2.teacher.id)).sub;
     eq(sub.status, "PAID", "active after approval"); eq(sub.reviewNote, null);
     eq((await asPlatform((tx) => AF.affiliateBalance(tx, aff.id))).earned - before, 40000, "commission recorded");
     await rejects(PAY.submitSubscriptionProof(ta, { plan: "YEARLY", proofUrl: await proof(t2.user.id) }), /already paid/, "no double payment");
@@ -559,7 +409,6 @@ async function main() {
     await rejects(M.upsertPost(actor(teacher.user), null, { title: "New class here", body: "x".repeat(40) }), /suspended/, "can't post");
   });
 
-  setAssistantForTests(null);
   console.log(`\n${passed} passed, ${failed} failed\n`);
   await prisma.$disconnect();
   process.exit(failed ? 1 : 0);

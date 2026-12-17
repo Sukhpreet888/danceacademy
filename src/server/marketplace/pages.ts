@@ -2,7 +2,7 @@ import { cache } from "react";
 import { redirect } from "next/navigation";
 import { requireAuth } from "../web/session";
 import { asPlatform, withScope, type Tx } from "../db";
-import { quotaFor, teacherBalance } from "./service";
+import { subscriptionFor, teacherBalance } from "./service";
 
 /** Teacher area: the signed-in user's teacher profile (redirects anyone else). */
 export const getTeacherPage = cache(async () => {
@@ -14,8 +14,8 @@ export const getTeacherPage = cache(async () => {
 });
 
 export const teacherOverview = cache(async (teacherId: string) => {
-  const [quota, balance] = await Promise.all([quotaFor(teacherId), asPlatform((tx) => teacherBalance(tx, teacherId))]);
-  return { quota, balance };
+  const [subscription, balance] = await Promise.all([subscriptionFor(teacherId), asPlatform((tx) => teacherBalance(tx, teacherId))]);
+  return { subscription, balance };
 });
 
 /** Student (learner) area: any signed-in user. */

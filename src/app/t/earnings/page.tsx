@@ -13,8 +13,8 @@ export const metadata = { title: "Earnings & billing" };
 
 export default async function EarningsPage() {
   const { teacher, db } = await getTeacherPage();
-  const { balance, quota } = await teacherOverview(teacher.id);
-  const sub = quota.sub;
+  const { balance, subscription } = await teacherOverview(teacher.id);
+  const sub = subscription.sub;
   const [charges, subs, payouts] = await db((tx) => Promise.all([
     tx.postEnrollment.findMany({ where: { teacherId: teacher.id }, include: { post: { select: { title: true } } }, orderBy: { createdAt: "desc" }, take: 200 }),
     tx.teacherSubscription.findMany({ where: { teacherId: teacher.id }, orderBy: { periodStart: "desc" }, take: 24 }),

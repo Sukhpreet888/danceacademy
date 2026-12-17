@@ -31,7 +31,7 @@ Next.js 15 App Router + Server Actions, React 19, TypeScript, Tailwind + Radix (
 - **Prices/constants:** `src/lib/marketplace.ts` (`MARKET`), amounts in **paise**. Charge rows store their own price and shares.
 - **Files:** stored in Postgres `stored_files` (`STORAGE_PROVIDER=database`); payment proofs are private (`/api/files/proof/...`).
 - **Video:** Jitsi rooms `NexoraTutors-<roomCode>`, opened in a new tab.
-- **AI chat:** optional (`ANTHROPIC_API_KEY` not set in prod); quick-question FAQ buttons are the default.
+- **Chats / AI assistant / Posts by students:** removed 17 Dec (redesign). Their DB tables remain but are unused.
 
 ## Workflow
 1. Pull `main`, read `git log --oneline -10` and the relevant docs/service files.

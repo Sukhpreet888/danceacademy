@@ -41,7 +41,7 @@ export function SignupForm({ kind }: { kind: "teacher" | "student" }) {
         <>
           <F label="Headline (optional)" error={fe.headline}><Input value={v.headline} onChange={set("headline")} placeholder="Kathak teacher, 10 years on stage" /></F>
           <F label="Subjects (optional)" error={fe.subjects} hint="Comma-separated, e.g. Kathak, Bollywood"><Input value={v.subjects} onChange={set("subjects")} /></F>
-          <F label="Plan" error={fe.plan} hint="200 AI chats every month on either plan. You can switch later.">
+          <F label="Plan" error={fe.plan} hint="Same features on either plan. You can switch later.">
             <div className="grid grid-cols-2 gap-2">
               {([["MONTHLY", "Monthly", "₹200 / month"], ["YEARLY", "Yearly", "₹2,000 / year · 2 months free"]] as const).map(([k, l, p]) => (
                 <button key={k} type="button" onClick={() => setV({ ...v, plan: k })} className={`rounded-lg border p-3 text-left text-sm transition-colors ${v.plan === k ? "border-primary bg-primary/5 ring-1 ring-primary" : "hover:bg-accent"}`}>

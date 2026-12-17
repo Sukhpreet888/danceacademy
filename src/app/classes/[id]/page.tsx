@@ -4,7 +4,7 @@ import { CalendarDays, MapPin, MonitorSmartphone } from "lucide-react";
 import { asPlatform } from "@/server/db";
 import { getAuth } from "@/server/web/session";
 import { PublicHeader } from "@/components/market/public-header";
-import { AskButton, JoinButton } from "@/components/market/post-actions";
+import { JoinButton } from "@/components/market/post-actions";
 import { Badge } from "@/components/ui/badge";
 import { formatMoney, humanize } from "@/lib/utils";
 import { readFaqs } from "@/lib/faq";
@@ -19,10 +19,9 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
   const post = await asPlatform((tx) => tx.marketPost.findFirst({ where: { id, status: "PUBLISHED", teacher: { status: "ACTIVE" } }, include: { teacher: true } }));
   if (!post) notFound();
   const own = auth?.user.id === post.teacherUserId;
-  const [chat, joined] = auth && !own ? await asPlatform((tx) => Promise.all([
-    tx.postChat.findUnique({ where: { postId_studentUserId: { postId: id, studentUserId: auth.user.id } }, select: { id: true } }),
+  const joined = auth && !own ? await asPlatform((tx) =>
     tx.postEnrollment.findUnique({ where: { postId_studentUserId: { postId: id, studentUserId: auth.user.id } }, select: { id: true, status: true, price: true, proofSubmittedAt: true } }),
-  ])) : [null, null];
+  ) : null;
   const price = formatMoney(post.price);
   const qr = post.teacher.paymentQrUrl ? { qrUrl: post.teacher.paymentQrUrl, upiId: post.teacher.paymentUpi ?? "", payee: post.teacher.displayName } : null;
   const live = joined && joined.status !== "REFUNDED";
@@ -71,7 +70,6 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
                 ) : <p className="text-xs text-muted-foreground">{formatMoney(joined.price)} due — pay your teacher as agreed.</p>)}
                 {live && joined.status === "PAID" && <p className="text-xs text-emerald-700 dark:text-emerald-300">Fee paid ✓</p>}
                 {live && joined.status === "WAIVED" && <p className="text-xs text-emerald-700 dark:text-emerald-300">No fee for you ✓</p>}
-                <AskButton postId={post.id} signedIn={!!auth} chatHref={chat ? `/learn/chats/${chat.id}` : null} />
               </div>
             )}
           </div>

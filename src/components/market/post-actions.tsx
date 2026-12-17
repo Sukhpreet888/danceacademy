@@ -1,25 +1,14 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { MessageCircleQuestion, Plus, Pencil } from "lucide-react";
+import { Plus, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { FormDialog, ActionButton, type Field } from "@/components/app/form";
 import { useAction } from "@/components/app/use-action";
 import { faqToText, readFaqs } from "@/lib/faq";
 import { readTimetable, timetableDefaults, timetableFields } from "./timetable";
-import { becomeTeacherAction, setBillingIntervalAction, joinPostAction, openChatAction, setPostStatusAction, upsertPostAction } from "@/server/actions/market";
-
-export function AskButton({ postId, signedIn, chatHref, variant = "outline" }: { postId: string; signedIn: boolean; chatHref?: string | null; variant?: "outline" | "default" }) {
-  const router = useRouter();
-  const { exec, pending } = useAction(openChatAction, { quiet: true, refresh: false, onSuccess: (d) => d && router.push(`/learn/chats/${d.chatId}`) });
-  if (chatHref) return <Button variant={variant} onClick={() => router.push(chatHref)}><MessageCircleQuestion className="size-4" /> Continue chat</Button>;
-  return (
-    <Button variant={variant} loading={pending} onClick={() => signedIn ? exec(postId) : router.push(`/signup/student?next=/classes/${postId}`)}>
-      <MessageCircleQuestion className="size-4" /> Ask a question
-    </Button>
-  );
-}
+import { becomeTeacherAction, setBillingIntervalAction, joinPostAction, setPostStatusAction, upsertPostAction } from "@/server/actions/market";
 
 export function JoinButton({ postId, signedIn, joined, priceLabel, payByQr }: { postId: string; signedIn: boolean; joined: boolean; priceLabel: string; payByQr?: boolean }) {
   const router = useRouter();
@@ -40,7 +29,7 @@ const postFields: Field[] = [
   { name: "location", label: "Where", placeholder: "Studio address or 'Zoom'", span: 2 },
   { name: "summary", label: "One-line summary", span: 2, placeholder: "Shown on the class card" },
   { name: "body", label: "Full details", type: "textarea", required: true, span: 2, help: "Level, what you'll cover, what to bring, refund policy." },
-  { name: "faqs", label: "Quick questions for students", type: "textarea", span: 2, placeholder: "Q: Do I need any experience?\nA: No, beginners are welcome.\n\nQ: What should I bring?\nA: Water, a towel and comfortable shoes.", help: "Students tap these in the chat and get your answer instantly. Start questions with Q: and answers with A:. Fee, timings and location questions are added automatically." },
+  { name: "faqs", label: "Common questions", type: "textarea", span: 2, placeholder: "Q: Do I need any experience?\nA: No, beginners are welcome.\n\nQ: What should I bring?\nA: Water, a towel and comfortable shoes.", help: "Shown on your class page. Start questions with Q: and answers with A:." },
   { name: "publish", label: "Publish now", type: "switch", placeholder: "Visible on the marketplace" },
 ];
 const timetableSection: Field[] = [{ name: "_tt", label: "Class timetable", type: "section" }, ...timetableFields({ optional: true })];
@@ -79,7 +68,7 @@ export function PostStatusButtons({ id, status }: { id: string; status: string }
     <div className="flex gap-1">
       {status !== "PUBLISHED" && <ActionButton size="sm" action={() => setPostStatusAction(id, "PUBLISHED")}>Publish</ActionButton>}
       {status === "PUBLISHED" && <ActionButton size="sm" variant="ghost" action={() => setPostStatusAction(id, "DRAFT")}>Unpublish</ActionButton>}
-      {status !== "ARCHIVED" && <ActionButton size="sm" variant="ghost" action={() => setPostStatusAction(id, "ARCHIVED")} confirm="Archived classes are hidden from students. Existing chats stay available.">Archive</ActionButton>}
+      {status !== "ARCHIVED" && <ActionButton size="sm" variant="ghost" action={() => setPostStatusAction(id, "ARCHIVED")} confirm="Archived classes are hidden from students.">Archive</ActionButton>}
     </div>
   );
 }
