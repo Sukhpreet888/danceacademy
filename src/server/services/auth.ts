@@ -9,7 +9,11 @@ import { notify } from "../notify/enqueue";
 export const SESSION_TTL_DAYS = 30;
 export const passwordSchema = z.string().min(8, "Use at least 8 characters").max(100).regex(/[A-Za-z]/, "Include a letter").regex(/[0-9]/, "Include a number");
 
-export async function login(email: string, password: string, meta: { ip?: string; userAgent?: string }) {
+/** The Super Admin signs in only at /superadminlogin; everyone else only at the normal sign-in. */
+export const SUPER_ADMIN_LOGIN_PATH = "/superadminlogin";
+export type LoginPortal = "user" | "superadmin";
+
+export async function login(email: string, password: string, meta: { ip?: string; userAgent?: string }, portal: LoginPortal = "user") {
   const e = email.trim().toLowerCase();
   await rateLimit(`login:ip:${meta.ip ?? "unknown"}`, 30, 15 * 60);
   await rateLimit(`login:email:${e}`, 8, 15 * 60);
@@ -17,6 +21,11 @@ export async function login(email: string, password: string, meta: { ip?: string
   const ok = await verifyPassword(password, user?.passwordHash);
   if (!user || !ok) throw new AppError("Invalid email or password", "UNAUTHENTICATED");
   if (user.status !== "ACTIVE") throw new AppError("This account is disabled", "FORBIDDEN");
+  // Wrong door: same message as a wrong password, so neither page reveals which accounts are Super Admins.
+  if (user.isSuperAdmin !== (portal === "superadmin")) {
+    await asPlatform((tx) => audit(tx, { userId: user.id, name: user.name, ip: meta.ip, userAgent: meta.userAgent }, { action: "auth.login_wrong_page", entityType: "user", entityId: user.id, summary: `${user.email} tried to sign in on the ${portal === "superadmin" ? "Super Admin" : "normal"} sign-in page` }));
+    throw new AppError("Invalid email or password", "UNAUTHENTICATED");
+  }
   return startSession(user, meta);
 }
 

@@ -2,6 +2,13 @@
 
 Newest first. Record every significant change: date, what changed, why (the user's request), what was verified locally and live. The detailed history before 2026-12-17 (25 commits, 28 Nov – 10 Dec 2026) is in `docs/handover-2026-12-16/03_CLAUDE_HISTORY/DEVELOPMENT_CHANGELOG.md` and `04_GITHUB/COMMIT_HISTORY.md`.
 
+## 2026-12-18 — Super Admin signs in only at /superadminlogin
+- **Request:** "https://danceacademy-tau.vercel.app/superadminlogin use this as super admin login super admin should not be able to login via any other link".
+- New page `/superadminlogin` (Super Admin card, not indexed by search engines). The normal sign-in refuses Super Admin accounts, and the new page refuses everyone else, with the same "Invalid email or password" message; refused tries go to the audit log. Opening `/admin` while signed out and logging out as Super Admin both go to `/superadminlogin`. The local demo-account hint no longer lists the admin on `/login`.
+- **No database change.**
+- **Verified locally:** `test:market` 25/25 (new check: Super Admin refused on normal sign-in, accepted on the new page; student refused on the new page, accepted normally; wrong password refused); typecheck and build pass; browser: admin on `/login` refused, `/admin` signed out → `/superadminlogin`, teacher on the new page refused, admin on the new page → `/admin`, admin log out → `/superadminlogin`, teacher normal sign-in → `/t`.
+- **Live (18 Dec, sign-in look):** deploy READY, no runtime errors, live `/login` shows the new layout.
+
 ## 2026-12-18 — Sign-in page in the home page's look
 - **Request:** "Change the login interface based on the landing page interface".
 - The sign-in, sign-up and password pages share one layout (`src/app/(auth)/layout.tsx`); it now uses the home page's soft purple gradient and glow, the same top bar (Pricing, Affiliates, Sign in, Sign up), the "Where Tutors Meet Learners." badge, "Find your tutor. Learn online." with 3 step cards on the left, and the form in a white rounded card on the right, plus the home page footer. On phones only the card shows. Forms themselves are unchanged. Replaces the old split screen with the purple panel.

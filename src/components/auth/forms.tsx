@@ -19,7 +19,7 @@ function F({ label, error, children, right }: { label: string; error?: string; c
   );
 }
 
-export function LoginForm() {
+export function LoginForm({ portal }: { portal?: "superadmin" } = {}) {
   const router = useRouter();
   const params = useSearchParams();
   const [email, setEmail] = useState("");
@@ -32,7 +32,7 @@ export function LoginForm() {
       onSubmit={async (e) => {
         e.preventDefault();
         setBusy(true); setError(null);
-        const r = await loginAction({ email, password, next: params.get("next") ?? undefined });
+        const r = await loginAction({ email, password, next: params.get("next") ?? undefined, portal });
         if (r.ok) router.replace(r.data!.to); else { setError(r.error); setBusy(false); }
       }}
     >

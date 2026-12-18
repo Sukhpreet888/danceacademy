@@ -18,7 +18,7 @@ export default async function LoginPage() {
       {process.env.NODE_ENV !== "production" && (
         <div className="mt-8 rounded-lg border border-dashed p-3 text-xs text-muted-foreground">
           <div className="mb-1 font-medium text-foreground">Demo accounts (password <code>Password1</code>)</div>
-          admin@batchwise.app (<code>Admin@123</code>) · priya@example.com · rohan@example.com (teachers) · student@example.com · affiliate@example.com
+          priya@example.com · rohan@example.com (teachers) · student@example.com · affiliate@example.com
         </div>
       )}
     </>

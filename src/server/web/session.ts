@@ -32,7 +32,8 @@ export async function requireAuth() {
 }
 
 export async function requireSuperAdmin() {
-  const a = await requireAuth();
+  const a = await getAuth();
+  if (!a) redirect("/superadminlogin");
   if (!a.user.isSuperAdmin) redirect("/");
   return a;
 }

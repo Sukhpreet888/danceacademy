@@ -11,7 +11,7 @@ Last reviewed: 2026-12-17 (takeover by a new Claude account). Detailed reference
 | Student | `/signup/student` | `/learn` (my classes, calendar) |
 | Teacher | `/signup/teacher` or "become a teacher" | `/t` (dashboard, calendar, earnings & billing, profile) |
 | Affiliate | apply at `/affiliates`, Super Admin approves | `/affiliate` |
-| Super Admin | `users.isSuperAdmin` (`admin@batchwise.app`) | `/admin` (payment approvals, teachers, class fees, subscriptions, payouts, affiliates, audit, settings) |
+| Super Admin | `users.isSuperAdmin` (`admin@batchwise.app`); signs in **only** at `/superadminlogin` (the normal `/login` refuses Super Admins, and `/superadminlogin` refuses everyone else) | `/admin` (payment approvals, teachers, class fees, subscriptions, payouts, affiliates, audit, settings) |
 
 ## Money model (tracked, not processed)
 | Item | Rule |

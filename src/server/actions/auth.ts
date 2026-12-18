@@ -20,10 +20,10 @@ function safeNext(next?: string | null) {
   return next && next.startsWith("/") && !next.startsWith("//") ? next : null;
 }
 
-export async function loginAction(input: { email: string; password: string; next?: string }) {
+export async function loginAction(input: { email: string; password: string; next?: string; portal?: authSvc.LoginPortal }) {
   const res = await run(async () => {
     const meta = await getRequestMeta();
-    const { token, user } = await authSvc.login(input.email, input.password, meta);
+    const { token, user } = await authSvc.login(input.email, input.password, meta, input.portal === "superadmin" ? "superadmin" : "user");
     await setSessionCookie(token);
     return { to: safeNext(input.next) ?? (await homeFor(user.id, user.isSuperAdmin)) };
   });
@@ -32,9 +32,10 @@ export async function loginAction(input: { email: string; password: string; next
 
 export async function logoutAction() {
   const c = await cookies();
+  const admin = (await getAuth())?.user.isSuperAdmin;
   await authSvc.logout(c.get(SESSION_COOKIE)?.value);
   c.delete(SESSION_COOKIE);
-  redirect("/login");
+  redirect(admin ? authSvc.SUPER_ADMIN_LOGIN_PATH : "/login");
 }
 
 export async function forgotPasswordAction(input: { email: string }) {

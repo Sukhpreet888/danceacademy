@@ -21,6 +21,7 @@ import * as VD from "../src/server/video/daily";
 import * as REC from "../src/server/video/recordings";
 import { randomBytes } from "node:crypto";
 import { readFaqs } from "../src/lib/faq";
+import * as AUTH from "../src/server/services/auth";
 
 let passed = 0, failed = 0;
 async function step(name: string, fn: () => Promise<void>) {
@@ -55,6 +56,17 @@ async function main() {
     s1 = (await M.registerLearner({ name: "Sam Student", email: `sam-${k}@realschool.test`, password: "Password1" }, { ip: ip() })).user;
     s2 = (await M.registerLearner({ name: "Nia Student", email: `nia-${k}@realschool.test`, password: "Password1" }, { ip: ip() })).user;
     await rejects(M.registerLearner({ name: "Dup", email: `sam-${k}@realschool.test`, password: "Password1" }, { ip: ip() }), /already exists/, "dup");
+  });
+
+  await step("Super Admin signs in only on /superadminlogin; everyone else only on the normal sign-in", async () => {
+    const boss = (await M.registerLearner({ name: "Boss Admin", email: `boss-${k}@realschool.test`, password: "Password1" }, { ip: ip() })).user;
+    await asPlatform((tx) => tx.user.update({ where: { id: boss.id }, data: { isSuperAdmin: true } }));
+    await rejects(AUTH.login(boss.email, "Password1", { ip: ip() }), /Invalid email or password/, "Super Admin refused on the normal sign-in");
+    ok((await AUTH.login(boss.email, "Password1", { ip: ip() }, "superadmin")).user.isSuperAdmin, "Super Admin signs in on the Super Admin page");
+    await rejects(AUTH.login(`sam-${k}@realschool.test`, "Password1", { ip: ip() }, "superadmin"), /Invalid email or password/, "student refused on the Super Admin page");
+    ok((await AUTH.login(`sam-${k}@realschool.test`, "Password1", { ip: ip() })).user.id === s1.id, "student signs in normally");
+    await rejects(AUTH.login(boss.email, "Wrong1234", { ip: ip() }, "superadmin"), /Invalid email or password/, "wrong password refused");
+    await asPlatform((tx) => tx.user.update({ where: { id: boss.id }, data: { isSuperAdmin: false, status: "DISABLED" } }));
   });
 
   await step("Student sign-up: phone + parent's phone; with email set up, a 6-digit code must be confirmed", async () => {
