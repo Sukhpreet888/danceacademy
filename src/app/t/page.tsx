@@ -14,7 +14,8 @@ import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Avatar } from "@/components/ui/avatar";
-import { demoWhen } from "@/lib/tutoring";
+import { videoEnabled } from "@/server/video/daily";
+import { demoTime, demoWhen } from "@/lib/tutoring";
 
 export const metadata = { title: "Teacher dashboard" };
 export const dynamic = "force-dynamic";
@@ -51,7 +52,7 @@ export default async function TeacherHome() {
       )}
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
       <div className="flex min-w-0 flex-col gap-6">
-      <Section title={`Demo classes booked with you${demos.upcoming.length ? ` (${demos.upcoming.length} coming up)` : ""}`} description={`Students who booked a 1-hour demo in your time slots. You can join from 1 hour before, or cancel before it starts (the student is told).${teacher.meetingUrl ? " Join opens your Zoom link." : " Add your Zoom link in Profile to use it for all your classes."}`} flush>
+      <Section title={`Demo classes booked with you${demos.upcoming.length ? ` (${demos.upcoming.length} coming up)` : ""}`} description={`Students who booked a 45-minute demo in your time slots. You can join from 1 hour before, or cancel before it starts (the student is told).${videoEnabled() ? " Demos run in the Nexora class room, are recorded and end by themselves after 45 minutes." : teacher.meetingUrl ? " Join opens your Zoom link." : " Add your Zoom link in Profile to use it for all your classes."}`} flush>
         {demos.upcoming.length === 0 && demos.past.length === 0 ? (
           <p className="px-5 py-4 text-sm text-muted-foreground">No demos yet. Students who choose your subject, board and one of your time slots can book one.</p>
         ) : (
@@ -59,11 +60,11 @@ export default async function TeacherHome() {
             <THead><TR><TH>Student</TH><TH>When (IST)</TH><TH /></TR></THead>
             <TBody>
               {demos.upcoming.map((d) => (
-                <TR key={d.id}><TD><div className="flex items-center gap-2.5"><Avatar name={d.student.name} /><div><div className="font-medium">{d.student.name}</div><div className="text-xs text-muted-foreground">{d.subject}{d.grade ? ` · Class ${d.grade}` : ""} · {d.board}</div></div></div></TD><TD>{demoWhen(d.startsAt)}</TD>
+                <TR key={d.id}><TD><div className="flex items-center gap-2.5"><Avatar name={d.student.name} /><div><div className="font-medium">{d.student.name}</div><div className="text-xs text-muted-foreground">{d.subject}{d.grade ? ` · Class ${d.grade}` : ""} · {d.board}</div></div></div></TD><TD>{demoTime(d.startsAt)}</TD>
                   <TD><div className="flex justify-end gap-2"><Button asChild size="sm"><a href={`/meet/demo/${d.id}`} target="_blank" rel="noreferrer">Join</a></Button><CancelDemoButton id={d.id} who="teacher" /></div></TD></TR>
               ))}
               {demos.past.map((d) => (
-                <TR key={d.id} className="text-muted-foreground"><TD>{d.student.name}<div className="text-xs">{d.subject}{d.grade ? ` · Class ${d.grade}` : ""} · {d.board}</div></TD><TD>{demoWhen(d.startsAt)}</TD>
+                <TR key={d.id} className="text-muted-foreground"><TD>{d.student.name}<div className="text-xs">{d.subject}{d.grade ? ` · Class ${d.grade}` : ""} · {d.board}</div></TD><TD>{demoTime(d.startsAt)}</TD>
                   <TD className="text-right">{d.status === "CANCELLED" ? <Badge tone="red">Cancelled{d.cancelledBy === "STUDENT" ? " by student" : ""}</Badge> : <Badge>Done</Badge>}</TD></TR>
               ))}
             </TBody>

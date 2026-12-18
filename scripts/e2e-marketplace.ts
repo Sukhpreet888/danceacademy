@@ -17,6 +17,8 @@ const postSessions = (userId: string, postId: string, from: Date, to: Date) =>
 import { normalizeIndianPhone, nextSlotStart } from "../src/lib/tutoring";
 import * as DM from "../src/server/marketplace/demos";
 import * as MT from "../src/server/marketplace/my-teacher";
+import * as VD from "../src/server/video/daily";
+import * as REC from "../src/server/video/recordings";
 import { randomBytes } from "node:crypto";
 import { readFaqs } from "../src/lib/faq";
 
@@ -624,6 +626,50 @@ async function main() {
     ok((await DM.joinDemo(actor(stu3), bl.id, late)).ok, "and can join it at once");
     await DM.cancelDemo(actor(stu3), bl.id);
     await rejects(DM.joinDemo(actor(stu2), b1.id, first), /not found/, "strangers can't join");
+
+    // Nexora class room (Daily.co): private room per demo, ends at 45 min, recorded once a student joins.
+    ok(!(await DM.joinDemo(me, b1.id, new Date(first.getTime() + 45 * 60_000))).ok, "demo closed at 45 minutes");
+    ok((await DM.joinDemo(me, b1.id, new Date(first.getTime() + 44 * 60_000))).ok, "still open at 44 minutes");
+    const calls: { path: string; body: any }[] = [];
+    const recs: { id: string; room_name: string; start_ts: number; duration: number; status: string }[] = [];
+    VD.setDailyForTests(async (url, init) => {
+      const path = String(url).replace("https://api.daily.co/v1", "");
+      const body = init?.body ? JSON.parse(String(init.body)) : null;
+      calls.push({ path, body });
+      const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json" } });
+      if (path === "/rooms" && init?.method === "POST") return calls.filter((c) => c.path === "/rooms" && c.body?.name === body.name).length > 1 ? json({ info: "a room named that already exists" }, 400) : json({ url: `https://nexora.daily.co/${body.name}` });
+      if (path.startsWith("/rooms/")) return json({ url: `https://nexora.daily.co/${path.slice(7)}` });
+      if (path === "/meeting-tokens") return json({ token: `tok-${body.properties.user_name}` });
+      if (path.startsWith("/recordings?")) return json({ data: recs });
+      if (/^\/recordings\/[^/]+$/.test(path)) { const r = recs.find((x) => x.id === path.slice(12)); return r ? json(r) : json({ error: "not-found" }, 404); }
+      if (path.endsWith("/access-link")) return json({ download_link: `https://dl.example/${path.split("/")[2]}` });
+      return json({}, 404);
+    });
+    const vs = await DM.joinDemo({ ...me, name: "Dia Demo" }, b1.id, first);
+    ok(vs.ok && "room" in vs && !!vs.room && vs.room.url.endsWith(VD.demoRoomName(b1.id)) && vs.room.token === "tok-Dia Demo", "student gets the Nexora room and a pass");
+    const room = calls.find((c) => c.path === "/rooms")!.body;
+    eq(room.privacy, "private", "private room");
+    eq(room.properties.exp * 1000, first.getTime() + 45 * 60_000, "room closes itself at 45 minutes");
+    ok(room.properties.eject_at_room_exp && room.properties.enable_recording === "cloud", "everyone removed at the end; cloud recording on");
+    const stuTok = calls.find((c) => c.path === "/meeting-tokens")!.body.properties;
+    ok(stuTok.start_cloud_recording === true && stuTok.is_owner === false && stuTok.exp * 1000 === first.getTime() + 45 * 60_000, "student pass starts the recording and ends with the demo");
+    const vt = await DM.joinDemo({ ...actor(tA.user), name: "Asha" }, b1.id, new Date(first.getTime() - 30 * 60_000));
+    ok(vt.ok && "room" in vt && !!vt.room, "teacher opens the same room early (existing room reused)");
+    const tTok = calls.filter((c) => c.path === "/meeting-tokens").at(-1)!.body.properties;
+    ok(tTok.is_owner === true && tTok.start_cloud_recording === false && tTok.user_name === "Asha (teacher)", "teacher pass: room owner, doesn't record an empty room");
+    recs.push({ id: "rec-demo-1", room_name: VD.demoRoomName(b1.id), start_ts: Math.floor(first.getTime() / 1000), duration: 2700, status: "finished" });
+    recs.push({ id: "rec-other", room_name: "nt-demo-someone-else", start_ts: 0, duration: 60, status: "finished" });
+    const after = new Date(first.getTime() + 2 * 3_600_000); // recordings list only past classes
+    {
+      const mineRecs = await REC.recordingsFor({ userId: stu.id, as: "STUDENT" }, after);
+      ok(mineRecs.enabled && mineRecs.rows.length === 1 && mineRecs.rows[0]!.id === "rec-demo-1" && mineRecs.rows[0]!.minutes === 45, "student sees only their own recording");
+      eq((await REC.recordingsFor({ userId: tA.user.id, as: "TEACHER" }, after)).rows.map((r) => r.id).join(), "rec-demo-1", "teacher sees it");
+      eq((await REC.recordingsFor({ userId: tB.user.id, as: "TEACHER" }, after)).rows.length, 0, "other teachers don't");
+      eq(await REC.recordingLinkFor({ userId: stu.id, as: "MEMBER" }, "rec-demo-1", after), "https://dl.example/rec-demo-1", "student can watch");
+      eq(await REC.recordingLinkFor({ userId: stu2.id, as: "MEMBER" }, "rec-demo-1", after), null, "other students can't");
+      eq(await REC.recordingLinkFor({ userId: admin.id, as: "ADMIN" }, "rec-other", after), "https://dl.example/rec-other", "Super Admin can watch any");
+    }
+    VD.setDailyForTests(null);
 
     // The teacher's own Zoom link is used for all their classes; empty = built-in room.
     await rejects(TU.updateMeetingLink(actor(tA.user), { meetingUrl: "http://zoom.us/j/1" }), /https/, "https only");

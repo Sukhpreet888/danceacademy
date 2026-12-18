@@ -1,5 +1,6 @@
 /* Live class sessions: teachers schedule them for a class, students who joined see them in their calendar
  * and join the video room (built-in Jitsi room, or the teacher's own Zoom / Meet link). */
+import { videoEnabled } from "../video/daily";
 import { z } from "zod";
 import { randomBytes } from "node:crypto";
 import type { ClassSession, MarketPost } from "@prisma/client";
@@ -164,16 +165,16 @@ async function tutoringCalendar(userId: string, as: "TEACHER" | "STUDENT", from:
         teacherName: d.teacher.displayName, startsAt: d.startsAt.toISOString(), durationMin: DEMOS.durationMin,
         status: d.status === "CANCELLED" ? "CANCELLED" : "SCHEDULED",
         notes: `Demo${d.grade ? ` · Class ${d.grade}` : ""} · ${d.board}`,
-        meetingUrl: null, external: !!d.teacher.meetingUrl, kind: "demo", joinHref: `/meet/demo/${d.id}`, earlyMin: early,
+        meetingUrl: null, external: !videoEnabled() && !!d.teacher.meetingUrl, kind: "demo", joinHref: `/meet/demo/${d.id}`, earlyMin: early,
       })),
       ...weekly.map((c): CalendarSession => {
         const paid = c.status === "PAID" || c.status === "WAIVED";
         return {
           id: c.id, postId: "", classTitle: as === "TEACHER" ? `${c.subject} class · ${c.link.student.name}` : `${c.subject} class`,
-          teacherName: c.link.teacher.displayName, startsAt: c.startsAt.toISOString(), durationMin: DEMOS.durationMin,
+          teacherName: c.link.teacher.displayName, startsAt: c.startsAt.toISOString(), durationMin: 60,
           status: c.classStatus === "CANCELLED" ? "CANCELLED" : "SCHEDULED",
           notes: paid ? "Paid" : c.proofSubmittedAt ? (as === "TEACHER" ? "Payment screenshot sent — confirm it on your dashboard" : "Payment screenshot sent") : (as === "TEACHER" ? "Not paid yet" : "Pay ₹100 on your home page before the class to join"),
-          meetingUrl: null, external: !!c.link.teacher.meetingUrl, kind: "weekly", joinHref: `/meet/class/${c.id}`, earlyMin: early,
+          meetingUrl: null, external: !videoEnabled() && !!c.link.teacher.meetingUrl, kind: "weekly", joinHref: `/meet/class/${c.id}`, earlyMin: early,
         };
       }),
     ];

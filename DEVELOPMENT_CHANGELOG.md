@@ -2,6 +2,17 @@
 
 Newest first. Record every significant change: date, what changed, why (the user's request), what was verified locally and live. The detailed history before 2026-12-17 (25 commits, 28 Nov – 10 Dec 2026) is in `docs/handover-2026-12-16/03_CLAUDE_HISTORY/DEVELOPMENT_CHANGELOG.md` and `04_GITHUB/COMMIT_HISTORY.md`.
 
+## 2026-12-18 — Nexora class room (recorded, ends by itself) and 45-minute demos
+- **Change (user: "I want a personal video meeting platform in which classes are conducted and all meetings are recorded and are ended once the time limit of 45 minutes for demo and 60 mins once teacher is selected … change the demo slots to 45 minutes"; answers: Daily.co, recordings for Super Admin + teacher + student, our platform only instead of Zoom):**
+  - **Demos last 45 minutes** (from the start of the hour slot): times show as "5–5:45 pm"; a demo counts as done after 45 minutes; same-day booking now allowed until 35 minutes after the start. Classes with the chosen teacher stay 60 minutes.
+  - **Join closes at the end time** (was 30 minutes after) for demos and classes.
+  - **Nexora class room** (switched on by the `DAILY_API_KEY` setting in Vercel): Join / Start class opens the video call inside our own page (title, "Recorded" badge, countdown, Leave). Each demo has its own private room; each class time of a teacher's batch has one room. Rooms open 1 hour before (teacher) and **close by themselves at the end** (Daily removes everyone). Only members get a join pass, which also expires at the end. **Recording starts automatically when a student joins** (a teacher alone isn't recorded).
+  - **Recordings** pages (menu item) for students, teachers and the Super Admin: students and teachers see only their own demos and classes; the Super Admin sees all (last 4 months). "Watch" opens a short-lived link after checking who is asking.
+  - Once the key is set, the teacher's Zoom link box is replaced by "Your class room" (saved links stay stored, unused). **Until the key is added, everything works as before** (teacher's Zoom link or the free Jitsi room).
+  - Camera and microphone are allowed only on the class room pages (`/meet/...`).
+- **No database change.** New files: `src/server/video/daily.ts`, `src/server/video/recordings.ts`, `src/components/market/video-room.tsx`, `src/components/market/recordings.tsx`, `/api/recordings/[id]`, `/t/recordings`, `/learn/recordings`, `/admin/recordings`.
+- **Verified locally:** `test:market` 24/24 with a stand-in for Daily.co (new checks: demo closed at 45 min, open at 44; private room that closes at 45 min with everyone removed and cloud recording; student pass starts the recording, teacher pass is room owner and doesn't record; room reused for the teacher; students and teachers see only their own recordings; other students can't open one; Super Admin can open any); typecheck and build pass; browser: class room page (title, Recorded badge, countdown "22:43 left", Leave), Recordings pages for student, teacher and Super Admin ("Recording isn't switched on yet" until the key is added), Recordings in the menu, teacher dashboard says 45-minute demos. **Not tested against the real Daily.co service** (needs the key; this computer can't reach Daily).
+
 ## 2026-12-18 — Classes with the chosen teacher: 5 a week, Monday to Friday
 - **Change (user: "change this to five classes in a week monday to friday"; answers: "the students gets 5 classes with the teacher he chooses", "₹100 per class, each"):** after choosing a teacher, a subject has a class every Monday to Friday at the student's time (was once a week on the chosen day). Each class is still ₹100, paid to the teacher's QR before that class; unpaid classes that end are marked missed as before. 4 weeks (20 classes) are kept ready ahead.
   - The day the student picks is now used for the demo classes; the time is used for the demos and for the Mon–Fri classes (the picker says so).
@@ -10,6 +21,7 @@ Newest first. Record every significant change: date, what changed, why (the user
   - Wording updated: home page (steps, FAQ, intro), sign-up pages, "Choose your teacher", the confirm box, the teacher's message and dashboard ("Mon–Fri, 6–7 pm").
 - **Production data:** no student has chosen a teacher yet (0 links, 0 classes), so no existing classes change. **No database change.**
 - **Verified locally:** `test:market` 24/24 (new/changed checks: 20 classes ready, Monday to Friday only at the student's time, all 5 weekdays covered; first class is the next weekday; same hour on another day refused for a second subject); typecheck and build pass; browser: a student with a chosen teacher sees 20 classes (Fri 18 Dec, Mon 21 … Fri 25 Dec, 6–7 pm) and "Mon–Fri, 6–7 pm · ₹100 a class".
+- **Live (18 Dec):** deploy READY, no runtime errors; live home page says "Monday to Friday"; demo student's home loads normally.
 
 ## 2026-12-18 — Home page: "Earn ₹100 per student" card removed
 - **Change (user: "remove this teacher card"):** the "Earn ₹100 per student" card is gone from the home page's "For teachers" section; the other 3 cards now sit in one row.

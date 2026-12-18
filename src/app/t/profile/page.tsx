@@ -3,6 +3,7 @@ import { getTeacherPage } from "@/server/marketplace/pages";
 import { PageHeader, Section } from "@/components/app/page";
 import { AvailabilityGrid, MeetingLinkForm, TeacherProfileForm, TeachingForm } from "@/components/market/teacher-forms";
 import { profileGaps, subjectList, teacherSlots } from "@/server/marketplace/tutoring";
+import { videoEnabled } from "@/server/video/daily";
 
 export const metadata = { title: "Profile" };
 
@@ -27,9 +28,15 @@ export default async function ProfilePage() {
         <Section title="What you teach" description="Subjects, classes, school boards and how many students fit in one batch.">
           <TeachingForm initial={{ subjects: teacher.subjects, boards: teacher.boards, grades: teacher.grades, batchSize: teacher.batchSize }} subjectOptions={subjectOptions} />
         </Section>
-        <Section title="Your class link" description="Add your Zoom meeting link once. It's used for all your demo classes and classes.">
-          <MeetingLinkForm initial={teacher.meetingUrl} />
-        </Section>
+        {videoEnabled() ? (
+          <Section title="Your class room" description="All your demo classes and classes run in the Nexora class room: press Join or Start class. Every class is recorded and ends by itself at the end time (demos 45 minutes, classes 60 minutes).">
+            <p className="text-sm text-muted-foreground">Nothing to set up. Recordings are under Recordings in the menu.</p>
+          </Section>
+        ) : (
+          <Section title="Your class link" description="Add your Zoom meeting link once. It's used for all your demo classes and classes.">
+            <MeetingLinkForm initial={teacher.meetingUrl} />
+          </Section>
+        )}
         <Section title="When you're available" description="Tick the 1-hour slots you can teach every week (Indian time). Students pick a time slot and are shown teachers free at that time.">
           <AvailabilityGrid initial={slots} />
         </Section>

@@ -13,6 +13,7 @@ import { currentSubscription, requireTeacher, subscriptionActive } from "./servi
 import { demoDone } from "./demos";
 import { feeProofSchema, ownProof } from "./payments";
 import { SESSION_RULES } from "./sessions";
+import { classRoomName, ensureRoom, joinToken, videoEnabled } from "../video/daily";
 
 /** How many weeks of classes (Monday to Friday) are kept ready ahead, and how long a class lasts. */
 export const WEEKLY = { weeksAhead: 4, durationMin: 60 } as const;
@@ -220,9 +221,15 @@ export async function joinTutorClass(actor: Actor & { name?: string }, id: strin
   if (c.classStatus === "CANCELLED") return { ok: false as const, reason: "cancelled" as const, cls: c, role };
   if (role === "STUDENT" && c.status === "DUE" && !c.proofSubmittedAt) return { ok: false as const, reason: "unpaid" as const, cls: c, role };
   const opens = new Date(c.startsAt.getTime() - (role === "TEACHER" ? SESSION_RULES.teacherEarlyMin : STUDENT_JOIN_EARLY_MIN) * 60_000);
-  const closes = new Date(c.startsAt.getTime() + (WEEKLY.durationMin + SESSION_RULES.lateMin) * 60_000);
+  const closes = new Date(c.startsAt.getTime() + WEEKLY.durationMin * 60_000); // the class ends at 60 minutes
   if (now < opens) return { ok: false as const, reason: "early" as const, opens, cls: c, role };
-  if (now > closes) return { ok: false as const, reason: "ended" as const, cls: c, role };
+  if (now >= closes) return { ok: false as const, reason: "ended" as const, cls: c, role };
+  if (videoEnabled()) {
+    const name = classRoomName(c.link.batchCode, c.startsAt);
+    const url = await ensureRoom(name, new Date(c.startsAt.getTime() - SESSION_RULES.teacherEarlyMin * 60_000), closes);
+    const token = await joinToken(name, { userName: `${actor.name ?? (role === "TEACHER" ? "Teacher" : "Student")}${role === "TEACHER" ? " (teacher)" : ""}`, teacher: role === "TEACHER", endsAt: closes });
+    return { ok: true as const, url, room: { url, token, endsAt: closes }, cls: c, role };
+  }
   if (c.link.teacher.meetingUrl) return { ok: true as const, url: c.link.teacher.meetingUrl, cls: c, role };
   const name = (actor.name ?? (role === "TEACHER" ? "Teacher" : "Student")).replace(/"/g, "");
   const hash = [`userInfo.displayName="${name}${role === "TEACHER" ? " (teacher)" : ""}"`, `config.subject="${c.subject} class"`]

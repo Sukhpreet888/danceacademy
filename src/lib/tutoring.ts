@@ -58,8 +58,8 @@ export function formatPhone(p: string | null | undefined) {
 }
 
 /** Demo classes: how many a student gets (for their one subject), how many teachers they're shown, and booking lead time. */
-/** lateBookMin: a demo slot can still be booked up to this many minutes after it starts (same-day bookings, join straight away). */
-export const DEMOS = { perStudent: 3, teachersShown: 5, lateBookMin: 50, durationMin: 60 } as const;
+/** Demos last 45 minutes (from the start of the hour slot). lateBookMin: a demo can still be booked up to this many minutes after it starts (same-day bookings, join straight away). */
+export const DEMOS = { perStudent: 3, teachersShown: 5, lateBookMin: 35, durationMin: 45 } as const;
 /** Students can join a demo or weekly class from this many minutes before it starts (user, 17 Dec). */
 export const STUDENT_JOIN_EARLY_MIN = 5;
 
@@ -86,12 +86,25 @@ export function istSlot(d: Date) {
   return { weekday: ist.getUTCDay(), startHour: ist.getUTCHours() };
 }
 
-/** "Tue 23 Dec, 5–6 pm" in IST. */
-export function demoWhen(d: Date) {
+/** "5–5:45 pm" for a class starting on the hour that lasts `durationMin` (60 → same as slotLabel). */
+export function timeRange(startHour: number, durationMin = 60) {
+  if (durationMin === 60) return slotLabel(startHour);
+  const end = startHour * 60 + durationMin;
+  const eh = Math.floor(end / 60) % 24, em = end % 60;
+  const h12 = (h: number) => (h % 12 === 0 ? 12 : h % 12);
+  const half = (h: number) => (h < 12 ? "am" : "pm");
+  const endLabel = `${h12(eh)}${em ? `:${String(em).padStart(2, "0")}` : ""} ${half(eh)}`;
+  return half(startHour) === half(eh) ? `${h12(startHour)}–${endLabel}` : `${h12(startHour)} ${half(startHour)}–${endLabel}`;
+}
+
+/** "Tue 23 Dec, 5–6 pm" in IST (a weekly class), or with `durationMin` 45 "Tue 23 Dec, 5–5:45 pm" (a demo). */
+export function demoWhen(d: Date, durationMin = 60) {
   const day = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short" }).format(d);
   const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", hour12: false }).format(d));
-  return `${day}, ${slotLabel(hour)}`;
+  return `${day}, ${timeRange(hour, durationMin)}`;
 }
+/** A demo's date and time, e.g. "Tue 23 Dec, 5–5:45 pm". */
+export const demoTime = (d: Date) => demoWhen(d, DEMOS.durationMin);
 
 /** School classes students can pick and teachers can teach. */
 export const GRADES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as const;

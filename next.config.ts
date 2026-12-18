@@ -11,7 +11,11 @@ const config: NextConfig = {
   serverExternalPackages: ["@prisma/client", "bcryptjs", "exceljs", "pdf-lib", "nodemailer"],
   experimental: { serverActions: { bodySizeLimit: "2mb" } },
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      // The class room pages embed the Daily.co video call, which needs the camera and microphone.
+      { source: "/meet/:path*", headers: [{ key: "Permissions-Policy", value: "camera=*, microphone=*, display-capture=*, fullscreen=*, geolocation=()" }] },
+    ];
   },
   eslint: { ignoreDuringBuilds: true },
   // Class posts and the class marketplace were removed (user, 18 Dec): old links go home.

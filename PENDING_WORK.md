@@ -16,7 +16,8 @@ Nothing is partly built. Everything below is either a known issue or an item **o
 | K2 | Email not delivered (`EMAIL_PROVIDER=log`); password reset needs admin help | D6 (user said "leave this" on 01 Dec) |
 | K3 | Super Admin `admin@batchwise.app` may still use the seeded demo password (removed from README on 17 Dec, but still in git history and the seed code of a public repo) | User changes it at `/account`; optionally make the repo private |
 | K4 | Preview deployments share the production DB | Separate preview DB if previews are used |
-| K5 | Public Jitsi needs the teacher to sign in (Google/GitHub/Facebook) to start a room | D4 |
+| K5 | Public Jitsi needs the teacher to sign in (Google/GitHub/Facebook) to start a room | Solved once `DAILY_API_KEY` is added (Nexora class room, built 18 Dec) |
+| K8 | **Nexora class room waits for the Daily.co key**: user creates a Daily.co account, adds `DAILY_API_KEY` in Vercel (Production) and redeploys; cloud recording may need a payment method in Daily. Then test one real demo live. | User |
 | K6 | Unpaid (DUE) students can join live sessions | D2 |
 | K7 | Cron runs once a day (Hobby) | Vercel Pro or an external pinger |
 

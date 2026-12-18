@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { requireAuth } from "@/server/web/session";
 import { joinTutorClass } from "@/server/marketplace/my-teacher";
 import { Button } from "@/components/ui/button";
+import { VideoRoom } from "@/components/market/video-room";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Join class" };
@@ -13,8 +14,9 @@ export default async function MeetClass({ params }: { params: Promise<{ id: stri
   const auth = await requireAuth();
   const r = await joinTutorClass({ ...auth.actor, name: auth.user.name }, id).catch(() => null);
   if (!r) notFound();
-  if (r.ok) redirect(r.url);
   const back = r.role === "TEACHER" ? "/t" : "/learn";
+  if (r.ok && "room" in r && r.room) return <VideoRoom title={`${r.cls.subject} class`} roomUrl={r.room.url} token={r.room.token} endsAt={r.room.endsAt.toISOString()} back={back} />;
+  if (r.ok) redirect(r.url);
   const msg = r.reason === "cancelled" ? "This class was cancelled."
     : r.reason === "unpaid" ? "Pay ₹100 for this class on your home page first, then join."
     : r.reason === "ended" ? "This class has ended."

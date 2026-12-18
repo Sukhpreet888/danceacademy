@@ -13,7 +13,8 @@ import type { Actor } from "../context";
 import { assertSuper, currentSubscription, subscriptionActive } from "./service";
 import { subjectList } from "./tutoring";
 import { SESSION_RULES } from "./sessions";
-import { BOARDS, DEMOS, SLOT_HOURS, STUDENT_JOIN_EARLY_MIN, demoWhen, nextSlotStart, slotLabel, slotName } from "@/lib/tutoring";
+import { demoRoomName, ensureRoom, joinToken, videoEnabled } from "../video/daily";
+import { BOARDS, DEMOS, SLOT_HOURS, STUDENT_JOIN_EARLY_MIN, demoTime, nextSlotStart, slotLabel, slotName } from "@/lib/tutoring";
 
 const ROOM_HOST = "https://meet.jit.si";
 export const demoRoomUrl = (d: { roomCode: string }) => `${ROOM_HOST}/NexoraTutors-demo-${d.roomCode}`;
@@ -266,11 +267,11 @@ export async function bookDemo(actor: Actor, raw: unknown, now = new Date()) {
         startsAt: open.startsAt, roomCode: randomBytes(9).toString("base64url"),
       },
     });
-    await audit(tx, actor, { action: "demo.book", entityType: "demo", entityId: booking.id, summary: `${student.name} booked a ${pref.subject} demo with ${teacher.displayName}, ${demoWhen(open.startsAt)}` });
+    await audit(tx, actor, { action: "demo.book", entityType: "demo", entityId: booking.id, summary: `${student.name} booked a ${pref.subject} demo with ${teacher.displayName}, ${demoTime(open.startsAt)}` });
     const teacherUser = await tx.user.findUniqueOrThrow({ where: { id: teacher.userId }, select: { id: true, name: true, email: true } });
     await notify(tx, {
       templateKey: "message", dedupeKey: `demo-booked:${booking.id}`,
-      vars: { title: `New demo class: ${pref.subject}`, message: `${student.name} (Class ${pref.grade}, ${pref.board}) booked a demo with you on ${demoWhen(open.startsAt)} (IST). It's on your dashboard, with the video room link.` },
+      vars: { title: `New demo class: ${pref.subject}`, message: `${student.name} (Class ${pref.grade}, ${pref.board}) booked a demo with you on ${demoTime(open.startsAt)} (IST). It's on your dashboard, with the video room link.` },
       recipients: [{ type: "USER", key: teacherUser.id, name: teacherUser.name, email: teacherUser.email, userId: teacherUser.id }],
       related: { type: "demo", id: booking.id },
     });
@@ -296,13 +297,13 @@ export async function cancelDemo(actor: Actor, id: string, now = new Date()) {
       vars: {
         title: "Demo class cancelled",
         message: by === "STUDENT"
-          ? `${student.name} cancelled their ${d.subject} demo on ${demoWhen(d.startsAt)} (IST).`
-          : `${d.teacher.displayName} cancelled your ${d.subject} demo on ${demoWhen(d.startsAt)} (IST). It doesn't count as one of your 3 demos — you can book another teacher.`,
+          ? `${student.name} cancelled their ${d.subject} demo on ${demoTime(d.startsAt)} (IST).`
+          : `${d.teacher.displayName} cancelled your ${d.subject} demo on ${demoTime(d.startsAt)} (IST). It doesn't count as one of your 3 demos — you can book another teacher.`,
       },
       recipients: [{ type: "USER", key: other.id, name: other.name, email: other.email, userId: other.id }],
       related: { type: "demo", id: d.id },
     });
-    await audit(tx, actor, { action: "demo.cancel", entityType: "demo", entityId: d.id, summary: `${by === "STUDENT" ? student.name : d.teacher.displayName} cancelled the demo on ${demoWhen(d.startsAt)}` });
+    await audit(tx, actor, { action: "demo.cancel", entityType: "demo", entityId: d.id, summary: `${by === "STUDENT" ? student.name : d.teacher.displayName} cancelled the demo on ${demoTime(d.startsAt)}` });
     return out;
   });
 }
@@ -315,9 +316,15 @@ export async function joinDemo(actor: Actor & { name?: string }, id: string, now
   const role = d.teacherUserId === userId ? "TEACHER" : "STUDENT";
   if (d.status === "CANCELLED") return { ok: false as const, reason: "cancelled" as const, demo: d, role };
   const opens = new Date(d.startsAt.getTime() - (role === "TEACHER" ? SESSION_RULES.teacherEarlyMin : STUDENT_JOIN_EARLY_MIN) * 60_000);
-  const closes = new Date(d.startsAt.getTime() + (DEMOS.durationMin + SESSION_RULES.lateMin) * 60_000);
+  const closes = new Date(d.startsAt.getTime() + DEMOS.durationMin * 60_000); // the demo ends at 45 minutes
   if (now < opens) return { ok: false as const, reason: "early" as const, opens, demo: d, role };
-  if (now > closes) return { ok: false as const, reason: "ended" as const, demo: d, role };
+  if (now >= closes) return { ok: false as const, reason: "ended" as const, demo: d, role };
+  if (videoEnabled()) {
+    const name = demoRoomName(d.id);
+    const url = await ensureRoom(name, new Date(d.startsAt.getTime() - SESSION_RULES.teacherEarlyMin * 60_000), closes);
+    const token = await joinToken(name, { userName: `${actor.name ?? (role === "TEACHER" ? "Teacher" : "Student")}${role === "TEACHER" ? " (teacher)" : ""}`, teacher: role === "TEACHER", endsAt: closes });
+    return { ok: true as const, url, room: { url, token, endsAt: closes }, demo: d, role };
+  }
   if (d.teacher.meetingUrl) return { ok: true as const, url: d.teacher.meetingUrl, demo: d, role };
   const name = (actor.name ?? (role === "TEACHER" ? "Teacher" : "Student")).replace(/"/g, "");
   const hash = [`userInfo.displayName="${name}${role === "TEACHER" ? " (teacher)" : ""}"`, `config.subject="${d.subject} demo"`]

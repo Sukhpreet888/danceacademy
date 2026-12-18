@@ -10,7 +10,7 @@ import { demoFeePaid, demoSummary, matchingTeachers, studentRequests } from "@/s
 import { subjectList } from "@/server/marketplace/tutoring";
 import { BookDemoButton, CancelDemoButton, ChangePreference, ChooseTeacherButton, PreferencePicker, StudentJoinButton } from "@/components/market/demos";
 import { myTeacher } from "@/server/marketplace/my-teacher";
-import { DEMOS, classTimeName, demoWhen, gradeLabel, gradeRange, slotLabel, slotName } from "@/lib/tutoring";
+import { DEMOS, classTimeName, demoTime, demoWhen, gradeLabel, gradeRange, slotLabel, slotName } from "@/lib/tutoring";
 import { MARKET } from "@/lib/marketplace";
 import { Badge } from "@/components/ui/badge";
 import { Avatar } from "@/components/ui/avatar";
@@ -91,7 +91,7 @@ export default async function LearnHome({ searchParams }: { searchParams: Promis
                   <div key={t.id} className="flex flex-col gap-2 rounded-2xl border border-border/60 bg-canvas/60 p-4" data-testid="choice-card">
                     <Link href={`/teachers/${t.slug}`} className="font-medium hover:underline">{t.displayName}</Link>
                     {t.headline && <div className="text-sm text-muted-foreground">{t.headline}</div>}
-                    <div className="text-xs text-muted-foreground">Demo on {demoWhen(t.demoAt)}</div>
+                    <div className="text-xs text-muted-foreground">Demo on {demoTime(t.demoAt)}</div>
                     <div className="mt-auto pt-1">{t.available ? <ChooseTeacherButton teacherId={t.id} teacher={t.displayName} slot={classTimeName(pref.startHour)} requestId={pref.id} /> : <span className="text-xs text-muted-foreground">{t.full ? "Batch full at your time" : "Not taking students right now"}</span>}</div>
                   </div>
                 ))}
@@ -112,8 +112,8 @@ export default async function LearnHome({ searchParams }: { searchParams: Promis
                     <div className="flex flex-wrap gap-1">{t.grades.length > 0 && <Badge>{gradeRange(t.grades)}</Badge>}{t.boards.map((b) => <Badge key={b} tone="blue">{b}</Badge>)}{t.batchSize && <Badge>Up to {t.batchSize} per batch</Badge>}</div>
                     {t.demo === "none" && t.nextStart && (
                       <div className="mt-auto flex items-center justify-between gap-2 pt-1">
-                        <div className="text-sm"><span className="text-muted-foreground">Next demo:</span> {demoWhen(t.nextStart)}</div>
-                        {!paid ? <span className="text-xs text-muted-foreground">{pref.feeProofSubmittedAt ? "Booking opens once your payment is approved" : `Pay ${formatMoney(pref.feeAmount)} to book`}</span> : demos.canBook ? <BookDemoButton teacherId={t.id} teacher={t.displayName} when={demoWhen(t.nextStart)} requestId={pref.id} /> : <span className="text-xs text-muted-foreground">{demos.left === 0 ? "No demos left" : "3 demos booked"}</span>}
+                        <div className="text-sm"><span className="text-muted-foreground">Next demo:</span> {demoTime(t.nextStart)}</div>
+                        {!paid ? <span className="text-xs text-muted-foreground">{pref.feeProofSubmittedAt ? "Booking opens once your payment is approved" : `Pay ${formatMoney(pref.feeAmount)} to book`}</span> : demos.canBook ? <BookDemoButton teacherId={t.id} teacher={t.displayName} when={demoTime(t.nextStart)} requestId={pref.id} /> : <span className="text-xs text-muted-foreground">{demos.left === 0 ? "No demos left" : "3 demos booked"}</span>}
                       </div>
                     )}
                   </div>
@@ -125,7 +125,7 @@ export default async function LearnHome({ searchParams }: { searchParams: Promis
             <Section title="Demos you've had" flush>
               <Table>
                 <TBody>{demos.done.map((d) => (
-                  <TR key={d.id}><TD><Link href={`/teachers/${d.teacher.slug}`} className="font-medium hover:underline">{d.teacher.displayName}</Link></TD><TD className="text-muted-foreground">{demoWhen(d.startsAt)}</TD></TR>
+                  <TR key={d.id}><TD><Link href={`/teachers/${d.teacher.slug}`} className="font-medium hover:underline">{d.teacher.displayName}</Link></TD><TD className="text-muted-foreground">{demoTime(d.startsAt)}</TD></TR>
                 ))}</TBody>
               </Table>
             </Section>
@@ -179,7 +179,7 @@ export default async function LearnHome({ searchParams }: { searchParams: Promis
                 <THead><TR><TH>Teacher</TH><TH>When (IST)</TH><TH /></TR></THead>
                 <TBody>{demos.upcoming.map((d) => (
                   <TR key={d.id}><TD><div className="flex items-center gap-2.5"><Avatar name={d.teacher.displayName} /><div><Link href={`/teachers/${d.teacher.slug}`} className="font-medium hover:underline">{d.teacher.displayName}</Link><div className="text-xs text-muted-foreground">{d.subject}{d.grade ? ` · Class ${d.grade}` : ""} · {d.board}</div></div></div></TD>
-                    <TD>{demoWhen(d.startsAt)}</TD>
+                    <TD>{demoTime(d.startsAt)}</TD>
                     <TD><div className="flex items-start justify-end gap-2"><StudentJoinButton href={`/meet/demo/${d.id}`} startsAt={d.startsAt.toISOString()} /><CancelDemoButton id={d.id} who="student" /></div></TD></TR>
                 ))}</TBody>
               </Table>

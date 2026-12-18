@@ -10,6 +10,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     { title: "Marketplace", items: [
       { href: "/admin", label: "Teachers & earnings", icon: "Store", exact: true },
       { href: "/admin/affiliates", label: "Affiliates", icon: "Handshake", badge: pending },
+      { href: "/admin/recordings", label: "Recordings", icon: "Video" },
     ] },
     { title: "Platform", items: [
       { href: "/admin/audit", label: "Audit logs", icon: "ScrollText" },
