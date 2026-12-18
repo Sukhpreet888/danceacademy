@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, CalendarDays, Wallet, Handshake, Megaphone, GraduationCap, Search, BookOpenCheck, UserRoundCheck, Video } from "lucide-react";
+import { ArrowRight, CalendarDays, Handshake, Megaphone, GraduationCap, Search, BookOpenCheck, UserRoundCheck, Video } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PublicHeader } from "@/components/market/public-header";
 import { PlanCards } from "@/components/market/plan-cards";
@@ -21,7 +21,6 @@ const steps = [
 const features = [
   { icon: Megaphone, title: "Get matched with students", text: "Set your subjects, classes, boards and weekly time slots. Students who pick them see you and book a demo." },
   { icon: CalendarDays, title: "Live online classes", text: "Teach on your own Zoom link. Demos and weekly classes are in your calendar; press Start class." },
-  { icon: Wallet, title: `Earn ${classFee} per student`, text: `Students pay ${classFee} per class, straight to your own UPI QR. You keep all of it.` },
   { icon: Handshake, title: "Affiliates earn 20%", text: `Refer teachers and earn ${MARKET.affiliateRateBps / 100}% of every subscription they buy, for as long as they teach.` },
 ];
 
@@ -110,7 +109,7 @@ export default async function Home() {
         <div className="mx-auto max-w-6xl px-6">
           <h2 className="text-center text-3xl font-semibold tracking-tight">For teachers</h2>
           <p className="mx-auto mt-2 max-w-xl text-center text-sm text-muted-foreground">Teach from home. We bring you students who match your subjects and your time.</p>
-          <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {features.map((f) => (
               <div key={f.title} className="rounded-2xl border border-border/60 bg-card p-6 shadow-card">
                 <span className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary"><f.icon className="size-5" /></span>

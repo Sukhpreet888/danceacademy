@@ -2,6 +2,10 @@
 
 Newest first. Record every significant change: date, what changed, why (the user's request), what was verified locally and live. The detailed history before 2026-12-17 (25 commits, 28 Nov – 10 Dec 2026) is in `docs/handover-2026-12-16/03_CLAUDE_HISTORY/DEVELOPMENT_CHANGELOG.md` and `04_GITHUB/COMMIT_HISTORY.md`.
 
+## 2026-12-18 — Home page: "Earn ₹100 per student" card removed
+- **Change (user: "remove this teacher card"):** the "Earn ₹100 per student" card is gone from the home page's "For teachers" section; the other 3 cards now sit in one row.
+- **Verified locally:** typecheck and build pass; browser: "For teachers" shows 3 cards, no "Earn ₹100 per student".
+
 ## 2026-12-18 — New look: home page and dashboards
 - **Change (user sent two design pictures: "Take idea of UI from these images and change the layout"; answers: home page + dashboards, keep current colours):**
   - **All signed-in pages (student, teacher, affiliate, Super Admin):** soft grey background; the menu is a floating rounded panel with the current page as a dark pill; Settings and Log out at the bottom of the menu; name chip at top right; rounder cards with larger titles.
@@ -11,6 +15,7 @@ Newest first. Record every significant change: date, what changed, why (the user
   - Nothing removed; every button, form and check stays the same.
 - **Teacher payment QR (user: "allow the teachers to upload their qr to accept payment from students"):** already in place: Earnings & billing → "Your payment QR for class fees" (upload the QR image + UPI ID; students pay weekly ₹100 class fees to it). Re-checked locally that the section is there.
 - **Verified locally:** `test:market` 24/24; typecheck and build pass; browser: home page (search goes to `/signup/student?subject=Maths&grade=8`), student home (subject cards, 5 teacher cards), student home on a phone, teacher dashboard, teacher Earnings (QR section present), Super Admin pages, account, pricing and calendar all load without errors.
+- **Live (18 Dec):** deploy READY, no runtime errors; home page shows the new hero and the subject + class search bar (11 subjects); demo student's home shows her Maths subject card, Nisha's card ("Demo booked") and her demo under "My schedule"; Log out is in the menu.
 
 ## 2026-12-18 — A teacher already booked at the student's day and time makes way for the next free teacher
 - **Change (user: "if any teacher is booked for a particular day and slot, the next teacher available at that slot should be visible"):** on the student's list of up to 5 teachers, a teacher whose batch is already full on the student's next demo date (same day and time) no longer takes a place; the next matching teacher who is free then is shown instead. Full teachers only appear (with their later date) if fewer than 5 teachers are free. Teachers the student already booked or had a demo with stay at the top as before.
