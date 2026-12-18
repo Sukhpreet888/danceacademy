@@ -98,7 +98,12 @@ export default async function LearnHome({ searchParams }: { searchParams: Promis
               </div>
             </Section>
           )}
-          {!settled && <Section title={`Teachers for ${pref.subject}`} description={`Teaching ${pref.grade ? `${gradeLabel(pref.grade)}, ` : ""}${pref.board} on ${slotName(pref.weekday, pref.startHour)}. Up to ${DEMOS.teachersShown} are shown.`} >
+          {!settled && <Section title={`Teachers for ${pref.subject}`} description={`Teaching ${pref.grade ? `${gradeLabel(pref.grade)}, ` : ""}${pref.board} on ${slotName(pref.weekday, pref.startHour)}.${demos.canBook && demos.left > 0 ? ` You have ${demos.left} demo${demos.left === 1 ? "" : "s"} left: book each with a different teacher.` : ""} Up to ${DEMOS.teachersShown} new teachers are shown.`} >
+            {demos.canBook && demos.left > 0 && teachers.length > 0 && !teachers.some((t) => t.demo === "none") && (
+              <div className="mb-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200" data-testid="no-new-teacher">
+                You have {demos.left} demo{demos.left === 1 ? "" : "s"} left, but no other teacher is free at your time right now (each demo is with a different teacher). Try another day or time with &ldquo;Change class, board or time&rdquo;, or check back soon — new teachers join every week.
+              </div>
+            )}
             {teachers.length === 0 ? (
               <EmptyState title="No teachers match yet" description="Try another day or time, or another board. New teachers join every week." />
             ) : (
@@ -109,6 +114,11 @@ export default async function LearnHome({ searchParams }: { searchParams: Promis
                       <div className="flex min-w-0 items-start gap-3"><Avatar name={t.displayName} className="size-11 text-sm" /><div className="min-w-0"><Link href={`/teachers/${t.slug}`} className="font-medium hover:underline">{t.displayName}</Link>{t.headline && <div className="text-sm text-muted-foreground">{t.headline}</div>}</div></div>
                       {t.demo === "done" ? <Badge>Demo done</Badge> : t.demo === "upcoming" ? <Badge tone="blue">Demo booked</Badge> : null}
                     </div>
+                    {t.demo === "upcoming" && (() => { const b = demos.upcoming.find((x) => x.teacherId === t.id); return b ? (
+                      <div className="flex items-center justify-between gap-2 rounded-lg bg-primary/5 px-3 py-2 text-sm" data-testid="booked-on-card">
+                        <span><span className="text-muted-foreground">Your demo:</span> {demoTime(b.startsAt)}</span>
+                        <span className="flex items-start gap-1"><StudentJoinButton href={`/meet/demo/${b.id}`} startsAt={b.startsAt.toISOString()} /><CancelDemoButton id={b.id} who="student" /></span>
+                      </div>) : null; })()}
                     <div className="flex flex-wrap gap-1">{t.grades.length > 0 && <Badge>{gradeRange(t.grades)}</Badge>}{t.boards.map((b) => <Badge key={b} tone="blue">{b}</Badge>)}{t.batchSize && <Badge>Up to {t.batchSize} per batch</Badge>}</div>
                     {t.demo === "none" && t.nextStart && (
                       <div className="mt-auto flex items-center justify-between gap-2 pt-1">

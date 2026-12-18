@@ -478,7 +478,7 @@ async function main() {
     await TU.updateTeaching(t, { subjects: ["Maths", "Science"], boards: ["CBSE", "ICSE"], grades: [8, 9], batchSize: 8 });
 
     await rejects(TU.setTeacherSlots(actor(s1), { slots: [] }), /Teacher account required/, "students can't set slots");
-    await rejects(TU.setTeacherSlots(t, { slots: [{ weekday: 1, startHour: 23 }] }), /between 6 am and 10 pm/, "outside the allowed hours");
+    await rejects(TU.setTeacherSlots(t, { slots: [{ weekday: 1, startHour: 5 }] }), /between 6 am and midnight/, "outside the allowed hours");
     await rejects(TU.setTeacherSlots(t, { slots: [{ weekday: 7, startHour: 17 }] }), /aren't valid/, "bad weekday");
     eq((await TU.setTeacherSlots(t, { slots: [{ weekday: 1, startHour: 17 }, { weekday: 1, startHour: 17 }, { weekday: 3, startHour: 17 }, { weekday: 6, startHour: 10 }] })).count, 3, "duplicates ignored");
     eq((await TU.setTeacherSlots(t, { slots: [{ weekday: 1, startHour: 17 }, { weekday: 3, startHour: 17 }] })).count, 2, "saving replaces the old slots");
@@ -505,6 +505,8 @@ async function main() {
     eq(nextSlotStart(4, 15, thu).toISOString(), "2026-12-17T09:30:00.000Z", "today's 3 pm class started 30 min ago → still bookable");
     eq(nextSlotStart(4, 14, thu).toISOString(), "2026-12-24T08:30:00.000Z", "today's 2 pm class nearly over → next week");
     eq(nextSlotStart(5, 6, thu).toISOString(), "2026-12-18T00:30:00.000Z", "Fri 6 am IST");
+    eq(nextSlotStart(4, 23, thu).toISOString(), "2026-12-17T17:30:00.000Z", "11 pm–12 am slot today");
+    eq((await TU.setTeacherSlots(actor((await M.registerTeacher({ name: "Night Owl", email: `owl-${k}@realschool.test`, password: "Password1" }, { ip: ip() })).user), { slots: [{ weekday: 4, startHour: 22 }, { weekday: 4, startHour: 23 }] })).count, 2, "10–11 pm and 11 pm–12 am slots can be offered");
 
     // Earlier test runs leave matching teachers behind in the local database: take them out of the search.
     const oldIds = (await prisma.user.findMany({ where: { email: { contains: "-demo-" }, NOT: { email: { contains: `-demo-${k}@` } } }, select: { id: true } })).map((u) => u.id);
@@ -527,7 +529,7 @@ async function main() {
     await rejects(DM.setStudentPreference(me, { subject: "Physics", board: "CBSE", grade: 13, weekday: 1, startHour: 17 }), /class/, "class 1–12");
     await rejects(DM.setStudentPreference(me, { subject: "Physics", board: "Oxford", grade: 8, weekday: 1, startHour: 17 }), /board/, "board from the list");
     await rejects(DM.setStudentPreference(me, { subject: "Astrology", board: "CBSE", grade: 8, weekday: 1, startHour: 17 }), /subject from the list/, "subject from the list");
-    await rejects(DM.setStudentPreference(me, { subject: "Physics", board: "CBSE", grade: 8, weekday: 1, startHour: 23 }), /6 am and 10 pm/, "time range");
+    await rejects(DM.setStudentPreference(me, { subject: "Physics", board: "CBSE", grade: 8, weekday: 1, startHour: 5 }), /6 am and midnight/, "time range");
     const phys = await DM.setStudentPreference(me, { subject: "physics", board: "CBSE", grade: 8, weekday: 1, startHour: 17 });
     eq(phys.subject, "Physics"); eq(phys.feeStatus, "DUE", "new subject starts unpaid"); eq(phys.feeAmount, 9900, "₹99 for its demos");
     await rejects(DM.setStudentPreference(me, { id: phys.id, subject: "Maths", board: "CBSE", grade: 8, weekday: 1, startHour: 17 }), /can't be changed/, "subject of a request is fixed");
@@ -581,6 +583,9 @@ async function main() {
     ok(m2.teachers.every((t) => t.nextStart?.getTime() === first.getTime()), "all shown teachers are free on the student's day");
     const b1 = await DM.bookDemo(me, { teacherId: tA.teacher.id });
     eq(b1.startsAt.getTime(), first.getTime(), "first demo this week");
+    const m3 = await DM.matchingTeachers(stu.id);
+    ok(m3.teachers[0]?.id === tA.teacher.id && m3.teachers[0]?.demo === "upcoming", "booked teacher stays listed first");
+    eq(m3.teachers.filter((t) => t.demo === "none").length, 5, "…and 5 new teachers are still shown for the demos left");
     await rejects(DM.bookDemo(me, { teacherId: tA.teacher.id }), /already have a demo with this teacher/, "one demo per teacher");
     await rejects(DM.bookDemo(me, { teacherId: wrongBoard.teacher.id }), /isn't available/, "non-matching teacher");
     const b2 = await DM.bookDemo(me, { teacherId: tB.teacher.id });
@@ -608,11 +613,12 @@ async function main() {
     await rejects(withScope({ userId: stu.id }, (tx) => tx.demoBooking.create({ data: { studentUserId: stu.id, teacherId: tF.teacher.id, teacherUserId: tF.user.id, subject: "Physics", board: "CBSE", startsAt: new Date(), roomCode: `x${k}` } })), /row-level security/, "direct booking blocked (RLS)");
     eq((await DM.teacherDemos(actor(tA.user))).upcoming.length, 1, "on the teacher's dashboard");
 
-    // Joining: from 15 min before (student), 60 min (teacher).
+    // Joining: from 5 min before, for the student and the teacher.
     const j0 = await DM.joinDemo(me, b1.id, new Date(first.getTime() - 30 * 60_000));
     ok(!j0.ok && j0.reason === "early", "student too early");
-    const jt = await DM.joinDemo(actor(tA.user), b1.id, new Date(first.getTime() - 30 * 60_000));
-    ok(jt.ok && jt.url.includes("NexoraTutors-demo-"), "teacher can open the room early");
+    ok(!(await DM.joinDemo(actor(tA.user), b1.id, new Date(first.getTime() - 10 * 60_000))).ok, "teacher: not 10 min before either");
+    const jt = await DM.joinDemo(actor(tA.user), b1.id, new Date(first.getTime() - 5 * 60_000));
+    ok(jt.ok && jt.url.includes("NexoraTutors-demo-"), "teacher: from 5 min before");
     ok(!(await DM.joinDemo(me, b1.id, new Date(first.getTime() - 10 * 60_000))).ok, "student: not 10 min before");
     ok((await DM.joinDemo(me, b1.id, new Date(first.getTime() - 5 * 60_000))).ok, "student: from 5 min before");
     ok((await DM.joinDemo(me, b1.id, first)).ok, "student joins at the start");
@@ -653,8 +659,9 @@ async function main() {
     ok(room.properties.eject_at_room_exp && room.properties.enable_recording === "cloud", "everyone removed at the end; cloud recording on");
     const stuTok = calls.find((c) => c.path === "/meeting-tokens")!.body.properties;
     ok(stuTok.start_cloud_recording === true && stuTok.is_owner === false && stuTok.exp * 1000 === first.getTime() + 45 * 60_000, "student pass starts the recording and ends with the demo");
-    const vt = await DM.joinDemo({ ...actor(tA.user), name: "Asha" }, b1.id, new Date(first.getTime() - 30 * 60_000));
-    ok(vt.ok && "room" in vt && !!vt.room, "teacher opens the same room early (existing room reused)");
+    const vt = await DM.joinDemo({ ...actor(tA.user), name: "Asha" }, b1.id, new Date(first.getTime() - 5 * 60_000));
+    ok(vt.ok && "room" in vt && !!vt.room, "teacher opens the same room 5 min early (existing room reused)");
+    eq(room.properties.nbf * 1000, first.getTime() - 5 * 60_000, "room opens 5 minutes before");
     const tTok = calls.filter((c) => c.path === "/meeting-tokens").at(-1)!.body.properties;
     ok(tTok.is_owner === true && tTok.start_cloud_recording === false && tTok.user_name === "Asha (teacher)", "teacher pass: room owner, doesn't record an empty room");
     recs.push({ id: "rec-demo-1", room_name: VD.demoRoomName(b1.id), start_ts: Math.floor(first.getTime() / 1000), duration: 2700, status: "finished" });
@@ -702,7 +709,7 @@ async function main() {
     // Demos are in both calendars; Start class / Join go through the demo's join page.
     const span = [new Date(first.getTime() - 86_400_000), new Date(first.getTime() + 86_400_000)] as const;
     const tCal = (await SE.calendarFor(actor(tA.user), "TEACHER", ...span)).find((x) => x.id === b1.id);
-    ok(tCal?.kind === "demo" && tCal.joinHref === `/meet/demo/${b1.id}` && tCal.earlyMin === 60 && tCal.classTitle.includes(stu.name), "demo in the teacher's calendar with the student's name");
+    ok(tCal?.kind === "demo" && tCal.joinHref === `/meet/demo/${b1.id}` && tCal.earlyMin === 5 && tCal.classTitle.includes(stu.name), "demo in the teacher's calendar with the student's name, Start class 5 min before");
     const sCal = (await SE.calendarFor(me, "STUDENT", ...span)).find((x) => x.id === b1.id);
     ok(sCal?.kind === "demo" && sCal.earlyMin === 5, "demo in the student's calendar, Join 5 min before");
     eq((await SE.calendarFor(actor(stu2), "STUDENT", ...span)).some((x) => x.id === b1.id), false, "not in other students' calendars");
@@ -816,6 +823,8 @@ async function main() {
     await MT.submitClassProof(actor(nia), c1.id, { proofUrl: await proofFor(nia.id) });
     ok((await MT.joinTutorClass(actor(nia), c1.id, atStart)).ok, "can join once paid (screenshot sent)");
     ok(!(await MT.joinTutorClass(actor(nia), c1.id, new Date(c1.startsAt.getTime() - 10 * 60_000))).ok, "weekly class: not 10 min before");
+    ok(!(await MT.joinTutorClass(actor(tA.user), c1.id, new Date(c1.startsAt.getTime() - 10 * 60_000))).ok, "teacher: weekly class not 10 min before");
+    ok((await MT.joinTutorClass(actor(tA.user), c1.id, new Date(c1.startsAt.getTime() - 5 * 60_000))).ok, "teacher: weekly class from 5 min before");
     ok((await MT.joinTutorClass(actor(nia), c1.id, new Date(c1.startsAt.getTime() - 5 * 60_000))).ok, "weekly class: from 5 min before");
     await TU.updateMeetingLink(actor(tA.user), { meetingUrl: "https://zoom.us/j/9998887776" });
     const wspan = [new Date(c1.startsAt.getTime() - 86_400_000), new Date(c1.startsAt.getTime() + 86_400_000)] as const;

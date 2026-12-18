@@ -221,7 +221,7 @@ export async function joinTutorClass(actor: Actor & { name?: string }, id: strin
   const role = c.teacherUserId === userId ? "TEACHER" : "STUDENT";
   if (c.classStatus === "CANCELLED") return { ok: false as const, reason: "cancelled" as const, cls: c, role };
   if (role === "STUDENT" && c.status === "DUE" && !c.proofSubmittedAt) return { ok: false as const, reason: "unpaid" as const, cls: c, role };
-  const opens = new Date(c.startsAt.getTime() - (role === "TEACHER" ? SESSION_RULES.teacherEarlyMin : STUDENT_JOIN_EARLY_MIN) * 60_000);
+  const opens = new Date(c.startsAt.getTime() - STUDENT_JOIN_EARLY_MIN * 60_000); // teacher and student: 5 minutes before
   const closes = new Date(c.startsAt.getTime() + WEEKLY.durationMin * 60_000); // the class ends at 60 minutes
   if (now < opens) return { ok: false as const, reason: "early" as const, opens, cls: c, role };
   if (now >= closes) return { ok: false as const, reason: "ended" as const, cls: c, role };
@@ -231,7 +231,7 @@ export async function joinTutorClass(actor: Actor & { name?: string }, id: strin
   // 2. The Nexora class room (recorded, ends by itself), once switched on.
   if (videoEnabled()) {
     const name = classRoomName(c.link.batchCode, c.startsAt);
-    const url = await ensureRoom(name, new Date(c.startsAt.getTime() - SESSION_RULES.teacherEarlyMin * 60_000), closes);
+    const url = await ensureRoom(name, opens, closes);
     const token = await joinToken(name, { userName: `${actor.name ?? (role === "TEACHER" ? "Teacher" : "Student")}${role === "TEACHER" ? " (teacher)" : ""}`, teacher: role === "TEACHER", endsAt: closes });
     return { ok: true as const, url, room: { url, token, endsAt: closes }, cls: c, role };
   }

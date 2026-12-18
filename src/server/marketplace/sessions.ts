@@ -149,7 +149,7 @@ export async function calendarFor(actor: Actor, as: "TEACHER" | "STUDENT", from:
 /** Demo classes and weekly classes in the viewer's calendar (teacher: theirs; student: their own). Always filtered by the viewer's id. */
 async function tutoringCalendar(userId: string, as: "TEACHER" | "STUDENT", from: Date, to: Date): Promise<CalendarSession[]> {
   const who = as === "TEACHER" ? { teacherUserId: userId } : { studentUserId: userId };
-  const early = as === "TEACHER" ? SESSION_RULES.teacherEarlyMin : STUDENT_JOIN_EARLY_MIN;
+  const early = STUDENT_JOIN_EARLY_MIN; // Join / Start class opens 5 minutes before, for teachers too
   return asPlatform(async (tx) => {
     const demos = await tx.demoBooking.findMany({
       where: { ...who, startsAt: { gte: from, lt: to } },

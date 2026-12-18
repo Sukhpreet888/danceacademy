@@ -65,7 +65,7 @@ export async function setStudentPreference(actor: Actor, raw: unknown) {
   const subject = subjects.find((s) => s.toLowerCase() === i.subject.toLowerCase());
   if (!subject) throw badRequest("Choose a subject from the list.", { subject: "Choose a subject from the list" });
   if (!(BOARDS as readonly string[]).includes(i.board)) throw badRequest("Choose a board from the list.", { board: "Choose a board" });
-  if (!(SLOT_HOURS as readonly number[]).includes(i.startHour)) throw badRequest("Choose a time between 6 am and 10 pm.", { startHour: "Choose a time" });
+  if (!(SLOT_HOURS as readonly number[]).includes(i.startHour)) throw badRequest("Choose a time between 6 am and midnight.", { startHour: "Choose a time" });
   return asPlatform(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"requests:" + userId}))`;
     const all = await tx.studentPreference.findMany({ where: { userId } });
@@ -218,7 +218,10 @@ export async function matchingTeachers(userId: string, requestId?: string | null
       if (!busy.has(at)) soonest = at;
     }
     const freeSoonest = (r: { demo: DemoState; nextStart: Date | null }) => r.demo !== "none" || r.nextStart?.getTime() === soonest;
-    const teachers = [...rows.filter(freeSoonest), ...rows.filter((r) => !freeSoonest(r))].slice(0, DEMOS.teachersShown);
+    // Teachers the student already booked or met are always listed and don't use up the 5 places for new teachers.
+    const known = rows.filter((r) => r.demo !== "none");
+    const fresh = rows.filter((r) => r.demo === "none");
+    const teachers = [...known, ...[...fresh.filter(freeSoonest), ...fresh.filter((r) => !freeSoonest(r))].slice(0, DEMOS.teachersShown)];
     return { pref, teachers };
   });
 }
@@ -315,7 +318,7 @@ export async function joinDemo(actor: Actor & { name?: string }, id: string, now
   if (!d) throw notFound("Demo");
   const role = d.teacherUserId === userId ? "TEACHER" : "STUDENT";
   if (d.status === "CANCELLED") return { ok: false as const, reason: "cancelled" as const, demo: d, role };
-  const opens = new Date(d.startsAt.getTime() - (role === "TEACHER" ? SESSION_RULES.teacherEarlyMin : STUDENT_JOIN_EARLY_MIN) * 60_000);
+  const opens = new Date(d.startsAt.getTime() - STUDENT_JOIN_EARLY_MIN * 60_000); // teacher and student: 5 minutes before
   const closes = new Date(d.startsAt.getTime() + DEMOS.durationMin * 60_000); // the demo ends at 45 minutes
   if (now < opens) return { ok: false as const, reason: "early" as const, opens, demo: d, role };
   if (now >= closes) return { ok: false as const, reason: "ended" as const, demo: d, role };
@@ -325,7 +328,7 @@ export async function joinDemo(actor: Actor & { name?: string }, id: string, now
   // 2. The Nexora class room (recorded, ends by itself), once switched on.
   if (videoEnabled()) {
     const name = demoRoomName(d.id);
-    const url = await ensureRoom(name, new Date(d.startsAt.getTime() - SESSION_RULES.teacherEarlyMin * 60_000), closes);
+    const url = await ensureRoom(name, opens, closes);
     const token = await joinToken(name, { userName: `${actor.name ?? (role === "TEACHER" ? "Teacher" : "Student")}${role === "TEACHER" ? " (teacher)" : ""}`, teacher: role === "TEACHER", endsAt: closes });
     return { ok: true as const, url, room: { url, token, endsAt: closes }, demo: d, role };
   }

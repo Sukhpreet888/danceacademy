@@ -6,12 +6,11 @@ import { PageHeader, Section, StatusBadge } from "@/components/app/page";
 import { fmtDate, formatMoney } from "@/lib/utils";
 import { MARKET } from "@/lib/marketplace";
 import { teacherDemos } from "@/server/marketplace/demos";
-import { CancelClassButton, CancelDemoButton } from "@/components/market/demos";
+import { CancelClassButton, CancelDemoButton, StudentJoinButton } from "@/components/market/demos";
 import { teacherWeekly } from "@/server/marketplace/my-teacher";
 import { ConfirmFeeButtons } from "@/components/market/payments";
 import { classTimeName } from "@/lib/tutoring";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
-import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Avatar } from "@/components/ui/avatar";
 import { videoEnabled } from "@/server/video/daily";
@@ -52,7 +51,7 @@ export default async function TeacherHome() {
       )}
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
       <div className="flex min-w-0 flex-col gap-6">
-      <Section title={`Demo classes booked with you${demos.upcoming.length ? ` (${demos.upcoming.length} coming up)` : ""}`} description={`Students who booked a 45-minute demo in your time slots. You can join from 1 hour before, or cancel before it starts (the student is told).${videoEnabled() ? " Demos run in the Nexora class room, are recorded and end by themselves after 45 minutes." : teacher.meetingUrl ? " Join opens your Zoom link." : " Add your Zoom link in Profile to use it for all your classes."}`} flush>
+      <Section title={`Demo classes booked with you${demos.upcoming.length ? ` (${demos.upcoming.length} coming up)` : ""}`} description={`Students who booked a 45-minute demo in your time slots. Join opens 5 minutes before the start; you can cancel before it starts (the student is told).${videoEnabled() ? " Demos run in the Nexora class room, are recorded and end by themselves after 45 minutes." : teacher.meetingUrl ? " Join opens your Zoom link." : " Add your Zoom link in Profile to use it for all your classes."}`} flush>
         {demos.upcoming.length === 0 && demos.past.length === 0 ? (
           <p className="px-5 py-4 text-sm text-muted-foreground">No demos yet. Students who choose your subject, board and one of your time slots can book one.</p>
         ) : (
@@ -61,7 +60,7 @@ export default async function TeacherHome() {
             <TBody>
               {demos.upcoming.map((d) => (
                 <TR key={d.id}><TD><div className="flex items-center gap-2.5"><Avatar name={d.student.name} /><div><div className="font-medium">{d.student.name}</div><div className="text-xs text-muted-foreground">{d.subject}{d.grade ? ` · Class ${d.grade}` : ""} · {d.board}</div></div></div></TD><TD>{demoTime(d.startsAt)}</TD>
-                  <TD><div className="flex justify-end gap-2"><Button asChild size="sm"><a href={`/meet/demo/${d.id}`} target="_blank" rel="noreferrer">Join</a></Button><CancelDemoButton id={d.id} who="teacher" /></div></TD></TR>
+                  <TD><div className="flex items-start justify-end gap-2"><StudentJoinButton href={`/meet/demo/${d.id}`} startsAt={d.startsAt.toISOString()} /><CancelDemoButton id={d.id} who="teacher" /></div></TD></TR>
               ))}
               {demos.past.map((d) => (
                 <TR key={d.id} className="text-muted-foreground"><TD>{d.student.name}<div className="text-xs">{d.subject}{d.grade ? ` · Class ${d.grade}` : ""} · {d.board}</div></TD><TD>{demoTime(d.startsAt)}</TD>
@@ -78,7 +77,7 @@ export default async function TeacherHome() {
               <TBody>{weekly.classes.map((c) => (
                 <TR key={c.id} data-testid="teacher-weekly-class"><TD><div className="flex items-center gap-2.5"><Avatar name={c.studentName} /><div><div className="font-medium">{c.studentName}</div><div className="text-xs text-muted-foreground">{c.subject}</div></div></div></TD><TD>{demoWhen(c.startsAt)}</TD>
                   <TD>{c.status === "PAID" ? <Badge tone="green">Paid</Badge> : c.proofSubmittedAt ? <ConfirmFeeButtons weekly id={c.id} name={c.studentName} amountLabel={formatMoney(c.price)} proofUrl={c.proofUrl} /> : <div className="flex items-center justify-end gap-1.5"><Badge tone="amber">Not paid yet</Badge><ConfirmFeeButtons weekly id={c.id} name={c.studentName} amountLabel={formatMoney(c.price)} /></div>}</TD>
-                  <TD><div className="flex justify-end gap-2"><Button asChild size="sm" variant="outline"><a href={`/meet/class/${c.id}`} target="_blank" rel="noreferrer">Join</a></Button>{c.status === "DUE" && !c.proofSubmittedAt && <CancelClassButton id={c.id} />}</div></TD></TR>
+                  <TD><div className="flex items-start justify-end gap-2"><StudentJoinButton href={`/meet/class/${c.id}`} startsAt={c.startsAt.toISOString()} variant="outline" />{c.status === "DUE" && !c.proofSubmittedAt && <CancelClassButton id={c.id} />}</div></TD></TR>
               ))}</TBody>
             </Table>
           )}

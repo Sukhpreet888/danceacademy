@@ -102,7 +102,7 @@ export async function setTeacherSlots(actor: Actor, raw: unknown) {
   const parsed = z.object({ slots: z.array(slotSchema).max(7 * SLOT_HOURS.length) }).safeParse(raw);
   if (!parsed.success) throw badRequest("Those time slots aren't valid.");
   const slots = parsed.data.slots;
-  if (slots.some((s) => !SLOT_HOURS.includes(s.startHour))) throw badRequest("Choose slots between 6 am and 10 pm.");
+  if (slots.some((s) => !SLOT_HOURS.includes(s.startHour))) throw badRequest("Choose slots between 6 am and midnight.");
   const unique = [...new Map(slots.map((s) => [slotKey(s), s])).values()];
   return asPlatform(async (tx) => {
     // Keep each slot's meeting link when the slot stays ticked.

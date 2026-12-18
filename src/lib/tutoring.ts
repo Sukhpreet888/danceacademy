@@ -9,8 +9,8 @@ export const DEFAULT_SUBJECTS = [
 export const BOARDS = ["CBSE", "ICSE", "State Board", "IB", "IGCSE"] as const;
 export type Board = (typeof BOARDS)[number];
 
-/** Start hours a teacher can offer: 6 am to 9 pm (last slot 9–10 pm). */
-export const SLOT_HOURS = Array.from({ length: 16 }, (_, i) => i + 6);
+/** Start hours a teacher can offer: 6 am to 11 pm (last slot 11 pm–12 am). */
+export const SLOT_HOURS = Array.from({ length: 18 }, (_, i) => i + 6);
 /** Monday first, as Indian timetables are usually written. 0 = Sunday. */
 export const WEEKDAYS = [1, 2, 3, 4, 5, 6, 0] as const;
 export const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
@@ -61,7 +61,9 @@ export function formatPhone(p: string | null | undefined) {
 /** Demos last 45 minutes (from the start of the hour slot). lateBookMin: a demo can still be booked up to this many minutes after it starts (same-day bookings, join straight away). */
 export const DEMOS = { perStudent: 3, teachersShown: 5, lateBookMin: 35, durationMin: 45 } as const;
 /** Students can join a demo or weekly class from this many minutes before it starts (user, 17 Dec). */
+/** Join opens this many minutes before a demo or class — for the student and the teacher alike. */
 export const STUDENT_JOIN_EARLY_MIN = 5;
+export const JOIN_EARLY_MIN = STUDENT_JOIN_EARLY_MIN;
 
 const IST_OFFSET_MS = 330 * 60_000;
 /**
