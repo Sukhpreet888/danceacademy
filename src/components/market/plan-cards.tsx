@@ -3,8 +3,8 @@ import { MARKET, PLANS, type PlanInterval } from "@/lib/marketplace";
 import { cn, formatMoney } from "@/lib/utils";
 
 const perks = [
-  "Unlimited class posts",
-  "Live online classes with a weekly timetable",
+  "Students matched to your subjects and times",
+  "Demo and weekly classes on your own Zoom link",
   `Keep the full ₹${MARKET.classPrice / 100} class fee`,
 ];
 

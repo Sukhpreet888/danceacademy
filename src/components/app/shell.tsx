@@ -38,7 +38,7 @@ export function AppShell({
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
   const nav = (
-    <nav className="flex flex-1 flex-col gap-5 overflow-y-auto px-3 py-4">
+    <nav className="flex flex-1 flex-col gap-5 overflow-y-auto px-3 py-3">
       {sections.map((s, i) => (
         <div key={i} className="flex flex-col gap-0.5">
           {s.title && <div className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/80">{s.title}</div>}
@@ -51,13 +51,13 @@ export function AppShell({
                 href={it.href}
                 onClick={() => setOpen(false)}
                 className={cn(
-                  "group flex h-8 items-center gap-2.5 rounded-md px-2 text-[13.5px] font-medium transition-colors",
-                  active ? "bg-background text-foreground shadow-sm ring-1 ring-border" : "text-sidebar-foreground hover:bg-accent hover:text-foreground",
+                  "group flex h-10 items-center gap-3 rounded-xl px-3 text-[13.5px] font-medium transition-colors",
+                  active ? "bg-foreground text-background shadow-sm" : "text-sidebar-foreground hover:bg-muted hover:text-foreground",
                 )}
               >
-                <Icon className={cn("size-4 shrink-0", active ? "text-primary" : "text-muted-foreground group-hover:text-foreground")} />
+                <Icon className={cn("size-[18px] shrink-0", active ? "text-background" : "text-muted-foreground group-hover:text-foreground")} />
                 <span className="truncate">{it.label}</span>
-                {!!it.badge && <span className="ml-auto rounded-full bg-primary/10 px-1.5 text-[11px] font-semibold text-primary">{it.badge}</span>}
+                {!!it.badge && <span className={cn("ml-auto rounded-full px-1.5 text-[11px] font-semibold", active ? "bg-background/20 text-background" : "bg-primary/10 text-primary")}>{it.badge}</span>}
               </Link>
             );
           })}
@@ -67,27 +67,29 @@ export function AppShell({
   );
   const side = (
     <div className="flex h-full flex-col">
-      <div className="flex h-14 items-center border-b px-3">
+      <div className="flex h-16 items-center px-3">
         <Switcher brand={brand} brandSub={brandSub} logoUrl={logoUrl} items={switcher} />
       </div>
       {nav}
-      <div className="border-t p-3 text-[11px] text-muted-foreground">
-        <span className="font-semibold text-foreground/80">Nexora Tutors</span> · v1.0
+      <div className="flex flex-col gap-0.5 px-3 pb-3">
+        <Link href="/account" onClick={() => setOpen(false)} className="flex h-10 items-center gap-3 rounded-xl px-3 text-[13.5px] font-medium text-sidebar-foreground hover:bg-muted hover:text-foreground"><Settings className="size-[18px] text-muted-foreground" /> Settings</Link>
+        <button type="button" onClick={() => logoutAction()} className="flex h-10 items-center gap-3 rounded-xl px-3 text-left text-[13.5px] font-medium text-sidebar-foreground hover:bg-muted hover:text-foreground"><LogOut className="size-[18px] text-muted-foreground" /> Log out</button>
+        <div className="px-3 pt-2 text-[11px] text-muted-foreground"><span className="font-semibold text-foreground/80">Nexora Tutors</span> · v1.0</div>
       </div>
     </div>
   );
   return (
-    <div className="min-h-screen bg-background">
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 border-r bg-sidebar lg:block">{side}</aside>
+    <div className="min-h-screen bg-canvas">
+      <aside className="fixed inset-y-3 left-3 z-30 hidden w-60 overflow-hidden rounded-3xl border border-border/60 bg-card shadow-card lg:block">{side}</aside>
       {open && (
         <div className="fixed inset-0 z-40 lg:hidden">
           <div className="absolute inset-0 bg-black/40" onClick={() => setOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 w-72 border-r bg-sidebar shadow-xl animate-in slide-in-from-left">{side}</aside>
+          <aside className="absolute inset-y-0 left-0 w-72 rounded-r-3xl bg-card shadow-xl animate-in slide-in-from-left">{side}</aside>
         </div>
       )}
-      <div className="lg:pl-60">
+      <div className="lg:pl-[16.5rem]">
         {banner}
-        <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b bg-background/85 px-4 backdrop-blur lg:px-6 no-print">
+        <header className="sticky top-0 z-20 flex h-16 items-center gap-2 bg-canvas/85 px-4 backdrop-blur lg:px-6 no-print">
           <Button variant="ghost" size="icon" className="lg:hidden" onClick={() => setOpen(!open)} aria-label="Menu">
             {open ? <X /> : <Menu />}
           </Button>
@@ -105,13 +107,13 @@ export function AppShell({
 function Switcher({ brand, brandSub, logoUrl, items }: { brand: string; brandSub?: string; logoUrl?: string | null; items: Switchable[] }) {
   const router = useRouter();
   const trigger = (
-    <button className="flex w-full items-center gap-2.5 rounded-md p-1.5 text-left hover:bg-accent">
+    <button className="flex w-full items-center gap-2.5 rounded-xl p-1.5 text-left hover:bg-muted">
       {logoUrl ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={logoUrl} alt="" className="size-7 rounded-md object-cover" />
       ) : (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src="/logo.png" alt="" width={28} height={28} className="size-7 shrink-0 rounded-md" />
+        <img src="/logo.png" alt="" width={36} height={36} className="size-9 shrink-0 rounded-xl" />
       )}
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-sm font-semibold leading-tight">{brand}</span>
@@ -192,8 +194,10 @@ function UserMenu({ user }: { user: { name: string; email: string; avatarUrl?: s
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button className="ml-1 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label="Account">
+        <button className="ml-1 flex items-center gap-2 rounded-full border border-border/60 bg-card py-1 pl-1 pr-3 shadow-card focus:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label="Account">
           <Avatar name={user.name} src={user.avatarUrl} />
+          <span className="hidden max-w-36 truncate text-sm font-medium sm:block">{user.name}</span>
+          <ChevronsUpDown className="hidden size-3.5 text-muted-foreground sm:block" />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">

@@ -2,9 +2,20 @@
 
 Newest first. Record every significant change: date, what changed, why (the user's request), what was verified locally and live. The detailed history before 2026-12-17 (25 commits, 28 Nov – 10 Dec 2026) is in `docs/handover-2026-12-16/03_CLAUDE_HISTORY/DEVELOPMENT_CHANGELOG.md` and `04_GITHUB/COMMIT_HISTORY.md`.
 
+## 2026-12-18 — New look: home page and dashboards
+- **Change (user sent two design pictures: "Take idea of UI from these images and change the layout"; answers: home page + dashboards, keep current colours):**
+  - **All signed-in pages (student, teacher, affiliate, Super Admin):** soft grey background; the menu is a floating rounded panel with the current page as a dark pill; Settings and Log out at the bottom of the menu; name chip at top right; rounder cards with larger titles.
+  - **Student home:** two columns. Right: "My subjects" as coloured cards (click one to switch; dashed "Add a subject" card), the subject details with "Change class, board or time", the ₹99 / demos-left / my-teacher card, and "My schedule" (booked demos with teacher avatars). Left: the teacher list (with avatars), "Choose your teacher" or "Your classes". On phones the subject cards come first.
+  - **Teacher dashboard:** two columns. Left: demos booked (student avatars) and weekly classes. Right: coloured cards for subscription, balance and weekly students, and "How it works".
+  - **Home page:** soft gradient hero with the headline, a subject + class search bar ("Find a tutor" goes to student sign-up), coloured subject tiles, "How it works" in 3 steps, "For teachers", plans, FAQ and a closing call to action. Plan cards no longer mention class posts.
+  - Nothing removed; every button, form and check stays the same.
+- **Teacher payment QR (user: "allow the teachers to upload their qr to accept payment from students"):** already in place: Earnings & billing → "Your payment QR for class fees" (upload the QR image + UPI ID; students pay weekly ₹100 class fees to it). Re-checked locally that the section is there.
+- **Verified locally:** `test:market` 24/24; typecheck and build pass; browser: home page (search goes to `/signup/student?subject=Maths&grade=8`), student home (subject cards, 5 teacher cards), student home on a phone, teacher dashboard, teacher Earnings (QR section present), Super Admin pages, account, pricing and calendar all load without errors.
+
 ## 2026-12-18 — A teacher already booked at the student's day and time makes way for the next free teacher
 - **Change (user: "if any teacher is booked for a particular day and slot, the next teacher available at that slot should be visible"):** on the student's list of up to 5 teachers, a teacher whose batch is already full on the student's next demo date (same day and time) no longer takes a place; the next matching teacher who is free then is shown instead. Full teachers only appear (with their later date) if fewer than 5 teachers are free. Teachers the student already booked or had a demo with stay at the top as before.
 - **Verified locally:** `test:market` 24/24 (new checks: after another student fills a teacher's only place, that teacher drops off the list, 5 teachers are still shown and all are free on the student's day); typecheck and build pass.
+- **Live (18 Dec):** deploy READY, no runtime errors; demo student's home loads normally (only one teacher live, so the swap isn't visible yet).
 
 ## 2026-12-18 — Same-day demos, even after the class has started
 - **Change (user: "if i am booking a demo for same day and the class time has already started then just for one time demo check allow me to enter that class"):** a demo can now be booked for today's slot with no notice, and even up to 50 minutes after it started; Join works straight away (the join window already runs until the end of the hour). Before, a demo needed 2 hours' notice, otherwise it went to next week. Weekly classes unchanged.

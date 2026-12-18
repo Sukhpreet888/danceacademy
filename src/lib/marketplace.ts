@@ -15,7 +15,7 @@ export const MARKET = {
 } as const;
 
 export const PLANS = {
-  MONTHLY: { label: "Monthly", price: MARKET.subscriptionPrice, per: "month", note: "Unlimited class posts" },
+  MONTHLY: { label: "Monthly", price: MARKET.subscriptionPrice, per: "month", note: "Cancel any time" },
   YEARLY: { label: "Yearly", price: MARKET.yearlyPrice, per: "year", note: "2 months free" },
 } as const;
 export type PlanInterval = keyof typeof PLANS;

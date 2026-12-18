@@ -13,6 +13,7 @@ import { myTeacher } from "@/server/marketplace/my-teacher";
 import { DEMOS, demoWhen, gradeLabel, gradeRange, slotName } from "@/lib/tutoring";
 import { MARKET } from "@/lib/marketplace";
 import { Badge } from "@/components/ui/badge";
+import { Avatar } from "@/components/ui/avatar";
 
 export const metadata = { title: "Home" };
 export const dynamic = "force-dynamic";
@@ -32,67 +33,39 @@ export default async function LearnHome({ searchParams }: { searchParams: Promis
   const feeLabel = formatMoney(MARKET.demoFee);
   const paid = !!pref && demoFeePaid(pref);
   const settled = !!mt?.link || demos?.left === 0; // after all 3 demos, class, board and time are fixed too
+  const tints = ["bg-emerald-100 text-emerald-950 dark:bg-emerald-500/15 dark:text-emerald-50", "bg-primary/15 text-foreground dark:bg-primary/20", "bg-amber-100 text-amber-950 dark:bg-amber-500/15 dark:text-amber-50", "bg-sky-100 text-sky-950 dark:bg-sky-500/15 dark:text-sky-50"];
+  const subjectCards = reqs.length > 0 && (
+    <Section title="My subjects" description="Each subject has its own teacher, demos and weekly time.">
+      <nav className="grid grid-cols-2 gap-3" aria-label="Your subjects" data-testid="subject-tabs">
+        {reqs.map((r, n) => (
+          <Link key={r.id} href={`/learn?s=${r.id}`} aria-current={current?.id === r.id ? "page" : undefined}
+            className={`flex min-h-28 flex-col rounded-2xl p-4 transition hover:-translate-y-0.5 hover:shadow-md ${tints[n % tints.length]} ${current?.id === r.id ? "ring-2 ring-foreground/80" : ""}`}>
+            <span className="text-[15px] font-semibold">{r.subject}</span>
+            <span className="mt-1 text-xs opacity-80">{r.grade ? `Class ${r.grade} · ` : ""}{r.board}</span>
+            <span className="mt-auto pt-3 text-[11px] font-medium opacity-80">{slotName(r.weekday, r.startHour)}</span>
+          </Link>
+        ))}
+        {freeSubjects.length > 0 && <Link href="/learn?new=1" aria-current={adding ? "page" : undefined} className={`flex min-h-28 flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed text-sm font-medium ${adding ? "border-primary text-primary" : "text-muted-foreground hover:bg-muted"}`}><Plus className="size-5" /> Add a subject</Link>}
+      </nav>
+    </Section>
+  );
   return (
     <>
       <PageHeader title={`Hi ${auth.user.name.split(" ")[0]} 👋`} description={pref ? `Your ${pref.subject} teachers, demo classes and classes.` : "Tell us what you want to learn and when, and we'll show you teachers."} />
-      {reqs.length > 0 && (
-        <nav className="mb-4 flex flex-wrap items-center gap-2" aria-label="Your subjects" data-testid="subject-tabs">
-          {reqs.map((r) => (
-            <Link key={r.id} href={`/learn?s=${r.id}`} aria-current={current?.id === r.id ? "page" : undefined}
-              className={`rounded-full border px-3.5 py-1.5 text-sm ${current?.id === r.id ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-accent"}`}>{r.subject}</Link>
-          ))}
-          {freeSubjects.length > 0 && <Link href="/learn?new=1" aria-current={adding ? "page" : undefined} className={`inline-flex items-center gap-1 rounded-full border border-dashed px-3.5 py-1.5 text-sm ${adding ? "border-primary text-primary" : "text-muted-foreground hover:bg-accent"}`}><Plus className="size-3.5" /> Add a subject</Link>}
-        </nav>
-      )}
-      {!pref || !demos || !mt ? (
-        <Section title={reqs.length ? "Add a subject" : "Find your teacher"} description={`Choose a subject, your class, your board and a weekly time. You'll see up to 5 teachers who match. ${feeLabel} gets you 3 demo classes for that subject.`}>
-          <PreferencePicker subjects={freeSubjects} initial={null} taken={taken()} feeLabel={feeLabel} />
-        </Section>
-      ) : pref.grade === null && !settled ? (
-        <Section title="Add your class" description="Teachers are now matched by class too. Pick your class (you can check the rest) to see your teachers.">
-          <PreferencePicker subjects={subjects} initial={pref} taken={taken(pref.id)} />
-        </Section>
-      ) : (
-        <>
-          <div className="grid gap-3 md:grid-cols-[1fr_auto]">
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border bg-card p-4">
-              <div><div className="text-xs text-muted-foreground">Subject</div><div className="font-medium">{pref.subject}</div></div>
-              {pref.grade !== null && <div><div className="text-xs text-muted-foreground">Class</div><div className="font-medium">{pref.grade}</div></div>}
-              <div><div className="text-xs text-muted-foreground">Board</div><div className="font-medium">{pref.board}</div></div>
-              <div><div className="text-xs text-muted-foreground">Time (IST)</div><div className="font-medium">{slotName(pref.weekday, pref.startHour)}</div></div>
-              {!settled && <div className="ml-auto"><ChangePreference subjects={subjects} initial={pref} taken={taken(pref.id)} /></div>}
-            </div>
-            {mt.link ? (
-              <div className="rounded-xl border bg-card p-4 md:min-w-56" data-testid="my-teacher">
-                <div className="text-xs text-muted-foreground">Your teacher</div>
-                <Link href={`/teachers/${mt.link.teacher.slug}`} className="text-lg font-semibold text-primary hover:underline">{mt.link.teacher.displayName}</Link>
-                <div className="text-[11px] text-muted-foreground">Every {slotName(mt.link.weekday, mt.link.startHour)} · {formatMoney(MARKET.classPrice)} a class</div>
-              </div>
-            ) : !paid ? (
-              <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950 md:min-w-64 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100" data-testid="demo-fee">
-                <div className="text-xs">{pref.subject} demo classes</div>
-                {pref.feeProofSubmittedAt ? (
-                  <><div className="text-lg font-semibold">Payment sent</div><div className="text-xs">Waiting for approval by the Nexora Tutors team. You can book demos once it&apos;s approved.</div></>
-                ) : (
-                  <>
-                    <div className="text-lg font-semibold">Pay {formatMoney(pref.feeAmount)} for 3 demos</div>
-                    {pref.feeReviewNote && <div className="mt-1 text-xs"><b>Not approved:</b> {pref.feeReviewNote}</div>}
-                    <div className="mt-2"><PayDemoFeeButton id={pref.id} subject={pref.subject} to={payTo} amountLabel={formatMoney(pref.feeAmount)} upiHref={upiLink(payTo, pref.feeAmount, `${pref.subject} demos`)} submitted={!!pref.feeReviewNote} /></div>
-                  </>
-                )}
-              </div>
-            ) : (
-            <div className="rounded-xl border bg-card p-4 md:min-w-56" data-testid="demos-left">
-              <div className="text-xs text-muted-foreground">{pref.subject} demo classes</div>
-              <div className={`text-2xl font-semibold ${demos.left === 0 ? "text-muted-foreground" : "text-primary"}`}>{demos.left === 0 ? "No demos left" : `${demos.left} ${demos.left === 1 ? "demo" : "demos"} left`}</div>
-              <div className="mt-2 flex gap-1.5">{Array.from({ length: DEMOS.perStudent }, (_, n) => <span key={n} className={`h-2 flex-1 rounded-full ${n < demos.done.length ? "bg-muted-foreground/30" : n < demos.done.length + demos.upcoming.length ? "bg-primary/40" : "bg-primary"}`} />)}</div>
-              {demos.upcoming.length > 0 && <div className="mt-1 text-[11px] text-muted-foreground">{demos.upcoming.length} booked · counted once it has happened</div>}
-            </div>
-            )}
-          </div>
-
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+        <div className="flex min-w-0 flex-col gap-6">
+          {!pref || !demos || !mt ? (
+          <Section title={reqs.length ? "Add a subject" : "Find your teacher"} description={`Choose a subject, your class, your board and a weekly time. You'll see up to 5 teachers who match. ${feeLabel} gets you 3 demo classes for that subject.`}>
+            <PreferencePicker subjects={freeSubjects} initial={null} taken={taken()} feeLabel={feeLabel} />
+          </Section>
+          ) : pref.grade === null && !settled ? (
+          <Section title="Add your class" description="Teachers are now matched by class too. Pick your class (you can check the rest) to see your teachers.">
+            <PreferencePicker subjects={subjects} initial={pref} taken={taken(pref.id)} />
+          </Section>
+          ) : (
+            <>
           {mt.link && (
-            <Section title="Your classes" description={`Pay ${formatMoney(MARKET.classPrice)} to ${mt.link.teacher.displayName} before each class, then join. Classes not paid by the time they end are marked missed.`} className="mt-6" flush>
+            <Section title="Your classes" description={`Pay ${formatMoney(MARKET.classPrice)} to ${mt.link.teacher.displayName} before each class, then join. Classes not paid by the time they end are marked missed.`} flush>
               <Table>
                 <THead><TR><TH>When (IST)</TH><TH>Payment</TH><TH /></TR></THead>
                 <TBody>{mt.upcoming.map((c) => {
@@ -111,12 +84,11 @@ export default async function LearnHome({ searchParams }: { searchParams: Promis
               {mt.past.length > 0 && <div className="border-t px-5 py-3 text-xs text-muted-foreground">Earlier: {mt.past.map((c) => `${demoWhen(c.startsAt)} (${c.classStatus === "CANCELLED" ? "cancelled" : c.classStatus === "MISSED" ? "missed" : c.status === "PAID" ? "paid" : "waiting for teacher"})`).join(" · ")}</div>}
             </Section>
           )}
-
           {!mt.link && mt.choices.length > 0 && (
-            <Section title="Choose your teacher" description={`You've had all ${DEMOS.perStudent} demos. Choose one teacher for all your future ${pref.subject} classes, every ${slotName(pref.weekday, pref.startHour)} (IST), ${formatMoney(MARKET.classPrice)} a class paid before each class. This choice is final.`} className="mt-6">
+            <Section title="Choose your teacher" description={`You've had all ${DEMOS.perStudent} demos. Choose one teacher for all your future ${pref.subject} classes, every ${slotName(pref.weekday, pref.startHour)} (IST), ${formatMoney(MARKET.classPrice)} a class paid before each class. This choice is final.`}>
               <div className="grid gap-3 md:grid-cols-3">
                 {mt.choices.map((t) => (
-                  <div key={t.id} className="flex flex-col gap-2 rounded-lg border p-4" data-testid="choice-card">
+                  <div key={t.id} className="flex flex-col gap-2 rounded-2xl border border-border/60 bg-canvas/60 p-4" data-testid="choice-card">
                     <Link href={`/teachers/${t.slug}`} className="font-medium hover:underline">{t.displayName}</Link>
                     {t.headline && <div className="text-sm text-muted-foreground">{t.headline}</div>}
                     <div className="text-xs text-muted-foreground">Demo on {demoWhen(t.demoAt)}</div>
@@ -126,21 +98,7 @@ export default async function LearnHome({ searchParams }: { searchParams: Promis
               </div>
             </Section>
           )}
-
-          {!settled && demos.upcoming.length > 0 && (
-            <Section title="Your booked demos" className="mt-6" flush>
-              <Table>
-                <THead><TR><TH>Teacher</TH><TH>When (IST)</TH><TH /></TR></THead>
-                <TBody>{demos.upcoming.map((d) => (
-                  <TR key={d.id}><TD><Link href={`/teachers/${d.teacher.slug}`} className="font-medium hover:underline">{d.teacher.displayName}</Link><div className="text-xs text-muted-foreground">{d.subject}{d.grade ? ` · Class ${d.grade}` : ""} · {d.board}</div></TD>
-                    <TD>{demoWhen(d.startsAt)}</TD>
-                    <TD><div className="flex items-start justify-end gap-2"><StudentJoinButton href={`/meet/demo/${d.id}`} startsAt={d.startsAt.toISOString()} /><CancelDemoButton id={d.id} who="student" /></div></TD></TR>
-                ))}</TBody>
-              </Table>
-            </Section>
-          )}
-
-          {!settled && <Section title={`Teachers for ${pref.subject}`} description={`Teaching ${pref.grade ? `${gradeLabel(pref.grade)}, ` : ""}${pref.board} on ${slotName(pref.weekday, pref.startHour)}. Up to ${DEMOS.teachersShown} are shown.`} className="mt-6">
+          {!settled && <Section title={`Teachers for ${pref.subject}`} description={`Teaching ${pref.grade ? `${gradeLabel(pref.grade)}, ` : ""}${pref.board} on ${slotName(pref.weekday, pref.startHour)}. Up to ${DEMOS.teachersShown} are shown.`} >
             {teachers.length === 0 ? (
               <EmptyState title="No teachers match yet" description="Try another day or time, or another board. New teachers join every week." />
             ) : (
@@ -148,7 +106,7 @@ export default async function LearnHome({ searchParams }: { searchParams: Promis
                 {teachers.map((t) => (
                   <div key={t.id} className="flex flex-col gap-2 rounded-lg border p-4" data-testid="teacher-card">
                     <div className="flex items-start justify-between gap-2">
-                      <div><Link href={`/teachers/${t.slug}`} className="font-medium hover:underline">{t.displayName}</Link>{t.headline && <div className="text-sm text-muted-foreground">{t.headline}</div>}</div>
+                      <div className="flex min-w-0 items-start gap-3"><Avatar name={t.displayName} className="size-11 text-sm" /><div className="min-w-0"><Link href={`/teachers/${t.slug}`} className="font-medium hover:underline">{t.displayName}</Link>{t.headline && <div className="text-sm text-muted-foreground">{t.headline}</div>}</div></div>
                       {t.demo === "done" ? <Badge>Demo done</Badge> : t.demo === "upcoming" ? <Badge tone="blue">Demo booked</Badge> : null}
                     </div>
                     <div className="flex flex-wrap gap-1">{t.grades.length > 0 && <Badge>{gradeRange(t.grades)}</Badge>}{t.boards.map((b) => <Badge key={b} tone="blue">{b}</Badge>)}{t.batchSize && <Badge>Up to {t.batchSize} per batch</Badge>}</div>
@@ -163,9 +121,8 @@ export default async function LearnHome({ searchParams }: { searchParams: Promis
               </div>
             )}
           </Section>}
-
           {demos.done.length > 0 && (
-            <Section title="Demos you've had" className="mt-6" flush>
+            <Section title="Demos you've had" flush>
               <Table>
                 <TBody>{demos.done.map((d) => (
                   <TR key={d.id}><TD><Link href={`/teachers/${d.teacher.slug}`} className="font-medium hover:underline">{d.teacher.displayName}</Link></TD><TD className="text-muted-foreground">{demoWhen(d.startsAt)}</TD></TR>
@@ -173,8 +130,65 @@ export default async function LearnHome({ searchParams }: { searchParams: Promis
               </Table>
             </Section>
           )}
-        </>
-      )}
+            </>
+          )}
+        </div>
+        <div className="order-first flex min-w-0 flex-col gap-6 xl:order-none">
+          {subjectCards}
+          {pref && demos && mt && !(pref.grade === null && !settled) && (
+            <>
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-border/60 bg-card p-5 shadow-card">
+              <div><div className="text-xs text-muted-foreground">Subject</div><div className="font-medium">{pref.subject}</div></div>
+              {pref.grade !== null && <div><div className="text-xs text-muted-foreground">Class</div><div className="font-medium">{pref.grade}</div></div>}
+              <div><div className="text-xs text-muted-foreground">Board</div><div className="font-medium">{pref.board}</div></div>
+              <div><div className="text-xs text-muted-foreground">Time (IST)</div><div className="font-medium">{slotName(pref.weekday, pref.startHour)}</div></div>
+              {!settled && <div className="ml-auto"><ChangePreference subjects={subjects} initial={pref} taken={taken(pref.id)} /></div>}
+            </div>
+            {mt.link ? (
+              <div className="rounded-2xl border border-border/60 bg-card p-5 shadow-card" data-testid="my-teacher">
+                <div className="text-xs text-muted-foreground">Your teacher</div>
+                <Link href={`/teachers/${mt.link.teacher.slug}`} className="text-lg font-semibold text-primary hover:underline">{mt.link.teacher.displayName}</Link>
+                <div className="text-[11px] text-muted-foreground">Every {slotName(mt.link.weekday, mt.link.startHour)} · {formatMoney(MARKET.classPrice)} a class</div>
+              </div>
+            ) : !paid ? (
+              <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100" data-testid="demo-fee">
+                <div className="text-xs">{pref.subject} demo classes</div>
+                {pref.feeProofSubmittedAt ? (
+                  <><div className="text-lg font-semibold">Payment sent</div><div className="text-xs">Waiting for approval by the Nexora Tutors team. You can book demos once it&apos;s approved.</div></>
+                ) : (
+                  <>
+                    <div className="text-lg font-semibold">Pay {formatMoney(pref.feeAmount)} for 3 demos</div>
+                    {pref.feeReviewNote && <div className="mt-1 text-xs"><b>Not approved:</b> {pref.feeReviewNote}</div>}
+                    <div className="mt-2"><PayDemoFeeButton id={pref.id} subject={pref.subject} to={payTo} amountLabel={formatMoney(pref.feeAmount)} upiHref={upiLink(payTo, pref.feeAmount, `${pref.subject} demos`)} submitted={!!pref.feeReviewNote} /></div>
+                  </>
+                )}
+              </div>
+            ) : (
+            <div className="rounded-2xl border border-border/60 bg-card p-5 shadow-card" data-testid="demos-left">
+              <div className="text-xs text-muted-foreground">{pref.subject} demo classes</div>
+              <div className={`text-2xl font-semibold ${demos.left === 0 ? "text-muted-foreground" : "text-primary"}`}>{demos.left === 0 ? "No demos left" : `${demos.left} ${demos.left === 1 ? "demo" : "demos"} left`}</div>
+              <div className="mt-2 flex gap-1.5">{Array.from({ length: DEMOS.perStudent }, (_, n) => <span key={n} className={`h-2 flex-1 rounded-full ${n < demos.done.length ? "bg-muted-foreground/30" : n < demos.done.length + demos.upcoming.length ? "bg-primary/40" : "bg-primary"}`} />)}</div>
+              {demos.upcoming.length > 0 && <div className="mt-1 text-[11px] text-muted-foreground">{demos.upcoming.length} booked · counted once it has happened</div>}
+            </div>
+            )}
+          </div>
+          {!settled && demos.upcoming.length > 0 && (
+            <Section title="My schedule" description="Your booked demo classes. Join opens 5 minutes before the start." flush>
+              <Table>
+                <THead><TR><TH>Teacher</TH><TH>When (IST)</TH><TH /></TR></THead>
+                <TBody>{demos.upcoming.map((d) => (
+                  <TR key={d.id}><TD><div className="flex items-center gap-2.5"><Avatar name={d.teacher.displayName} /><div><Link href={`/teachers/${d.teacher.slug}`} className="font-medium hover:underline">{d.teacher.displayName}</Link><div className="text-xs text-muted-foreground">{d.subject}{d.grade ? ` · Class ${d.grade}` : ""} · {d.board}</div></div></div></TD>
+                    <TD>{demoWhen(d.startsAt)}</TD>
+                    <TD><div className="flex items-start justify-end gap-2"><StudentJoinButton href={`/meet/demo/${d.id}`} startsAt={d.startsAt.toISOString()} /><CancelDemoButton id={d.id} who="student" /></div></TD></TR>
+                ))}</TBody>
+              </Table>
+            </Section>
+          )}
+            </>
+          )}
+        </div>
+      </div>
     </>
   );
 }

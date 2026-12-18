@@ -23,6 +23,7 @@
     --border: 220 13% 91%;
     --input: 220 13% 88%;
     --ring: 243 75% 59%;
+    --canvas: 228 22% 95.5%;
     --sidebar: 220 20% 98.5%;
     --sidebar-foreground: 224 15% 30%;
     --radius: 0.6rem;
@@ -47,6 +48,7 @@
     --border: 224 12% 17%;
     --input: 224 12% 21%;
     --ring: 243 80% 68%;
+    --canvas: 224 20% 5%;
     --sidebar: 224 18% 8.5%;
     --sidebar-foreground: 220 10% 72%;
   }
