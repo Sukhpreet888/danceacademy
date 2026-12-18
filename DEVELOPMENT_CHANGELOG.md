@@ -2,6 +2,12 @@
 
 Newest first. Record every significant change: date, what changed, why (the user's request), what was verified locally and live. The detailed history before 2026-12-17 (25 commits, 28 Nov – 10 Dec 2026) is in `docs/handover-2026-12-16/03_CLAUDE_HISTORY/DEVELOPMENT_CHANGELOG.md` and `04_GITHUB/COMMIT_HISTORY.md`.
 
+## 2026-12-18 — Sign-in page in the home page's look
+- **Request:** "Change the login interface based on the landing page interface".
+- The sign-in, sign-up and password pages share one layout (`src/app/(auth)/layout.tsx`); it now uses the home page's soft purple gradient and glow, the same top bar (Pricing, Affiliates, Sign in, Sign up), the "Where Tutors Meet Learners." badge, "Find your tutor. Learn online." with 3 step cards on the left, and the form in a white rounded card on the right, plus the home page footer. On phones only the card shows. Forms themselves are unchanged. Replaces the old split screen with the purple panel.
+- **No database change.**
+- **Verified locally:** typecheck and build pass; browser screenshots of sign in (computer and phone), sign up, student sign-up and forgot password; signing in as a teacher still goes to the dashboard.
+
 ## 2026-12-18 — Join 5 minutes before for teachers too; 10 pm and 11 pm slots; easier demo booking and cancelling
 - **Join opens 5 minutes before for the teacher as well** (user: "the button to join class should be active 5 minutes before the slot and this mentioned link should open up"): teacher's Join / Start class on the dashboard and calendar is greyed out with "Opens 5 min before" until then (was 1 hour); the server refuses earlier joins; the Nexora class room also opens 5 minutes before. Join opens the slot's own link when the teacher set one (checked live: Nisha's Thu 2–3 pm link is saved).
 - **New time slots 10–11 pm and 11 pm–12 am** (user: "add a 11 pm to 12 am slot for classes also"; 10–11 pm added so there's no gap after 9–10 pm) for teachers' availability and students' times.
