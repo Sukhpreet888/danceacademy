@@ -11,7 +11,7 @@ import { formatMoney } from "@/lib/utils";
 import { notify } from "../notify/enqueue";
 import type { Actor } from "../context";
 import { assertSuper, currentSubscription, subscriptionActive } from "./service";
-import { subjectList } from "./tutoring";
+import { slotLinkAt, subjectList } from "./tutoring";
 import { SESSION_RULES } from "./sessions";
 import { demoRoomName, ensureRoom, joinToken, videoEnabled } from "../video/daily";
 import { BOARDS, DEMOS, SLOT_HOURS, STUDENT_JOIN_EARLY_MIN, demoTime, nextSlotStart, slotLabel, slotName } from "@/lib/tutoring";
@@ -319,6 +319,10 @@ export async function joinDemo(actor: Actor & { name?: string }, id: string, now
   const closes = new Date(d.startsAt.getTime() + DEMOS.durationMin * 60_000); // the demo ends at 45 minutes
   if (now < opens) return { ok: false as const, reason: "early" as const, opens, demo: d, role };
   if (now >= closes) return { ok: false as const, reason: "ended" as const, demo: d, role };
+  // 1. The teacher's own link for this day and time slot.
+  const slotLink = await asPlatform((tx) => slotLinkAt(tx, d.teacherId, d.startsAt));
+  if (slotLink) return { ok: true as const, url: slotLink, demo: d, role };
+  // 2. The Nexora class room (recorded, ends by itself), once switched on.
   if (videoEnabled()) {
     const name = demoRoomName(d.id);
     const url = await ensureRoom(name, new Date(d.startsAt.getTime() - SESSION_RULES.teacherEarlyMin * 60_000), closes);

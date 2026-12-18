@@ -10,7 +10,7 @@ import { notify } from "../notify/enqueue";
 import { audit } from "../audit";
 import type { Actor } from "../context";
 import { requireTeacher } from "./service";
-import { DEMOS, STUDENT_JOIN_EARLY_MIN } from "@/lib/tutoring";
+import { DEMOS, STUDENT_JOIN_EARLY_MIN, istSlot } from "@/lib/tutoring";
 
 export const SESSION_RULES = {
   /** Students can enter this many minutes before the start… */
@@ -159,13 +159,18 @@ async function tutoringCalendar(userId: string, as: "TEACHER" | "STUDENT", from:
       where: { ...who, startsAt: { gte: from, lt: to }, classStatus: { not: "MISSED" } },
       include: { link: { select: { student: { select: { name: true } }, teacher: { select: { displayName: true, meetingUrl: true } } } } },
     });
+    // Slots where the teacher set their own meeting link: Join opens it.
+    const teacherIds = [...new Set([...demos.map((d) => d.teacherId), ...weekly.map((c) => c.teacherId)])];
+    const linked = new Set((teacherIds.length ? await tx.teacherSlot.findMany({ where: { teacherId: { in: teacherIds }, meetingUrl: { not: null } }, select: { teacherId: true, weekday: true, startHour: true } }) : [])
+      .map((s) => `${s.teacherId}-${s.weekday}-${s.startHour}`));
+    const hasSlotLink = (teacherId: string, at: Date) => { const s = istSlot(at); return linked.has(`${teacherId}-${s.weekday}-${s.startHour}`); };
     return [
       ...demos.map((d): CalendarSession => ({
         id: d.id, postId: "", classTitle: as === "TEACHER" ? `${d.subject} demo · ${d.student.name}` : `${d.subject} demo class`,
         teacherName: d.teacher.displayName, startsAt: d.startsAt.toISOString(), durationMin: DEMOS.durationMin,
         status: d.status === "CANCELLED" ? "CANCELLED" : "SCHEDULED",
         notes: `Demo${d.grade ? ` · Class ${d.grade}` : ""} · ${d.board}`,
-        meetingUrl: null, external: !videoEnabled() && !!d.teacher.meetingUrl, kind: "demo", joinHref: `/meet/demo/${d.id}`, earlyMin: early,
+        meetingUrl: null, external: hasSlotLink(d.teacherId, d.startsAt) || (!videoEnabled() && !!d.teacher.meetingUrl), kind: "demo", joinHref: `/meet/demo/${d.id}`, earlyMin: early,
       })),
       ...weekly.map((c): CalendarSession => {
         const paid = c.status === "PAID" || c.status === "WAIVED";
@@ -174,7 +179,7 @@ async function tutoringCalendar(userId: string, as: "TEACHER" | "STUDENT", from:
           teacherName: c.link.teacher.displayName, startsAt: c.startsAt.toISOString(), durationMin: 60,
           status: c.classStatus === "CANCELLED" ? "CANCELLED" : "SCHEDULED",
           notes: paid ? "Paid" : c.proofSubmittedAt ? (as === "TEACHER" ? "Payment screenshot sent — confirm it on your dashboard" : "Payment screenshot sent") : (as === "TEACHER" ? "Not paid yet" : "Pay ₹100 on your home page before the class to join"),
-          meetingUrl: null, external: !videoEnabled() && !!c.link.teacher.meetingUrl, kind: "weekly", joinHref: `/meet/class/${c.id}`, earlyMin: early,
+          meetingUrl: null, external: hasSlotLink(c.teacherId, c.startsAt) || (!videoEnabled() && !!c.link.teacher.meetingUrl), kind: "weekly", joinHref: `/meet/class/${c.id}`, earlyMin: early,
         };
       }),
     ];

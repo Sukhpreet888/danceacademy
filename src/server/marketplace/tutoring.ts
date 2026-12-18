@@ -1,9 +1,9 @@
 import { z } from "zod";
-import { asPlatform } from "../db";
+import { asPlatform, type Tx } from "../db";
 import { audit } from "../audit";
 import { badRequest, notFound } from "../errors";
 import type { Actor } from "../context";
-import { GRADES, BOARDS, DEFAULT_SUBJECTS, MAX_BATCH_SIZE, SLOT_HOURS, slotKey, type Slot } from "@/lib/tutoring";
+import { GRADES, BOARDS, DEFAULT_SUBJECTS, MAX_BATCH_SIZE, SLOT_HOURS, istSlot, slotKey, slotName, type Slot } from "@/lib/tutoring";
 import { assertSuper, requireTeacher } from "./service";
 
 // ───────────────────────── Subject list (Super Admin can edit) ─────────────────────────
@@ -105,11 +105,40 @@ export async function setTeacherSlots(actor: Actor, raw: unknown) {
   if (slots.some((s) => !SLOT_HOURS.includes(s.startHour))) throw badRequest("Choose slots between 6 am and 10 pm.");
   const unique = [...new Map(slots.map((s) => [slotKey(s), s])).values()];
   return asPlatform(async (tx) => {
+    // Keep each slot's meeting link when the slot stays ticked.
+    const links = new Map((await tx.teacherSlot.findMany({ where: { teacherId: t.id, meetingUrl: { not: null } } })).map((s) => [slotKey(s), s.meetingUrl]));
     await tx.teacherSlot.deleteMany({ where: { teacherId: t.id } });
-    if (unique.length) await tx.teacherSlot.createMany({ data: unique.map((s) => ({ teacherId: t.id, teacherUserId: t.userId, weekday: s.weekday, startHour: s.startHour })) });
+    if (unique.length) await tx.teacherSlot.createMany({ data: unique.map((s) => ({ teacherId: t.id, teacherUserId: t.userId, weekday: s.weekday, startHour: s.startHour, meetingUrl: links.get(slotKey(s)) ?? null })) });
     await audit(tx, actor, { action: "teacher.slots", entityType: "teacher", entityId: t.id, summary: `${t.displayName} set ${unique.length} weekly time slot${unique.length === 1 ? "" : "s"}` });
     return { count: unique.length };
   });
+}
+
+/** Set or clear the teacher's own meeting link for one of their time slots. */
+export async function setSlotLink(actor: Actor, raw: unknown) {
+  const t = await requireTeacher(actor);
+  const parsed = slotSchema.extend({ meetingUrl: meetingLinkSchema.shape.meetingUrl }).safeParse(raw);
+  if (!parsed.success) { const m = parsed.error.issues[0]?.message ?? "Check the link"; throw badRequest(m, { meetingUrl: m }); }
+  const { weekday, startHour } = parsed.data;
+  const meetingUrl = parsed.data.meetingUrl || null;
+  return asPlatform(async (tx) => {
+    const slot = await tx.teacherSlot.findFirst({ where: { teacherId: t.id, weekday, startHour } });
+    if (!slot) throw badRequest("Tick this time slot first, then add its link.");
+    await tx.teacherSlot.update({ where: { id: slot.id }, data: { meetingUrl } });
+    await audit(tx, actor, { action: "teacher.slot_link", entityType: "teacher", entityId: t.id, summary: `${t.displayName} ${meetingUrl ? "set" : "removed"} the meeting link for ${slotName(weekday, startHour)}` });
+    return { ok: true };
+  });
+}
+
+/** The teacher's own link for the slot a demo or class falls in, if they set one. */
+export async function slotLinkAt(tx: Tx, teacherId: string, startsAt: Date): Promise<string | null> {
+  const { weekday, startHour } = istSlot(startsAt);
+  return (await tx.teacherSlot.findFirst({ where: { teacherId, weekday, startHour }, select: { meetingUrl: true } }))?.meetingUrl ?? null;
+}
+
+/** The teacher's slots with their links (for the Profile page). */
+export async function teacherSlotLinks(teacherId: string) {
+  return asPlatform((tx) => tx.teacherSlot.findMany({ where: { teacherId }, orderBy: [{ weekday: "asc" }, { startHour: "asc" }], select: { weekday: true, startHour: true, meetingUrl: true } }));
 }
 
 export async function teacherSlots(teacherId: string): Promise<Slot[]> {

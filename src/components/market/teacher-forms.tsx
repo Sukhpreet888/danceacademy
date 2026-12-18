@@ -3,7 +3,7 @@ import { useState } from "react";
 import { InlineForm, type Field } from "@/components/app/form";
 import { Button } from "@/components/ui/button";
 import { useAction } from "@/components/app/use-action";
-import { setTeacherSlotsAction, updateMeetingLinkAction, updateTeacherProfileAction, updateTeachingAction } from "@/server/actions/market";
+import { setSlotLinkAction, setTeacherSlotsAction, updateMeetingLinkAction, updateTeacherProfileAction, updateTeachingAction } from "@/server/actions/market";
 import { GRADES, gradeLabel, BOARDS, MAX_BATCH_SIZE, SLOT_HOURS, WEEKDAYS, WEEKDAY_SHORT, slotKey, slotLabel, type Slot } from "@/lib/tutoring";
 import { cn } from "@/lib/utils";
 
@@ -83,5 +83,30 @@ export function AvailabilityGrid({ initial }: { initial: Slot[] }) {
         <Button onClick={save} loading={pending} disabled={!dirty}>Save time slots</Button>
       </div>
     </div>
+  );
+}
+
+/** One meeting link per ticked time slot (e.g. Mon 5–6 pm). Join for demos and classes in that slot opens it. */
+export function SlotLinks({ slots }: { slots: (Slot & { meetingUrl: string | null })[] }) {
+  const order = (s: Slot) => WEEKDAYS.indexOf(s.weekday as (typeof WEEKDAYS)[number]) * 100 + s.startHour;
+  const sorted = [...slots].sort((a, b) => order(a) - order(b));
+  if (!sorted.length) return <p className="text-sm text-muted-foreground">Tick your time slots above first; then you can add a meeting link for each one.</p>;
+  return <div className="flex flex-col divide-y">{sorted.map((s) => <SlotLinkRow key={slotKey(s)} slot={s} />)}</div>;
+}
+
+function SlotLinkRow({ slot }: { slot: Slot & { meetingUrl: string | null } }) {
+  const [v, setV] = useState(slot.meetingUrl ?? "");
+  const { exec, pending, fieldErrors } = useAction(setSlotLinkAction);
+  const changed = v.trim() !== (slot.meetingUrl ?? "");
+  return (
+    <form className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:gap-3" data-testid="slot-link" onSubmit={(e) => { e.preventDefault(); exec(slot.weekday, slot.startHour, { meetingUrl: v.trim() }); }}>
+      <div className="w-36 shrink-0 pt-2 text-sm font-medium">{WEEKDAY_SHORT[slot.weekday]} {slotLabel(slot.startHour)}</div>
+      <div className="flex-1">
+        <input aria-label={`Meeting link for ${WEEKDAY_SHORT[slot.weekday]} ${slotLabel(slot.startHour)}`} value={v} onChange={(e) => setV(e.target.value)} placeholder="https://zoom.us/j/… (empty = default room)"
+          className="h-9 w-full rounded-md border bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+        {fieldErrors.meetingUrl && <p className="mt-1 text-xs text-red-600">{fieldErrors.meetingUrl}</p>}
+      </div>
+      <Button type="submit" size="sm" variant={changed ? "default" : "outline"} disabled={pending || !changed}>Save</Button>
+    </form>
   );
 }

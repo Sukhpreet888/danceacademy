@@ -681,6 +681,24 @@ async function main() {
     await TU.updateMeetingLink(actor(tA.user), { meetingUrl: "" });
     ok((await DM.joinDemo(me, b1.id, first)).ok && (await DM.joinDemo(me, b1.id, first) as { url: string }).url.includes("NexoraTutors-demo-"), "no link → built-in room");
 
+    // A meeting link for one day and time slot wins over everything else for demos and classes in that slot.
+    await rejects(TU.setSlotLink(actor(tA.user), { weekday: 1, startHour: 17, meetingUrl: "http://meet.example/x" }), /https/, "slot link: https only");
+    await rejects(TU.setSlotLink(actor(tA.user), { weekday: 2, startHour: 9, meetingUrl: "https://meet.example/x" }), /Tick this time slot/, "only for the teacher's own slots");
+    await rejects(TU.setSlotLink(actor(stu), { weekday: 1, startHour: 17, meetingUrl: "https://meet.example/x" }), /Teacher account required/, "students can't set links");
+    const monLink = "https://meet.google.com/abc-mond-ayx";
+    await TU.setSlotLink(actor(tA.user), { weekday: 1, startHour: 17, meetingUrl: monLink });
+    await TU.updateMeetingLink(actor(tA.user), { meetingUrl: zoom });
+    const js = await DM.joinDemo(me, b1.id, first);
+    ok(js.ok && js.url === monLink, "Join opens the Mon 5 pm slot's own link (before the general Zoom link)");
+    ok((await SE.calendarFor(me, "STUDENT", new Date(first.getTime() - 3600_000), new Date(first.getTime() + 3600_000))).find((x) => x.id === b1.id)?.external === true, "calendar marks it as an outside link");
+    await TU.setTeacherSlots(actor(tA.user), { slots: [{ weekday: 1, startHour: 17 }, { weekday: 3, startHour: 17 }, { weekday: 5, startHour: 17 }] });
+    eq((await TU.teacherSlotLinks(tA.teacher.id)).find((x) => x.weekday === 1)?.meetingUrl, monLink, "link kept when the slots are saved again");
+    eq((await TU.publicTeacher(tA.teacher.slug)).slots.some((x) => "meetingUrl" in x), false, "links aren't on the public teacher page");
+    await TU.setSlotLink(actor(tA.user), { weekday: 1, startHour: 17, meetingUrl: "" });
+    ok(((await DM.joinDemo(me, b1.id, first)) as { url: string }).url === zoom, "cleared → back to the general link");
+    await TU.updateMeetingLink(actor(tA.user), { meetingUrl: "" });
+    await TU.setTeacherSlots(actor(tA.user), { slots: [{ weekday: 1, startHour: 17 }, { weekday: 3, startHour: 17 }] });
+
     // Demos are in both calendars; Start class / Join go through the demo's join page.
     const span = [new Date(first.getTime() - 86_400_000), new Date(first.getTime() + 86_400_000)] as const;
     const tCal = (await SE.calendarFor(actor(tA.user), "TEACHER", ...span)).find((x) => x.id === b1.id);

@@ -13,6 +13,7 @@ import { currentSubscription, requireTeacher, subscriptionActive } from "./servi
 import { demoDone } from "./demos";
 import { feeProofSchema, ownProof } from "./payments";
 import { SESSION_RULES } from "./sessions";
+import { slotLinkAt } from "./tutoring";
 import { classRoomName, ensureRoom, joinToken, videoEnabled } from "../video/daily";
 
 /** How many weeks of classes (Monday to Friday) are kept ready ahead, and how long a class lasts. */
@@ -224,6 +225,10 @@ export async function joinTutorClass(actor: Actor & { name?: string }, id: strin
   const closes = new Date(c.startsAt.getTime() + WEEKLY.durationMin * 60_000); // the class ends at 60 minutes
   if (now < opens) return { ok: false as const, reason: "early" as const, opens, cls: c, role };
   if (now >= closes) return { ok: false as const, reason: "ended" as const, cls: c, role };
+  // 1. The teacher's own link for this day and time slot.
+  const slotLink = await asPlatform((tx) => slotLinkAt(tx, c.teacherId, c.startsAt));
+  if (slotLink) return { ok: true as const, url: slotLink, cls: c, role };
+  // 2. The Nexora class room (recorded, ends by itself), once switched on.
   if (videoEnabled()) {
     const name = classRoomName(c.link.batchCode, c.startsAt);
     const url = await ensureRoom(name, new Date(c.startsAt.getTime() - SESSION_RULES.teacherEarlyMin * 60_000), closes);

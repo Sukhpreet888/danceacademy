@@ -189,3 +189,6 @@ export async function confirmClassPaymentAction(classId: string, ok: boolean) {
 export async function cancelTutorClassAction(classId: string) {
   return run(async () => { const a = await actionAuth(); await MT.cancelTutorClass(a.actor, classId); }, "Class cancelled");
 }
+export async function setSlotLinkAction(weekday: number, startHour: number, input: In) {
+  return run(async () => { const a = await actionAuth(); await TU.setSlotLink(a.actor, { ...(input as object), weekday, startHour }); }, "Meeting link saved");
+}

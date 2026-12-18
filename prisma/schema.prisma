@@ -590,6 +590,8 @@ model TeacherSlot {
   teacherUserId String   @db.Uuid
   weekday       Int      @db.SmallInt
   startHour     Int      @db.SmallInt
+  /// The teacher's own meeting link for this slot (opened by Join for demos and classes at this day and time).
+  meetingUrl    String?
   createdAt     DateTime @default(now())
 
   teacher TeacherProfile @relation(fields: [teacherId], references: [id], onDelete: Cascade)

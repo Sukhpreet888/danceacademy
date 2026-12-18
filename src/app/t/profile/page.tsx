@@ -1,15 +1,15 @@
 import Link from "next/link";
 import { getTeacherPage } from "@/server/marketplace/pages";
 import { PageHeader, Section } from "@/components/app/page";
-import { AvailabilityGrid, MeetingLinkForm, TeacherProfileForm, TeachingForm } from "@/components/market/teacher-forms";
-import { profileGaps, subjectList, teacherSlots } from "@/server/marketplace/tutoring";
+import { AvailabilityGrid, MeetingLinkForm, SlotLinks, TeacherProfileForm, TeachingForm } from "@/components/market/teacher-forms";
+import { profileGaps, subjectList, teacherSlotLinks, teacherSlots } from "@/server/marketplace/tutoring";
 import { videoEnabled } from "@/server/video/daily";
 
 export const metadata = { title: "Profile" };
 
 export default async function ProfilePage() {
   const { teacher } = await getTeacherPage();
-  const [subjects, slots] = await Promise.all([subjectList(), teacherSlots(teacher.id)]);
+  const [subjects, slots, slotLinks] = await Promise.all([subjectList(), teacherSlots(teacher.id), teacherSlotLinks(teacher.id)]);
   // Keep subjects saved before the platform list existed, so they aren't silently dropped.
   const subjectOptions = [...subjects, ...teacher.subjects.filter((s) => !subjects.includes(s))];
   const gaps = profileGaps(teacher, slots.length);
@@ -39,6 +39,9 @@ export default async function ProfilePage() {
         )}
         <Section title="When you're available" description="Tick the 1-hour slots you can teach every week (Indian time). Students pick a time slot and are shown teachers free at that time.">
           <AvailabilityGrid initial={slots} />
+        </Section>
+        <Section title="Meeting link for each time slot" description="Optional. Paste a meeting link (Zoom, Google Meet…) for a day and time: Join for every demo and class in that slot opens it, instead of the default room. Save each one. Empty = default room.">
+          <SlotLinks slots={slotLinks} />
         </Section>
       </div>
     </>
