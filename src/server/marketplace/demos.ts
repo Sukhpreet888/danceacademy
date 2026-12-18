@@ -13,7 +13,7 @@ import type { Actor } from "../context";
 import { assertSuper, currentSubscription, subscriptionActive } from "./service";
 import { subjectList } from "./tutoring";
 import { SESSION_RULES } from "./sessions";
-import { BOARDS, DEMOS, SLOT_HOURS, STUDENT_JOIN_EARLY_MIN, demoWhen, nextSlotStart, slotName } from "@/lib/tutoring";
+import { BOARDS, DEMOS, SLOT_HOURS, STUDENT_JOIN_EARLY_MIN, demoWhen, nextSlotStart, slotLabel, slotName } from "@/lib/tutoring";
 
 const ROOM_HOST = "https://meet.jit.si";
 export const demoRoomUrl = (d: { roomCode: string }) => `${ROOM_HOST}/NexoraTutors-demo-${d.roomCode}`;
@@ -55,7 +55,7 @@ export const demoFeePaid = (p: Pick<Pref, "feeStatus">) => p.feeStatus === "PAID
  * Adds a subject request (subject, class, board, weekly slot) or changes an existing one's class, board or time.
  * The subject of a request can't be changed: a new subject is a new request with its own ₹99, 3 demos and teacher.
  * A request's class, board and time are fixed once its 3 demos are done or its teacher is chosen.
- * Each subject needs its own weekly time (the classes would clash otherwise).
+ * Each subject needs its own time of day: classes run Monday to Friday, so two subjects at one hour would clash.
  */
 export async function setStudentPreference(actor: Actor, raw: unknown) {
   const userId = needUser(actor);
@@ -72,8 +72,8 @@ export async function setStudentPreference(actor: Actor, raw: unknown) {
     if (i.id && !existing) throw notFound("Subject");
     if (existing && existing.subject !== subject) throw badRequest(`The subject can't be changed. To learn ${subject}, add it as a new subject.`, { subject: "Can't be changed" });
     if (!existing && all.some((r) => r.subject === subject)) throw badRequest(`You've already added ${subject}.`, { subject: "Already added" });
-    const clash = all.find((r) => r.id !== existing?.id && r.weekday === i.weekday && r.startHour === i.startHour);
-    if (clash) throw badRequest(`${clash.subject} is already at ${slotName(i.weekday, i.startHour)}. Choose another day or time.`, { startHour: "Already taken by another subject" });
+    const clash = all.find((r) => r.id !== existing?.id && r.startHour === i.startHour);
+    if (clash) throw badRequest(`${clash.subject} is already at ${slotLabel(i.startHour)}. Classes run Monday to Friday, so choose another time.`, { startHour: "Already taken by another subject" });
     if (existing) {
       const chosen = await tx.studentTeacher.findFirst({ where: { studentUserId: userId, subject } });
       const done = (await tx.demoBooking.findMany({ where: { studentUserId: userId, subject, status: "BOOKED" }, select: { startsAt: true } })).filter((d) => demoDone(d)).length;

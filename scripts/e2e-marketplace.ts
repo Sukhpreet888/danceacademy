@@ -531,7 +531,8 @@ async function main() {
     await rejects(DM.setStudentPreference(me, { id: phys.id, subject: "Maths", board: "CBSE", grade: 8, weekday: 1, startHour: 17 }), /can't be changed/, "subject of a request is fixed");
     await rejects(DM.setStudentPreference(me, { subject: "Physics", board: "CBSE", grade: 8, weekday: 2, startHour: 17 }), /already added Physics/, "same subject twice");
     await rejects(DM.setStudentPreference(me, { subject: "Maths", board: "CBSE", grade: 8, weekday: 1, startHour: 17 }), /Physics is already at/, "each subject needs its own time");
-    const maths = await DM.setStudentPreference(me, { subject: "Maths", board: "CBSE", grade: 8, weekday: 2, startHour: 17 });
+    await rejects(DM.setStudentPreference(me, { subject: "Maths", board: "CBSE", grade: 8, weekday: 2, startHour: 17 }), /Monday to Friday/, "same hour on another day also clashes (classes run Mon–Fri)");
+    const maths = await DM.setStudentPreference(me, { subject: "Maths", board: "CBSE", grade: 8, weekday: 2, startHour: 18 });
     eq((await DM.studentRequests(stu.id)).map((r) => r.subject).join(), "Physics,Maths", "a new subject is a new request");
     eq((await DM.setStudentPreference(me, { id: phys.id, subject: "Physics", board: "ICSE", grade: 9, weekday: 3, startHour: 17 })).board, "ICSE", "board and time can change");
     await DM.setStudentPreference(me, { id: phys.id, subject: "Physics", board: "CBSE", grade: 8, weekday: 1, startHour: 17 });
@@ -723,9 +724,12 @@ async function main() {
     await rejects(DM.setStudentPreference(actor(nia), { id: niaReq.id, subject: "Physics", board: "CBSE", grade: 8, weekday: 2, startHour: 18 }), /can't be changed/, "subject of a request is fixed");
     await rejects(DM.setStudentPreference(actor(nia), { id: niaReq.id, subject: "Biology", board: "CBSE", grade: 7, weekday: 2, startHour: 18 }), /can't be changed now/, "class, board and time fixed after choosing");
     let mine = await MT.myTeacher(nia.id);
-    eq(mine.upcoming.length, MT.WEEKLY.weeksAhead, "next 4 weekly classes ready");
+    eq(mine.upcoming.length, MT.WEEKLY.weeksAhead * 5, "next 4 weeks of classes ready, 5 a week");
     const c1 = mine.upcoming[0]!;
-    eq(c1.startsAt.getTime(), nextSlotStart(2, 18, new Date(), 0).getTime(), "at the student's slot");
+    eq(c1.startsAt.getTime(), Math.min(...[1, 2, 3, 4, 5].map((d) => nextSlotStart(d, 18, new Date(), 0).getTime())), "first class: the next weekday at the student's time");
+    const days = mine.upcoming.slice(0, 10).map((c) => new Date(c.startsAt.getTime() + 330 * 60_000));
+    ok(days.every((d) => d.getUTCDay() >= 1 && d.getUTCDay() <= 5 && d.getUTCHours() === 18), "Monday to Friday only, always 6 pm IST");
+    eq(new Set(days.map((d) => d.getUTCDay())).size, 5, "every weekday covered");
     eq(c1.price, 10000); eq(c1.teacherShare, 10000); eq(c1.platformShare, 0, "teacher keeps all ₹100");
 
     // Same batch room for students of the same teacher at the same time.
@@ -758,7 +762,7 @@ async function main() {
     ok(wz.ok && wz.url === "https://zoom.us/j/9998887776", "weekly class Join opens the teacher's Zoom link");
     await TU.updateMeetingLink(actor(tA.user), { meetingUrl: "" });
     let bal = await asPlatform((tx) => M.teacherBalance(tx, tA.teacher.id));
-    eq(bal.pending, 2 * MT.WEEKLY.weeksAhead * 10000, "8 unpaid classes pending");
+    eq(bal.pending, 2 * MT.WEEKLY.weeksAhead * 5 * 10000, "40 unpaid classes pending (2 students × 20)");
     await rejects(MT.confirmClassPayment(actor(tB.user), c1.id, true), /not found/, "other teachers can't confirm");
     await MT.confirmClassPayment(actor(tA.user), c1.id, true);
     bal = await asPlatform((tx) => M.teacherBalance(tx, tA.teacher.id));

@@ -2,9 +2,19 @@
 
 Newest first. Record every significant change: date, what changed, why (the user's request), what was verified locally and live. The detailed history before 2026-12-17 (25 commits, 28 Nov – 10 Dec 2026) is in `docs/handover-2026-12-16/03_CLAUDE_HISTORY/DEVELOPMENT_CHANGELOG.md` and `04_GITHUB/COMMIT_HISTORY.md`.
 
+## 2026-12-18 — Classes with the chosen teacher: 5 a week, Monday to Friday
+- **Change (user: "change this to five classes in a week monday to friday"; answers: "the students gets 5 classes with the teacher he chooses", "₹100 per class, each"):** after choosing a teacher, a subject has a class every Monday to Friday at the student's time (was once a week on the chosen day). Each class is still ₹100, paid to the teacher's QR before that class; unpaid classes that end are marked missed as before. 4 weeks (20 classes) are kept ready ahead.
+  - The day the student picks is now used for the demo classes; the time is used for the demos and for the Mon–Fri classes (the picker says so).
+  - A teacher's batch is everyone they teach at that hour (batch size counts students at that hour, one shared batch room).
+  - Two subjects can't share an hour any more, even on different days (the classes would clash). Existing requests aren't changed.
+  - Wording updated: home page (steps, FAQ, intro), sign-up pages, "Choose your teacher", the confirm box, the teacher's message and dashboard ("Mon–Fri, 6–7 pm").
+- **Production data:** no student has chosen a teacher yet (0 links, 0 classes), so no existing classes change. **No database change.**
+- **Verified locally:** `test:market` 24/24 (new/changed checks: 20 classes ready, Monday to Friday only at the student's time, all 5 weekdays covered; first class is the next weekday; same hour on another day refused for a second subject); typecheck and build pass; browser: a student with a chosen teacher sees 20 classes (Fri 18 Dec, Mon 21 … Fri 25 Dec, 6–7 pm) and "Mon–Fri, 6–7 pm · ₹100 a class".
+
 ## 2026-12-18 — Home page: "Earn ₹100 per student" card removed
 - **Change (user: "remove this teacher card"):** the "Earn ₹100 per student" card is gone from the home page's "For teachers" section; the other 3 cards now sit in one row.
 - **Verified locally:** typecheck and build pass; browser: "For teachers" shows 3 cards, no "Earn ₹100 per student".
+- **Live (18 Dec):** deploy READY, no runtime errors; live home page has no "Earn ₹100 per student" card and shows the 3 other teacher cards.
 
 ## 2026-12-18 — New look: home page and dashboards
 - **Change (user sent two design pictures: "Take idea of UI from these images and change the layout"; answers: home page + dashboards, keep current colours):**

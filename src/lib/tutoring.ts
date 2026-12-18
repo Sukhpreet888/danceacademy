@@ -35,6 +35,10 @@ export function slotName(weekday: number, startHour: number) {
   return `${WEEKDAY_SHORT[weekday] ?? "?"} ${slotLabel(startHour)}`;
 }
 
+/** Regular classes with the chosen teacher run Monday to Friday at the student's time. */
+export const CLASS_DAYS = [1, 2, 3, 4, 5] as const;
+export const classTimeName = (startHour: number) => `Mon–Fri, ${slotLabel(startHour)}`;
+
 export type Slot = { weekday: number; startHour: number };
 export const slotKey = (s: Slot) => `${s.weekday}-${s.startHour}`;
 

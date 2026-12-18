@@ -16,7 +16,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         <div className="relative flex h-full flex-col justify-end p-12 text-white">
           <div className="mb-6 text-4xl font-semibold tracking-tight">Where Tutors Meet Learners.</div>
           <blockquote className="max-w-md text-xl font-medium leading-snug text-white/90">
-            Students try 3 demo classes with matching teachers, then learn every week with the one they choose.
+            Students try 3 demo classes with matching teachers, then learn Monday to Friday with the one they choose.
           </blockquote>
           <div className="mt-4 text-sm text-white/80">₹200/month or ₹2,000/year for teachers · free for students to sign up</div>
         </div>

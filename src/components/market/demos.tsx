@@ -28,8 +28,8 @@ const STEP_TITLE: Record<StepKey, string> = {
   subject: "Which subject do you want to learn?",
   grade: "Which class are you in?",
   board: "Which board is your school?",
-  weekday: "Which day suits you every week?",
-  startHour: "What time on that day? (IST)",
+  weekday: "Which day suits you for your demo classes?",
+  startHour: "What time? Your regular classes will be at this time, Monday to Friday. (IST)",
 };
 
 /**
@@ -48,7 +48,7 @@ export function PreferencePicker({ subjects, initial, onDone, taken = [], feeLab
   });
   const ready = v.subject && v.grade && v.board && v.weekday !== undefined && v.startHour !== undefined;
   const review = step === steps.length;
-  const clash = (d: number | undefined, h: number) => taken.find((t) => t.weekday === d && t.startHour === h);
+  const clash = (_d: number | undefined, h: number) => taken.find((t) => t.startHour === h); // classes run Mon–Fri, so a time is taken on every day
 
   const go = (n: number) => {
     setStep(n);
@@ -88,8 +88,8 @@ export function PreferencePicker({ subjects, initial, onDone, taken = [], feeLab
           {editing && <div className="mb-1 text-xs font-medium text-muted-foreground">{initial!.subject}</div>}
           <h3 className="mb-3 text-lg font-semibold">{STEP_TITLE[steps[step]]}</h3>
           {options[steps[step]]}
-          {steps[step] === "subject" && <p className="mt-3 text-xs text-muted-foreground">Each subject has its own 3 demo classes{feeLabel ? ` (${feeLabel})` : ""}, its own teacher and its own weekly time. The subject can't be changed later — to learn another subject, add it as a new subject.</p>}
-          {steps[step] === "startHour" && taken.some((t) => t.weekday === v.weekday) && <p className="mt-3 text-xs text-muted-foreground">Greyed-out times are taken by your other subjects.</p>}
+          {steps[step] === "subject" && <p className="mt-3 text-xs text-muted-foreground">Each subject has its own 3 demo classes{feeLabel ? ` (${feeLabel})` : ""}, its own teacher and its own time. The subject can't be changed later — to learn another subject, add it as a new subject.</p>}
+          {steps[step] === "startHour" && taken.length > 0 && <p className="mt-3 text-xs text-muted-foreground">Greyed-out times are taken by your other subjects (classes run Monday to Friday).</p>}
         </div>
       ) : (
         <div>
@@ -133,7 +133,7 @@ export function CancelDemoButton({ id, who }: { id: string; who: "student" | "te
 }
 
 export function ChooseTeacherButton({ teacherId, teacher, slot, requestId }: { teacherId: string; teacher: string; slot: string; requestId: string }) {
-  return <ActionButton variant="default" action={() => chooseTeacherAction(teacherId, requestId)} confirm={`Choose ${teacher} as your teacher? Classes are every ${slot} (IST), ₹100 each, paid before the class. This choice is final.`}>Choose {teacher.split(" ")[0]}</ActionButton>;
+  return <ActionButton variant="default" action={() => chooseTeacherAction(teacherId, requestId)} confirm={`Choose ${teacher} as your teacher? Classes are ${slot} (IST), Monday to Friday, ₹100 each, paid before each class. This choice is final.`}>Choose {teacher.split(" ")[0]}</ActionButton>;
 }
 
 export function CancelClassButton({ id }: { id: string }) {

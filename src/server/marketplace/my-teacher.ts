@@ -7,14 +7,14 @@ import { notify } from "../notify/enqueue";
 import { rateLimit } from "../rate-limit";
 import type { Actor } from "../context";
 import { MARKET } from "@/lib/marketplace";
-import { DEMOS, STUDENT_JOIN_EARLY_MIN, demoWhen, nextSlotStart, slotName } from "@/lib/tutoring";
+import { CLASS_DAYS, DEMOS, STUDENT_JOIN_EARLY_MIN, classTimeName, demoWhen, nextSlotStart, slotName } from "@/lib/tutoring";
 import { formatMoney } from "@/lib/utils";
 import { currentSubscription, requireTeacher, subscriptionActive } from "./service";
 import { demoDone } from "./demos";
 import { feeProofSchema, ownProof } from "./payments";
 import { SESSION_RULES } from "./sessions";
 
-/** How many weekly classes are kept ready ahead, and how long a class lasts. */
+/** How many weeks of classes (Monday to Friday) are kept ready ahead, and how long a class lasts. */
 export const WEEKLY = { weeksAhead: 4, durationMin: 60 } as const;
 
 const ROOM_HOST = "https://meet.jit.si";
@@ -29,7 +29,7 @@ function needUser(actor: Actor) {
 const classEnded = (c: { startsAt: Date }, now: Date) => c.startsAt.getTime() + WEEKLY.durationMin * 60_000 <= now.getTime();
 
 /**
- * Keeps the next 4 weekly classes ready for a student, and marks classes that ended unpaid
+ * Keeps the next 4 weeks of classes (Monday to Friday at the student's time) ready for a student, and marks classes that ended unpaid
  * (no payment and no screenshot) as missed — they aren't charged.
  */
 export async function ensureClasses(tx: Tx, link: { id: string; studentUserId: string; teacherId: string; teacherUserId: string; subject: string; weekday: number; startHour: number }, now = new Date()) {
@@ -37,11 +37,11 @@ export async function ensureClasses(tx: Tx, link: { id: string; studentUserId: s
     where: { linkId: link.id, classStatus: "SCHEDULED", status: "DUE", proofSubmittedAt: null, startsAt: { lte: new Date(now.getTime() - WEEKLY.durationMin * 60_000) } },
     data: { classStatus: "MISSED" },
   });
-  const rows = Array.from({ length: WEEKLY.weeksAhead }, (_, w) => ({
+  const rows = Array.from({ length: WEEKLY.weeksAhead }, (_, w) => CLASS_DAYS.map((day) => ({
     linkId: link.id, studentUserId: link.studentUserId, teacherId: link.teacherId, teacherUserId: link.teacherUserId, subject: link.subject,
-    startsAt: nextSlotStart(link.weekday, link.startHour, now, 0, w),
+    startsAt: nextSlotStart(day, link.startHour, now, 0, w),
     price: MARKET.classPrice, platformShare: MARKET.platformShare, teacherShare: MARKET.teacherShare,
-  }));
+  }))).flat();
   await tx.tutorClass.createMany({ data: rows, skipDuplicates: true });
 }
 
@@ -56,8 +56,9 @@ export async function ensureAllClasses(now = new Date()) {
 
 // ───────────────────────── Choosing the teacher ─────────────────────────
 
-async function placesLeft(tx: Tx, t: { id: string; batchSize: number | null }, weekday: number, startHour: number) {
-  const taken = await tx.studentTeacher.count({ where: { teacherId: t.id, weekday, startHour } });
+/** A teacher's batch is everyone they teach at that hour (classes run Monday to Friday). */
+async function placesLeft(tx: Tx, t: { id: string; batchSize: number | null }, startHour: number) {
+  const taken = await tx.studentTeacher.count({ where: { teacherId: t.id, startHour } });
   return Math.max(0, (t.batchSize ?? 1) - taken);
 }
 
@@ -91,14 +92,14 @@ export async function myTeacher(userId: string, requestId?: string | null, now =
       const t = d.teacher;
       if (choices.some((c) => c.id === t.id)) continue;
       const available = t.status === "ACTIVE" && subscriptionActive(await currentSubscription(tx, t, now), now);
-      const left = await placesLeft(tx, t, pref.weekday, pref.startHour);
-      choices.push({ id: t.id, slug: t.slug, displayName: t.displayName, headline: t.headline, demoAt: d.startsAt, available: available && left > 0, full: left === 0, firstClass: nextSlotStart(pref.weekday, pref.startHour, now, 0) });
+      const left = await placesLeft(tx, t, pref.startHour);
+      choices.push({ id: t.id, slug: t.slug, displayName: t.displayName, headline: t.headline, demoAt: d.startsAt, available: available && left > 0, full: left === 0, firstClass: new Date(Math.min(...CLASS_DAYS.map((d) => nextSlotStart(d, pref.startHour, now, 0).getTime()))) });
     }
     return { link: null, upcoming: [], past: [], choices };
   });
 }
 
-/** After all 3 demos, the student chooses one of those teachers for good. Classes are weekly at the student's slot. */
+/** After all 3 demos, the student chooses one of those teachers for good. Classes are Monday to Friday at the student's time. */
 export async function chooseTeacher(actor: Actor, raw: unknown, now = new Date()) {
   const userId = needUser(actor);
   const { teacherId, requestId } = z.object({ teacherId: z.string().uuid(), requestId: z.string().uuid().optional() }).parse(raw);
@@ -114,8 +115,8 @@ export async function chooseTeacher(actor: Actor, raw: unknown, now = new Date()
     if (!done.some((d) => d.teacherId === teacherId)) throw badRequest("Choose one of the teachers you had a demo with.");
     const t = await tx.teacherProfile.findUniqueOrThrow({ where: { id: teacherId } });
     if (t.status !== "ACTIVE" || !subscriptionActive(await currentSubscription(tx, t, now), now)) throw badRequest("This teacher isn't taking students right now. Choose another one.");
-    if ((await placesLeft(tx, t, pref.weekday, pref.startHour)) === 0) throw badRequest("This teacher's batch at your time is full. Choose another one.");
-    const sameBatch = await tx.studentTeacher.findFirst({ where: { teacherId, weekday: pref.weekday, startHour: pref.startHour }, select: { batchCode: true } });
+    if ((await placesLeft(tx, t, pref.startHour)) === 0) throw badRequest("This teacher's batch at your time is full. Choose another one.");
+    const sameBatch = await tx.studentTeacher.findFirst({ where: { teacherId, startHour: pref.startHour }, select: { batchCode: true } });
     const link = await tx.studentTeacher.create({
       data: {
         studentUserId: userId, teacherId, teacherUserId: t.userId, subject: pref.subject, board: pref.board, grade: pref.grade,
@@ -127,7 +128,7 @@ export async function chooseTeacher(actor: Actor, raw: unknown, now = new Date()
     const teacherUser = await tx.user.findUniqueOrThrow({ where: { id: t.userId }, select: { id: true, name: true, email: true } });
     await notify(tx, {
       templateKey: "message", dedupeKey: `teacher-chosen:${link.id}`,
-      vars: { title: `${student.name} chose you as their teacher`, message: `${student.name} (${pref.subject}, ${pref.grade ? `Class ${pref.grade}, ` : ""}${pref.board}) will take classes with you every ${slotName(pref.weekday, pref.startHour)} (IST). They pay you ${formatMoney(MARKET.classPrice)} before each class; confirm it on your dashboard.` },
+      vars: { title: `${student.name} chose you as their teacher`, message: `${student.name} (${pref.subject}, ${pref.grade ? `Class ${pref.grade}, ` : ""}${pref.board}) will take classes with you ${classTimeName(pref.startHour)} (IST), Monday to Friday. They pay you ${formatMoney(MARKET.classPrice)} before each class; confirm it on your dashboard.` },
       recipients: [{ type: "USER", key: teacherUser.id, name: teacherUser.name, email: teacherUser.email, userId: teacherUser.id }],
       related: { type: "student_teacher", id: link.id },
     });

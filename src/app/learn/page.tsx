@@ -10,7 +10,7 @@ import { demoFeePaid, demoSummary, matchingTeachers, studentRequests } from "@/s
 import { subjectList } from "@/server/marketplace/tutoring";
 import { BookDemoButton, CancelDemoButton, ChangePreference, ChooseTeacherButton, PreferencePicker, StudentJoinButton } from "@/components/market/demos";
 import { myTeacher } from "@/server/marketplace/my-teacher";
-import { DEMOS, demoWhen, gradeLabel, gradeRange, slotName } from "@/lib/tutoring";
+import { DEMOS, classTimeName, demoWhen, gradeLabel, gradeRange, slotLabel, slotName } from "@/lib/tutoring";
 import { MARKET } from "@/lib/marketplace";
 import { Badge } from "@/components/ui/badge";
 import { Avatar } from "@/components/ui/avatar";
@@ -35,7 +35,7 @@ export default async function LearnHome({ searchParams }: { searchParams: Promis
   const settled = !!mt?.link || demos?.left === 0; // after all 3 demos, class, board and time are fixed too
   const tints = ["bg-emerald-100 text-emerald-950 dark:bg-emerald-500/15 dark:text-emerald-50", "bg-primary/15 text-foreground dark:bg-primary/20", "bg-amber-100 text-amber-950 dark:bg-amber-500/15 dark:text-amber-50", "bg-sky-100 text-sky-950 dark:bg-sky-500/15 dark:text-sky-50"];
   const subjectCards = reqs.length > 0 && (
-    <Section title="My subjects" description="Each subject has its own teacher, demos and weekly time.">
+    <Section title="My subjects" description="Each subject has its own teacher, demos and time.">
       <nav className="grid grid-cols-2 gap-3" aria-label="Your subjects" data-testid="subject-tabs">
         {reqs.map((r, n) => (
           <Link key={r.id} href={`/learn?s=${r.id}`} aria-current={current?.id === r.id ? "page" : undefined}
@@ -85,14 +85,14 @@ export default async function LearnHome({ searchParams }: { searchParams: Promis
             </Section>
           )}
           {!mt.link && mt.choices.length > 0 && (
-            <Section title="Choose your teacher" description={`You've had all ${DEMOS.perStudent} demos. Choose one teacher for all your future ${pref.subject} classes, every ${slotName(pref.weekday, pref.startHour)} (IST), ${formatMoney(MARKET.classPrice)} a class paid before each class. This choice is final.`}>
+            <Section title="Choose your teacher" description={`You've had all ${DEMOS.perStudent} demos. Choose one teacher for all your future ${pref.subject} classes: 5 a week, Monday to Friday, ${slotLabel(pref.startHour)} (IST), ${formatMoney(MARKET.classPrice)} a class paid before each class. This choice is final.`}>
               <div className="grid gap-3 md:grid-cols-3">
                 {mt.choices.map((t) => (
                   <div key={t.id} className="flex flex-col gap-2 rounded-2xl border border-border/60 bg-canvas/60 p-4" data-testid="choice-card">
                     <Link href={`/teachers/${t.slug}`} className="font-medium hover:underline">{t.displayName}</Link>
                     {t.headline && <div className="text-sm text-muted-foreground">{t.headline}</div>}
                     <div className="text-xs text-muted-foreground">Demo on {demoWhen(t.demoAt)}</div>
-                    <div className="mt-auto pt-1">{t.available ? <ChooseTeacherButton teacherId={t.id} teacher={t.displayName} slot={slotName(pref.weekday, pref.startHour)} requestId={pref.id} /> : <span className="text-xs text-muted-foreground">{t.full ? "Batch full at your time" : "Not taking students right now"}</span>}</div>
+                    <div className="mt-auto pt-1">{t.available ? <ChooseTeacherButton teacherId={t.id} teacher={t.displayName} slot={classTimeName(pref.startHour)} requestId={pref.id} /> : <span className="text-xs text-muted-foreground">{t.full ? "Batch full at your time" : "Not taking students right now"}</span>}</div>
                   </div>
                 ))}
               </div>
@@ -149,7 +149,7 @@ export default async function LearnHome({ searchParams }: { searchParams: Promis
               <div className="rounded-2xl border border-border/60 bg-card p-5 shadow-card" data-testid="my-teacher">
                 <div className="text-xs text-muted-foreground">Your teacher</div>
                 <Link href={`/teachers/${mt.link.teacher.slug}`} className="text-lg font-semibold text-primary hover:underline">{mt.link.teacher.displayName}</Link>
-                <div className="text-[11px] text-muted-foreground">Every {slotName(mt.link.weekday, mt.link.startHour)} · {formatMoney(MARKET.classPrice)} a class</div>
+                <div className="text-[11px] text-muted-foreground">{classTimeName(mt.link.startHour)} · {formatMoney(MARKET.classPrice)} a class</div>
               </div>
             ) : !paid ? (
               <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100" data-testid="demo-fee">

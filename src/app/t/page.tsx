@@ -9,7 +9,7 @@ import { teacherDemos } from "@/server/marketplace/demos";
 import { CancelClassButton, CancelDemoButton } from "@/components/market/demos";
 import { teacherWeekly } from "@/server/marketplace/my-teacher";
 import { ConfirmFeeButtons } from "@/components/market/payments";
-import { slotName } from "@/lib/tutoring";
+import { classTimeName } from "@/lib/tutoring";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -71,7 +71,7 @@ export default async function TeacherHome() {
         )}
       </Section>
       {weekly.links.length > 0 && (
-        <Section title="Weekly classes" description={`Your students: ${weekly.links.map((l) => `${l.student.name} (${l.grade ? `Class ${l.grade}, ` : ""}${slotName(l.weekday, l.startHour)})`).join(", ")}. Each class is ${formatMoney(MARKET.classPrice)}, paid to your QR before the class.`} flush>
+        <Section title="Weekly classes" description={`Your students: ${weekly.links.map((l) => `${l.student.name} (${l.grade ? `Class ${l.grade}, ` : ""}${classTimeName(l.startHour)})`).join(", ")}. Each class is ${formatMoney(MARKET.classPrice)}, paid to your QR before the class.`} flush>
           {weekly.classes.length === 0 ? <p className="px-5 py-4 text-sm text-muted-foreground">No upcoming classes.</p> : (
             <Table>
               <TBody>{weekly.classes.map((c) => (

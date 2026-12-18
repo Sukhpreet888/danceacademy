@@ -13,9 +13,9 @@ const demoFee = `₹${MARKET.demoFee / 100}`;
 const classFee = `₹${MARKET.classPrice / 100}`;
 
 const steps = [
-  { icon: Search, title: "Tell us what you need", text: "Pick a subject, your class (1–12), your board and a weekly time that suits you." },
+  { icon: Search, title: "Tell us what you need", text: "Pick a subject, your class (1–12), your board and a time that suits you." },
   { icon: BookOpenCheck, title: "Try 3 demo classes", text: `See up to 5 matching teachers and take 3 live demo classes for ${demoFee}.` },
-  { icon: UserRoundCheck, title: "Choose your teacher", text: `Learn every week with the teacher you liked best, ${classFee} a class.` },
+  { icon: UserRoundCheck, title: "Choose your teacher", text: `Learn 5 days a week, Monday to Friday, with the teacher you liked best, ${classFee} a class.` },
 ];
 
 const features = [
@@ -26,8 +26,8 @@ const features = [
 
 const faqs = [
   { q: "How much do the demo classes cost?", a: `${demoFee} per subject gets you 3 live demo classes with different matching teachers. You pay by UPI QR and upload the screenshot; we approve it and you can book.` },
-  { q: "How do weekly classes work?", a: `After your 3 demos you choose one teacher for that subject. You have one class every week at your time, ${classFee} a class, paid to the teacher before each class.` },
-  { q: "Can I learn more than one subject?", a: "Yes. Add each subject separately. Each subject has its own demos, its own teacher and its own weekly time." },
+  { q: "How do weekly classes work?", a: `After your 3 demos you choose one teacher for that subject. You have 5 classes a week, Monday to Friday at your time, ${classFee} a class, paid to the teacher before each class.` },
+  { q: "Can I learn more than one subject?", a: "Yes. Add each subject separately. Each subject has its own demos, its own teacher and its own time." },
   { q: "Where do the classes happen?", a: "Online, on the teacher's video link (usually Zoom). The Join button opens 5 minutes before the class starts." },
   { q: "I'm a teacher. What does it cost?", a: `One subscription, ₹${MARKET.subscriptionPrice / 100} a month or ₹${MARKET.yearlyPrice / 100} a year. Every class fee goes to you.` },
 ];
@@ -54,7 +54,7 @@ export default async function Home() {
               <img src="/logo.png" alt="" width={16} height={16} className="size-4 rounded" /> Nexora Tutors · Where Tutors Meet Learners.
             </div>
             <h1 className="mx-auto max-w-3xl text-4xl font-semibold tracking-tight sm:text-6xl">Find your tutor.<br className="hidden sm:block" /> Learn online.</h1>
-            <p className="mx-auto mt-5 max-w-2xl text-lg text-muted-foreground">Students try 3 demo classes with matching teachers, then learn every week with the one they choose. Teachers get matched students, live online classes and {classFee} for every class.</p>
+            <p className="mx-auto mt-5 max-w-2xl text-lg text-muted-foreground">Students try 3 demo classes with matching teachers, then learn Monday to Friday with the one they choose. Teachers get matched students, live online classes and {classFee} for every class.</p>
 
             <form action="/signup/student" className="mx-auto mt-8 flex max-w-2xl flex-col gap-2 rounded-2xl border border-border/60 bg-card p-2 text-left shadow-lg sm:flex-row sm:items-center sm:rounded-full">
               <label className="flex flex-1 items-center gap-2 px-3">
