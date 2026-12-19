@@ -2,7 +2,14 @@
 
 Newest first. Record every significant change: date, what changed, why (the user's request), what was verified locally and live. The detailed history before 2026-12-17 (25 commits, 28 Nov – 10 Dec 2026) is in `docs/handover-2026-12-16/03_CLAUDE_HISTORY/DEVELOPMENT_CHANGELOG.md` and `04_GITHUB/COMMIT_HISTORY.md`.
 
+## 2026-12-19 — Show password button
+- **Request:** "add show password feature".
+- Every password box now has an eye button on the right that shows or hides the password: sign in, Super Admin sign in, student and teacher sign-up, reset password, and change password in Account. Done once in the shared `Input` (`type="password"` now renders `PasswordInput`, `src/components/ui/password-input.tsx`), so new password boxes get it too.
+- **No database change.**
+- **Verified locally:** typecheck and build pass; browser: one eye button on `/login`, `/superadminlogin`, `/signup/student`, `/signup/teacher`, two on `/account`; clicking shows the password, clicking again hides it; signing in still works.
+
 ## 2026-12-18 — Super Admin signs in only at /superadminlogin
+- **Live (18 Dec):** deploy READY, no runtime errors; live `/superadminlogin` opens; `/admin` signed out redirects to it.
 - **Request:** "https://danceacademy-tau.vercel.app/superadminlogin use this as super admin login super admin should not be able to login via any other link".
 - New page `/superadminlogin` (Super Admin card, not indexed by search engines). The normal sign-in refuses Super Admin accounts, and the new page refuses everyone else, with the same "Invalid email or password" message; refused tries go to the audit log. Opening `/admin` while signed out and logging out as Super Admin both go to `/superadminlogin`. The local demo-account hint no longer lists the admin on `/login`.
 - **No database change.**
